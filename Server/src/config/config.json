@@ -2,7 +2,7 @@
   "development": {
     "username": "root",
     "password": "password12345",
-    "database": "DataBaseParking2",
+    "database": "DatabaseParking2",
     "host": "127.0.0.1",
     "port": 3307,
     "dialect": "mariadb",

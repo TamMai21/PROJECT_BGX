@@ -34,6 +34,11 @@ const initApiRoutes = (app) => {
     router.get('/user/getAllParkingLots', userController.getListParkingLots)
     router.get('/user/getAllTicketUser/', userController.getAllTicketUser)
     router.put("/user/updateUserBalance", userController.updateEwalletUser);
+     router.post("/user/transferEwalletUser", userController.transferEwalletUser);
+  //   Check tài khoản có tồn tại hay không
+  router.post("/user/checkAccountExist", userController.checkAccountExist);
+  //   Check đúng mật khẩu hay không
+  router.post("/user/checkPassword", userController.checkPassword);
 
 
     //employeeController

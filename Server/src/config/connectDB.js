@@ -1,6 +1,6 @@
 import { Sequelize } from "sequelize";
 
-const sequelize = new Sequelize('DataBaseParking2', 'root', 'password12345', {
+const sequelize = new Sequelize('DatabaseParking2', 'root', 'password12345', {
     host: 'localhost',
     dialect: 'mariadb',
     port: 3307
