@@ -1,0 +1,15 @@
+volumes:
+  data:
+services:
+  db:
+    image: mariadb
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: password12345
+      MYSQL_DATABASE: DatabaseParking2
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: adminpassword123
+    volumes:
+      - data:/var/lib/mysql
+    ports:
+      - "3307:3306"

@@ -1,0 +1,4 @@
+chạy
+pip install -r requirements.txt
+chạy 
+python ReadPlate.py

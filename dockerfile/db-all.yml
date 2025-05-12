@@ -1,0 +1,30 @@
+version: '3.8'
+
+services:
+  redis:
+    image: redis
+    container_name: redis-server
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+
+  db:
+    image: mariadb
+    container_name: mariadb-server
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: password12345
+      MYSQL_DATABASE: DatabaseParking2
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: adminpassword123
+    volumes:
+      - data:/var/lib/mysql
+    ports:
+      - "3307:3306"
+
+volumes:
+  redis-data:
+  data:

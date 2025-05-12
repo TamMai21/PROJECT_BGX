@@ -1,0 +1,252 @@
+import employeeService from "../services/employeeService";
+
+
+const handleGetInforManageVehicle = async (req, res) => {
+  try {
+    let data = await employeeService.getUserInfoFromPlateVehicle(req.query);
+
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log(
+      "Error at handleGetInforManageVehicle in employeeControllers ",
+      error
+    );
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+const handleGetInforEmployee = async (req, res) => {
+  try {
+    // console.log("req", req.query);
+    let data = await employeeService.getEmployeeInfo(req.query);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log(
+      "Error at handleGetInforEmployee in employeeControllers ",
+      error
+    );
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+// Cập nhật phần này
+const handleAddTicket = async (req, res) => {
+  try {
+    let data = await employeeService.addTicket(req.body);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleAddTicket in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+const handleAddTicketMongo = async (req, res) => {
+  try {
+    console.log("req handleAddTicketMongo", req.body);
+    let data = await employeeService.addTicketMongo(req.body);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleAddTicketMongo in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+const handleUpdateTicketAndUser = async (req, res) => {
+  try {
+    let data = await employeeService.updateTicketAndUser(req.body);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log(
+      "Error at handleUpdateTicketAndUser in employeeControllers ",
+      error
+    );
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+const handleUpdateTicketAndUserMongo = async (req, res) => {
+  try {
+    let data = await employeeService.updateTicketAndUserMongo(req.body);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log(
+      "Error at handleUpdateTicketAndUserMongo in employeeControllers ",
+      error
+    );
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+const handleGetAllTicket = async (req, res) => {
+  try {
+    console.log("req handleGetAllTicket", req.query);
+    let data = await employeeService.getAllTicket(req.query);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleGetAllTicket in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+const handleGetAllTicketInArea = async (req, res) => {
+  try {
+    console.log("req handleGetAllTicket", req.query);
+    let data = await employeeService.getAllTicketInArea(req.query);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleGetAllTicket in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+const handleGetAllTicketOutArea = async (req, res) => {
+  try {
+    console.log("req handleGetAllTicket", req.query);
+    let data = await employeeService.getAllTicketOutArea(req.query);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleGetAllTicket in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+const handleGetTicketByLicensePlate = async (req, res) => {
+  try {
+    console.log("req handleGetAllTicket", req.query);
+    let data = await employeeService.getTicketByLicensePlate(req.query);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleGetAllTicket in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+const handleGetTicketByLicensePlateInArea = async (req, res) => {
+  try {
+    console.log("req handleGetAllTicket", req.query);
+    let data = await employeeService.getTicketByLicensePlateInArea(req.query);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleGetAllTicket in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+const handleGetTicketByLicensePlateOutArea = async (req, res) => {
+  try {
+    console.log("req handleGetAllTicket", req.query);
+    let data = await employeeService.getTicketByLicensePlateOutArea(req.query);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleGetAllTicket in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
+module.exports = {
+  handleGetInforManageVehicle,
+  handleGetInforEmployee,
+  handleAddTicket,
+  handleUpdateTicketAndUser,
+  handleAddTicketMongo,
+  handleUpdateTicketAndUserMongo,
+  handleGetAllTicket,
+  handleGetAllTicketInArea,
+  handleGetAllTicketOutArea,
+  handleGetTicketByLicensePlate,
+  handleGetTicketByLicensePlateInArea,
+  handleGetTicketByLicensePlateOutArea,
+};
