@@ -34,6 +34,7 @@
     "redux": "^5.0.1",
     "redux-persist": "^6.0.0",
     "sass": "1.77.6",
+    "socket.io-client": "^4.8.1",
     "uuid": "9.0.1",
     "web-vitals": "^4.2.4"
   },

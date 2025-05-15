@@ -740,6 +740,103 @@ const checkPassword = async (data) => {
   }
 };
 
+// Hàm trừ 4000 tiền trong tài khoản
+const deductAmount = async (userCode, amount) => {
+  const t = await db.sequelize.transaction(); // Mở transaction
+
+  try {
+    // Tìm thông tin UserAccount dựa trên userCode
+    const userAccount = await db.UserAccount.findOne({
+      where: { userCode: userCode },
+      transaction: t,
+    });
+
+    if (!userAccount) {
+      await t.rollback();
+      return {
+        EM: "User account not found",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    // Tìm ví điện tử của người dùng
+    const ewallet = await db.Ewallet.findOne({
+      where: { ewalletId: userAccount.ewalletId },
+      transaction: t,
+    });
+
+    if (!ewallet) {
+      await t.rollback();
+      return {
+        EM: "Ewallet not found",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    // Trừ tiền
+    amount = parseInt(amount);
+    const newBalance = ewallet.balance - amount;
+
+    if (newBalance < 0) {
+      await t.rollback();
+      return {
+        EM: "Insufficient balance",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    const result = await db.Ewallet.update(
+      { balance: newBalance },
+      { where: { ewalletId: ewallet.ewalletId }, transaction: t }
+    );
+
+    if (!result || result[0] === 0) {
+      await t.rollback();
+      return {
+        EM: "Failed to deduct amount",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    // Ghi lại lịch sử giao dịch vào MongoDB
+    await HistoryTransaction.updateOne(
+      { ewalletId: ewallet.ewalletId.toString() },
+      {
+        $push: {
+          detailTransaction: {
+            date: new Date(),
+            balance: newBalance,
+            type: "deduct",
+            amount: amount,
+            description: "Deducted for parking fee",
+          },
+        },
+      },
+      { upsert: true }
+    );
+
+    await t.commit(); // Commit transaction nếu không lỗi
+    return {
+      EM: "Deducted successfully",
+      EC: 1,
+      DT: [],
+    };
+  } catch (error) {
+    await t.rollback();
+    console.error("Error at deductAmount in userServices: ", error);
+    return {
+      EM: "Internal server error at deductAmount",
+      EC: -1,
+      DT: [],
+    };
+  }
+};
+
+
 module.exports = {
   getUserDetail,
   updateUserInfo,
@@ -753,4 +850,5 @@ module.exports = {
   transferEwallet,
   checkAccountExist,
   checkPassword,
+  deductAmount,
 };

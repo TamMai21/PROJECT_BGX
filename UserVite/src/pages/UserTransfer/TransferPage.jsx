@@ -97,13 +97,55 @@ const TransferPage = () => {
         transferMoney(data)
           .then((response) => {
             const { EM, EC } = response;
+
             if (EC === 1) {
               toast.success("Chuyển tiền thành công!");
-              window.location.reload();
+
+              const notifications = [
+                {
+                  userId: recipientId, // Người nhận
+                  title: "Bạn đã nhận được tiền!",
+                  message: `Bạn vừa nhận được ${parsedAmount} từ người dùng ${senderId}`,
+                  type: "transfer",
+                },
+                {
+                  userId: senderId, // Người gửi
+                  title: "Chuyển tiền thành công",
+                  message: `Bạn đã chuyển ${parsedAmount} đến người dùng ${recipientId}`,
+                  type: "transfer",
+                },
+              ];
+
+              // Gửi tất cả thông báo song song
+              Promise.all(
+                notifications.map((noti) =>
+                  fetch("http://localhost:3001/api/notifications", {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify(noti),
+                  })
+                    .then((res) => {
+                      if (!res.ok)
+                        throw new Error("Network response was not ok");
+                      return res.json();
+                    })
+                    .then((data) => {
+                      console.log("✅ Notification sent:", data);
+                    })
+                    .catch((error) => {
+                      console.error("❌ Error sending notification:", error);
+                    })
+                )
+              ).finally(() => {
+                window.location.reload();
+              });
             } else {
               toast.error("Chuyển tiền thất bại: " + EM);
             }
           })
+
           .catch((error) => {
             console.error("Lỗi khi chuyển tiền:", error);
             toast.error("Đã xảy ra lỗi khi chuyển tiền.");

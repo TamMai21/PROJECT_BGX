@@ -241,6 +241,33 @@ const checkPassword = async (req, res) => {
   }
 };
 
+// Hàm trừ 4000 tiền trong tài khoản
+const deductEwallet = async (req, res) => {
+  try {
+    let response = await userServices.deductEwallet(req.body);
+    if (response && +response.EC === 1) {
+      return res.status(200).json({
+        EM: response.EM,
+        EC: response.EC,
+        DT: [],
+      });
+    } else {
+      return res.status(200).json({
+        EM: response.EM,
+        EC: response.EC,
+        DT: [],
+      });
+    }
+  } catch (error) {
+    console.log("Error at deductEwallet in userController: ", error);
+    return res.status(500).json({
+      EM: "Error at deductEwallet",
+      EC: -1,
+      DT: [],
+    });
+  }
+};
+
 module.exports = {
   getUserInfomation,
   updateUserInfo,
@@ -253,4 +280,5 @@ module.exports = {
   transferEwalletUser,
   checkAccountExist,
   checkPassword,
+  deductEwallet,
 };
