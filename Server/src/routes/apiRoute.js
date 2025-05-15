@@ -4,6 +4,7 @@ import userController from '../controller/userController'
 import groupController from '../controller/groupController'
 import roleController from '../controller/roleController'
 import apiController from '../controller/apiController'
+import parkingController from '../controller/parkingController'
 import { checkTokenUserJWT, checkUserPermission } from '../middleware/jwtConfig'
 import { upload, dynamicUpload } from '../config/multerConfig'
 import employeeController from '../controller/employeeController'
@@ -72,6 +73,9 @@ const initApiRoutes = (app) => {
 
     router.delete('/admin/delete/user/', adminController.deleteUser)
     router.post('/admin/delete/list-user', adminController.deleteListUsers)
+
+    // api parking
+    router.get('/emp/parking/handleEvent', parkingController.handleReceiveDataFromScannerServices)
 
     return app.use("/api/", router)
 
