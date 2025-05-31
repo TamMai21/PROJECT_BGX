@@ -1,497 +1,854 @@
-import db from '../models/index'
-import bcrypt from 'bcrypt'
-import { UserDetail } from '../modelsMongo/UserDetail'
-import { EmployeeDetail } from '../modelsMongo/EmployeeDetail'
-import { User } from '../models/User'
-import { UserAccount } from '../models/User_Account'
-import { model } from 'mongoose'
-import { Op } from 'sequelize'
-import moment from 'moment'
+import db from "../models/index";
+import bcrypt from "bcrypt";
+import { UserDetail } from "../modelsMongo/UserDetail";
+import { HistoryTransaction } from "../modelsMongo/HistoryTransaction";
+import { EmployeeDetail } from "../modelsMongo/EmployeeDetail";
+import { User } from "../models/User";
+import { UserAccount } from "../models/User_Account";
+import { model } from "mongoose";
+import { Op } from "sequelize";
+import moment from "moment";
 
-
-const salt = bcrypt.genSaltSync(10)
+const salt = bcrypt.genSaltSync(10);
 
 const hashingPassword = (password) => {
-    return bcrypt.hashSync(password, salt)
-}
+  return bcrypt.hashSync(password, salt);
+};
 
 const getUserDetail = async (userCode) => {
-    let user = {}
-    let userDetail = null
-    let userData = null
-    try {
-        user = await db.User.findOne({
-            where: { userCode: userCode }
-        })
-        if (user) {
-            userDetail = await UserDetail.findOne({ userCode: user.userCode })
-        }
-        if (userDetail)
-            userData = { ...user, ...userDetail }
-        return userData
-    } catch (error) {
-        console.log('Error at getUserDetail in userServices: ', error)
+  let user = {};
+  let userDetail = null;
+  let userData = null;
+  try {
+    user = await db.User.findOne({
+      where: { userCode: userCode },
+    });
+    if (user) {
+      userDetail = await UserDetail.findOne({ userCode: user.userCode });
     }
-}
+    if (userDetail) userData = { ...user, ...userDetail };
+    return userData;
+  } catch (error) {
+    console.log("Error at getUserDetail in userServices: ", error);
+  }
+};
 
 const updateUserInfo = async (userCode, data) => {
-    try {
-        //console.log('Data from controller: userCode: ', userCode, '. Data: ', data);
+  try {
+    //console.log('Data from controller: userCode: ', userCode, '. Data: ', data);
 
-        let updateData = {
-            phoneNumber: data.phoneNumber,
-            email: data.email
-        }
-        let dataUserDetail = (userCode[0] === 'N' && userCode[1] === 'V') ?
-            await EmployeeDetail.findOne({
-                userCode: userCode
-            })
-            :
-            await UserDetail.findOne({
-                userCode: userCode
-            })
-        let accountDetail = await db.User.findOne({
-            where: { userCode: userCode },
-            include: [
-                {
-                    model: db.UserAccount,
-                    attributes: ["password"],
-                }
-            ],
-        })
+    let updateData = {
+      phoneNumber: data.phoneNumber,
+      email: data.email,
+    };
+    let dataUserDetail =
+      userCode[0] === "N" && userCode[1] === "V"
+        ? await EmployeeDetail.findOne({
+            userCode: userCode,
+          })
+        : await UserDetail.findOne({
+            userCode: userCode,
+          });
+    let accountDetail = await db.User.findOne({
+      where: { userCode: userCode },
+      include: [
+        {
+          model: db.UserAccount,
+          attributes: ["password"],
+        },
+      ],
+    });
 
+    if (accountDetail && accountDetail.UserAccount) {
+      //console.log('data data: ', accountDetail.toJSON());
+      let result =
+        userCode[0] === "N" && userCode[1] === "V"
+          ? await EmployeeDetail.findOneAndUpdate(
+              { userCode: userCode },
+              { $set: updateData },
+              { new: true }
+            )
+          : await UserDetail.findOneAndUpdate(
+              { userCode: userCode },
+              { $set: updateData },
+              { new: true }
+            );
 
-
-        if (accountDetail && accountDetail.UserAccount) {
-            //console.log('data data: ', accountDetail.toJSON());
-            let result = (userCode[0] === 'N' && userCode[1] === 'V') ?
-                await EmployeeDetail.findOneAndUpdate(
-                    { userCode: userCode },
-                    { $set: updateData },
-                    { new: true }
-                )
-                :
-                await UserDetail.findOneAndUpdate(
-                    { userCode: userCode },
-                    { $set: updateData },
-                    { new: true }
-                )
-
-            if (result && accountDetail) {
-                return {
-                    EM: 'Cập nhật thông tin thành công',
-                    EC: 1,
-                    DT: []
-                }
-            } else {
-                return {
-                    EM: 'Cập nhật thông tin không thành công.',
-                    EC: 0,
-                    DT: []
-                }
-            }
-        }
-    } catch (error) {
-        console.log('Error at updateUserInfo in userServices: ', error)
+      if (result && accountDetail) {
         return {
-            EM: 'Cập nhật thông tin không thành công.',
-            EC: -1,
-            DT: []
-        }
+          EM: "Cập nhật thông tin thành công",
+          EC: 1,
+          DT: [],
+        };
+      } else {
+        return {
+          EM: "Cập nhật thông tin không thành công.",
+          EC: 0,
+          DT: [],
+        };
+      }
     }
-}
+  } catch (error) {
+    console.log("Error at updateUserInfo in userServices: ", error);
+    return {
+      EM: "Cập nhật thông tin không thành công.",
+      EC: -1,
+      DT: [],
+    };
+  }
+};
 
 const updatePasswordUser = async (data) => {
-    try {
-        //console.log('oldPdataassword: ', data.data);
-        let dataUserDetail = await UserDetail.findOne({
-            userCode: data.data.userCode
-        })
-        let accountDetail = await db.User.findOne({
-            where: { userCode: data.data.userCode },
-            include: [
-                {
-                    model: db.UserAccount,
-                    attributes: ["password"],
-                }
-            ],
-        })
-        if (accountDetail && accountDetail.UserAccount) {
-            // console.log('old password data: ', accountDetail.toJSON());
-            //bcrypt.compareSync(hashingPassword(data.data.oldPassword), accountDetail.UserAccount.password)
-            if (bcrypt.compareSync(data.data.oldPassword, accountDetail.UserAccount.password) === false) {
-                return {
-                    EM: 'Mật khẩu cũ không chính xác',
-                    EC: 0,
-                    DT: []
-                }
-            }
-            // if(bcrypt.compareSync(data.data.password, accountDetail.UserAccount.password) === true){
-            //     return {
-            //         EM: 'Mật khẩu mới trùng mật khẩu cũ',
-            //         EC: 0,
-            //         DT: []
-            //     }
-            // }
-            let result = await db.UserAccount.update(
-                { password: hashingPassword(data.data.password) },
-                { where: { userId: accountDetail.userId } }
-            );
-            if (result && result[0] === 0) {
-                return {
-                    EM: 'Lỗi không xác định',
-                    EC: 0,
-                    DT: []
-                }
-            }
-            return {
-                EM: 'Cập nhật mật khẩu thành công',
-                EC: 1,
-                DT: []
-            }
-        }
-
+  try {
+    //console.log('oldPdataassword: ', data.data);
+    let dataUserDetail = await UserDetail.findOne({
+      userCode: data.data.userCode,
+    });
+    let accountDetail = await db.User.findOne({
+      where: { userCode: data.data.userCode },
+      include: [
+        {
+          model: db.UserAccount,
+          attributes: ["password"],
+        },
+      ],
+    });
+    if (accountDetail && accountDetail.UserAccount) {
+      // console.log('old password data: ', accountDetail.toJSON());
+      //bcrypt.compareSync(hashingPassword(data.data.oldPassword), accountDetail.UserAccount.password)
+      if (
+        bcrypt.compareSync(
+          data.data.oldPassword,
+          accountDetail.UserAccount.password
+        ) === false
+      ) {
         return {
-            EM: 'Cập nhật mật khẩu không thành công',
-            EC: 0,
-            DT: []
-        }
-    } catch (error) {
-        console.log('Error at updatePasswordUser: ', error);
+          EM: "Mật khẩu cũ không chính xác",
+          EC: 0,
+          DT: [],
+        };
+      }
+      // if(bcrypt.compareSync(data.data.password, accountDetail.UserAccount.password) === true){
+      //     return {
+      //         EM: 'Mật khẩu mới trùng mật khẩu cũ',
+      //         EC: 0,
+      //         DT: []
+      //     }
+      // }
+      let result = await db.UserAccount.update(
+        { password: hashingPassword(data.data.password) },
+        { where: { userId: accountDetail.userId } }
+      );
+      if (result && result[0] === 0) {
         return {
-            EM: 'Cập nhật mật khẩu thất bại',
-            EC: -1,
-            DT: []
-        }
+          EM: "Lỗi không xác định",
+          EC: 0,
+          DT: [],
+        };
+      }
+      return {
+        EM: "Cập nhật mật khẩu thành công",
+        EC: 1,
+        DT: [],
+      };
     }
-}
+
+    return {
+      EM: "Cập nhật mật khẩu không thành công",
+      EC: 0,
+      DT: [],
+    };
+  } catch (error) {
+    console.log("Error at updatePasswordUser: ", error);
+    return {
+      EM: "Cập nhật mật khẩu thất bại",
+      EC: -1,
+      DT: [],
+    };
+  }
+};
 
 const userDeposit = async () => {
-    try {
-        //nap tien o day...
-    } catch (error) {
-        console.log('Error at userDeposit in userServices: ', error)
-    }
-}
+  try {
+    //nap tien o day...
+  } catch (error) {
+    console.log("Error at userDeposit in userServices: ", error);
+  }
+};
 
 const userPay = async () => {
-    try {
-        //thanh toan phi gui xe
-    } catch (error) {
-        console.log('Error at userPay in userServices: ', error)
-    }
-}
+  try {
+    //thanh toan phi gui xe
+  } catch (error) {
+    console.log("Error at userPay in userServices: ", error);
+  }
+};
 
 const findTicketInPeriodOfTime = async (data) => {
-    try {
-        //console.log('data from findTicketInPeriodOfTime: ', data);
-        let userDetail = data.data.user.userData
-        //console.log('userDetail: ', userDetail);
-        //console.log('dataParkingLot: ', data.data.parkingLotFilter, data.data.user.userData, data.data.dateFromFilter, data.data.dateToFilter);
-        let userWithParkingLot = await db.User.findOne({
-            where: {
-                userCode: userDetail.userData.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
-            },
-            include: {
-                model: db.ParkingLot,
-                as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
-            },
-        });
+  try {
+    //console.log('data from findTicketInPeriodOfTime: ', data);
+    let userDetail = data.data.user.userData;
+    //console.log('userDetail: ', userDetail);
+    //console.log('dataParkingLot: ', data.data.parkingLotFilter, data.data.user.userData, data.data.dateFromFilter, data.data.dateToFilter);
+    let userWithParkingLot = await db.User.findOne({
+      where: {
+        userCode: userDetail.userData.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+      },
+      include: {
+        model: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      },
+    });
 
-        let vehicleData = await db.Vehicle.findAll({
-            where: { userId: userDetail.userData.userId }
-        })
+    let vehicleData = await db.Vehicle.findAll({
+      where: { userId: userDetail.userData.userId },
+    });
 
-        // // //console.log('vehicle: ', vehicleData);
-        // // vehicleData.map((item, index) => {
-        // //     console.log('vehicle: ', item.toJSON());
-        // // })
+    // // //console.log('vehicle: ', vehicleData);
+    // // vehicleData.map((item, index) => {
+    // //     console.log('vehicle: ', item.toJSON());
+    // // })
 
-        let vehicleIdList = vehicleData.map(vehicle => vehicle.vehicleId)
-        // console.log('listVehicleId: ', vehicleIdList);
+    let vehicleIdList = vehicleData.map((vehicle) => vehicle.vehicleId);
+    // console.log('listVehicleId: ', vehicleIdList);
 
-        if (!userWithParkingLot || !vehicleData) {
-            return {
-                EM: "User not found",
-                EC: -1,
-                DT: "",
-            };
-        }
-
-        let allTicketDB = (data.data.dateToFilter && data.data.dateFromFilter) ?
-            await db.ParkingLot_Vehicle.findAll({
-                where: {
-                    vehicleId: vehicleIdList,
-                    parkingLotId: data.data.parkingLotFilter,
-                    createdAt: { [Op.gte]: moment(data.data.dateFromFilter).startOf('day').toDate() },
-                    updatedAt: { [Op.lte]: moment(data.data.dateToFilter).endOf('day').toDate() }
-                },
-                include: [
-                    {
-                        model: db.Vehicle,
-                        as: "Vehicle",
-                        include: {
-                            model: db.User,
-                            as: "User",
-                            attributes: ["userCode"],
-                            // where: {
-                            //     userId: data.userId
-                            // },
-                        },
-                    },
-                    {
-                        model: db.ParkingLot,
-                        as: "ParkingLot"
-                    }
-                ],
-                order: [
-                    ['createdAt', 'DESC'] // Sắp xếp giảm dần theo trường createdAt
-                ]
-            })
-            :
-            await db.ParkingLot_Vehicle.findAll({
-                where: {
-                    vehicleId: vehicleIdList,
-                    parkingLotId: data.data.parkingLotFilter,
-                    // createdAt: { [Op.gte]: data.data.dateFromFilter },
-                    // updatedAt: { [Op.lte]: data.data.dateToFilter }
-                },
-                include: [
-                    {
-                        model: db.Vehicle,
-                        as: "Vehicle",
-                        include: {
-                            model: db.User,
-                            as: "User",
-                            attributes: ["userCode"],
-                            // where: {
-                            //     userId: data.userId
-                            // },
-                        },
-                    },
-                    {
-                        model: db.ParkingLot,
-                        as: "ParkingLot"
-                    }
-                ],
-                order: [
-                    ['createdAt', 'DESC'] // Sắp xếp giảm dần theo trường createdAt
-                ]
-            })
-
-        allTicketDB.map((item, index) => {
-            console.log(index, 'ticket: ', item.toJSON());
-        })
-
-        if (!allTicketDB) {
-            return {
-                EM: 'not got',
-                EC: 0,
-                DT: []
-            }
-        }
-
-        return {
-            EM: 'Lọc thành công',
-            EC: 1,
-            DT: allTicketDB
-        }
-    } catch (error) {
-        console.log('Error at findTicketInPeriodOfTime in userServices: ', error);
-        return {
-            EM: 'Không thể lấy lịch sử ra vào',
-            EC: -1,
-            DT: []
-        }
+    if (!userWithParkingLot || !vehicleData) {
+      return {
+        EM: "User not found",
+        EC: -1,
+        DT: "",
+      };
     }
-}
 
-const getListParkingLots = async () => {
-    try {
-        let listparkinglots = await db.ParkingLot.findAll({})
-        if (listparkinglots && listparkinglots.length > 0) {
-            return {
-                EM: 'Got list parkingLot',
-                EC: 1,
-                DT: listparkinglots
-            }
-        } else {
-            return {
-                EM: 'Cannot get list parkingLot',
-                EC: 0,
-                DT: []
-            }
-        }
-    } catch (error) {
-        console.log('Error at getListParkingLots at adminParkingLotsServices: ', error);
-        return {
-            EM: 'Error at getListParkingLots at adminParkingLotsServices ',
-            EC: -1,
-            DT: []
-        }
-    }
-}
-
-const getAllTicketUser = async (data) => {
-    try {
-        //console.log('data in services: ', data);
-        let userWithParkingLot = await db.User.findOne({
+    let allTicketDB =
+      data.data.dateToFilter && data.data.dateFromFilter
+        ? await db.ParkingLot_Vehicle.findAll({
             where: {
-                userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+              vehicleId: vehicleIdList,
+              parkingLotId: data.data.parkingLotFilter,
+              createdAt: {
+                [Op.gte]: moment(data.data.dateFromFilter)
+                  .startOf("day")
+                  .toDate(),
+              },
+              updatedAt: {
+                [Op.lte]: moment(data.data.dateToFilter).endOf("day").toDate(),
+              },
             },
-            include: {
-                model: db.ParkingLot,
-                as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
-            },
-
-        });
-
-        let vehicleData = await db.Vehicle.findAll({
-            where: { userId: data.userId }
-        })
-
-        // //console.log('vehicle: ', vehicleData);
-        // vehicleData.map((item, index) => {
-        //     console.log('vehicle: ', item.toJSON());
-        // })
-
-        let vehicleIdList = vehicleData.map(vehicle => vehicle.vehicleId)
-        console.log('listVehicleId: ', vehicleIdList);
-
-        if (!userWithParkingLot || !vehicleData) {
-            return {
-                EM: "User not found",
-                EC: -1,
-                DT: "",
-            };
-        }
-
-        let allTicketDB = await db.ParkingLot_Vehicle.findAll({
-            where: { vehicleId: vehicleIdList },
             include: [
-                {
-                    model: db.Vehicle,
-                    as: "Vehicle",
-                    include: {
-                        model: db.User,
-                        as: "User",
-                        attributes: ["userCode"],
-                        // where: {
-                        //     userId: data.userId
-                        // },
-                    },
+              {
+                model: db.Vehicle,
+                as: "Vehicle",
+                include: {
+                  model: db.User,
+                  as: "User",
+                  attributes: ["userCode"],
+                  // where: {
+                  //     userId: data.userId
+                  // },
                 },
-                {
-                    model: db.ParkingLot,
-                    as: "ParkingLot"
-                }
+              },
+              {
+                model: db.ParkingLot,
+                as: "ParkingLot",
+              },
             ],
             order: [
-                ['createdAt', 'DESC'] // Sắp xếp giảm dần theo trường createdAt
-            ]
-        });
+              ["createdAt", "DESC"], // Sắp xếp giảm dần theo trường createdAt
+            ],
+          })
+        : await db.ParkingLot_Vehicle.findAll({
+            where: {
+              vehicleId: vehicleIdList,
+              parkingLotId: data.data.parkingLotFilter,
+              // createdAt: { [Op.gte]: data.data.dateFromFilter },
+              // updatedAt: { [Op.lte]: data.data.dateToFilter }
+            },
+            include: [
+              {
+                model: db.Vehicle,
+                as: "Vehicle",
+                include: {
+                  model: db.User,
+                  as: "User",
+                  attributes: ["userCode"],
+                  // where: {
+                  //     userId: data.userId
+                  // },
+                },
+              },
+              {
+                model: db.ParkingLot,
+                as: "ParkingLot",
+              },
+            ],
+            order: [
+              ["createdAt", "DESC"], // Sắp xếp giảm dần theo trường createdAt
+            ],
+          });
 
-        allTicketDB.map((item, index) => {
-            //console.log(index, 'ticket: ', item.toJSON());
-        })
+    allTicketDB.map((item, index) => {
+      console.log(index, "ticket: ", item.toJSON());
+    });
 
-        if (!allTicketDB) {
-            return {
-                EM: 'not got',
-                EC: 0,
-                DT: []
-            }
-        }
-
-        return {
-            EM: 'got',
-            EC: 1,
-            DT: allTicketDB
-        }
-
-    } catch (error) {
-        console.log('Error at getAllTicketUser in userServices: ', error);
-        return {
-            EM: 'Error at getAllTicketUser in userServices',
-            EC: -1,
-            DT: []
-        }
+    if (!allTicketDB) {
+      return {
+        EM: "not got",
+        EC: 0,
+        DT: [],
+      };
     }
-}
+
+    return {
+      EM: "Lọc thành công",
+      EC: 1,
+      DT: allTicketDB,
+    };
+  } catch (error) {
+    console.log("Error at findTicketInPeriodOfTime in userServices: ", error);
+    return {
+      EM: "Không thể lấy lịch sử ra vào",
+      EC: -1,
+      DT: [],
+    };
+  }
+};
+
+const getListParkingLots = async () => {
+  try {
+    let listparkinglots = await db.ParkingLot.findAll({});
+    if (listparkinglots && listparkinglots.length > 0) {
+      return {
+        EM: "Got list parkingLot",
+        EC: 1,
+        DT: listparkinglots,
+      };
+    } else {
+      return {
+        EM: "Cannot get list parkingLot",
+        EC: 0,
+        DT: [],
+      };
+    }
+  } catch (error) {
+    console.log(
+      "Error at getListParkingLots at adminParkingLotsServices: ",
+      error
+    );
+    return {
+      EM: "Error at getListParkingLots at adminParkingLotsServices ",
+      EC: -1,
+      DT: [],
+    };
+  }
+};
+
+const getAllTicketUser = async (data) => {
+  try {
+    //console.log('data in services: ', data);
+    let userWithParkingLot = await db.User.findOne({
+      where: {
+        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+      },
+      include: {
+        model: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      },
+    });
+
+    let vehicleData = await db.Vehicle.findAll({
+      where: { userId: data.userId },
+    });
+
+    // //console.log('vehicle: ', vehicleData);
+    // vehicleData.map((item, index) => {
+    //     console.log('vehicle: ', item.toJSON());
+    // })
+
+    let vehicleIdList = vehicleData.map((vehicle) => vehicle.vehicleId);
+    console.log("listVehicleId: ", vehicleIdList);
+
+    if (!userWithParkingLot || !vehicleData) {
+      return {
+        EM: "User not found",
+        EC: -1,
+        DT: "",
+      };
+    }
+
+    let allTicketDB = await db.ParkingLot_Vehicle.findAll({
+      where: { vehicleId: vehicleIdList },
+      include: [
+        {
+          model: db.Vehicle,
+          as: "Vehicle",
+          include: {
+            model: db.User,
+            as: "User",
+            attributes: ["userCode"],
+            // where: {
+            //     userId: data.userId
+            // },
+          },
+        },
+        {
+          model: db.ParkingLot,
+          as: "ParkingLot",
+        },
+      ],
+      order: [
+        ["createdAt", "DESC"], // Sắp xếp giảm dần theo trường createdAt
+      ],
+    });
+
+    allTicketDB.map((item, index) => {
+      //console.log(index, 'ticket: ', item.toJSON());
+    });
+
+    if (!allTicketDB) {
+      return {
+        EM: "not got",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    return {
+      EM: "got",
+      EC: 1,
+      DT: allTicketDB,
+    };
+  } catch (error) {
+    console.log("Error at getAllTicketUser in userServices: ", error);
+    return {
+      EM: "Error at getAllTicketUser in userServices",
+      EC: -1,
+      DT: [],
+    };
+  }
+};
 
 
 // Cập nhật số tiền cho tài khoản user
 const updateEwalletUser = async (data) => {
-    const t = await db.sequelize.transaction(); // Tạo transaction mới
+  const t = await db.sequelize.transaction(); // Tạo transaction mới
 
-    try {
-        console.log("data in services: ", data);
-        let userEwalletId = data.userEwalletId;
-        let amount = data.amount;
+  try {
+    console.log("data in services: ", data);
+    let userEwalletId = data.userEwalletId;
+    let amount = data.amount;
 
-        // Tìm kiếm thông tin ví của người dùng
-        let userEwallet = await db.Ewallet.findOne({
-            where: { ewalletId: userEwalletId },
-            transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
-        });
+    // Tìm kiếm thông tin ví của người dùng
+    let userEwallet = await db.Ewallet.findOne({
+      where: { ewalletId: userEwalletId },
+      transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
+    });
 
-        if (!userEwallet) {
-            await t.rollback(); // Rollback transaction nếu không tìm thấy user
-            return {
-                EM: "User not found",
-                EC: -1,
-                DT: [],
-            };
-        }
-
-        // Chuyển đổi thành số nguyên
-        amount = parseInt(amount);
-        let newBalance = userEwallet.balance + amount;
-
-        // Cập nhật số dư của người dùng
-        let result = await db.Ewallet.update(
-            { balance: newBalance },
-            { where: { ewalletId: userEwalletId }, transaction: t }
-        );
-
-        // Kiểm tra kết quả cập nhật
-        if (result && result[0] === 0) {
-            await t.rollback(); // Rollback transaction nếu không cập nhật được
-            return {
-                EM: "Update balance failed",
-                EC: 0,
-                DT: newBalance,
-            };
-        }
-
-        // Commit transaction nếu không có lỗi
-        await t.commit();
-        return {
-            EM: "Update balance successfully",
-            EC: 1,
-            DT: [],
-        };
-    } catch (error) {
-        await t.rollback(); // Rollback transaction nếu có lỗi trong quá trình thực hiện
-        console.error("Error updating ewallet user: ", error);
-        return {
-            EM: "Internal server error",
-            EC: 0,
-            DT: [],
-        };
+    if (!userEwallet) {
+      await t.rollback(); // Rollback transaction nếu không tìm thấy user
+      return {
+        EM: "User not found",
+        EC: -1,
+        DT: [],
+      };
     }
+
+    // Chuyển đổi thành số nguyên
+    amount = parseInt(amount);
+    let newBalance = userEwallet.balance + amount;
+
+    // Cập nhật số dư của người dùng
+    let result = await db.Ewallet.update(
+      { balance: newBalance },
+      { where: { ewalletId: userEwalletId }, transaction: t }
+    );
+
+    // Kiểm tra kết quả cập nhật
+    if (result && result[0] === 0) {
+      await t.rollback(); // Rollback transaction nếu không cập nhật được
+      return {
+        EM: "Update balance failed",
+        EC: 0,
+        DT: newBalance,
+      };
+    }
+
+    // Commit transaction nếu không có lỗi
+    await t.commit();
+    return {
+      EM: "Update balance successfully",
+      EC: 1,
+      DT: [],
+    };
+  } catch (error) {
+    await t.rollback(); // Rollback transaction nếu có lỗi trong quá trình thực hiện
+    console.error("Error updating ewallet user: ", error);
+    return {
+      EM: "Internal server error",
+      EC: 0,
+      DT: [],
+    };
+  }
+};
+
+// Chuyển tiền giữa các tài khoản
+const transferEwallet = async (data) => {
+  const t = await db.sequelize.transaction(); // Tạo transaction mới
+
+  try {
+    console.log("data in services: ", data);
+    let senderId = data.senderEwalletId;
+    let receiverId = data.receiverEwalletId;
+    let amount = data.amount;
+    let description = data.description;
+
+    console.log("Transaction description: ", data.description);
+
+    // Tìm kiếm thông tin ví của người gửi
+    let senderAccount = await db.UserAccount.findOne({
+      where: { userCode: senderId },
+      transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
+    });
+
+    let receiverAccount = await db.UserAccount.findOne({
+      where: { userCode: receiverId },
+      transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
+    });
+
+    console.log("Sender account: ", senderAccount.toJSON());
+    console.log("Receiver account: ", receiverAccount.toJSON());
+
+    if (!senderAccount) {
+      await t.rollback(); // Rollback transaction nếu không tìm thấy user
+      return {
+        EM: "Sender not found",
+        EC: -1,
+        DT: [],
+      };
+    }
+
+    if (!receiverAccount) {
+      await t.rollback(); // Rollback transaction nếu không tìm thấy user
+      return {
+        EM: "Receiver not found",
+        EC: -1,
+        DT: [],
+      };
+    }
+
+    // Tìm kiêm thông tin ví của người gửi
+    let senderEwalletId = senderAccount.ewalletId;
+    let senderEwallet = await db.Ewallet.findOne({
+      where: { ewalletId: senderEwalletId },
+      transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
+    });
+    // console.log("Sender ewallet: ", senderEwallet.toJSON()); // Uncommented to log sender ewallet
+
+    // Tìm kiếm thông tin ví của người nhận
+    let receiverEwalletId = receiverAccount.ewalletId;
+    let receiverEwallet = await db.Ewallet.findOne({
+      where: { ewalletId: receiverEwalletId },
+      transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
+    });
+    // console.log("Receiver ewallet: ", receiverEwallet.toJSON()); // Uncommented to log receiver ewallet
+    if (!senderEwallet) {
+      await t.rollback(); // Rollback transaction nếu không tìm thấy user
+      return {
+        EM: "Sender not found",
+        EC: -1,
+        DT: [],
+      };
+    }
+    if (!receiverEwallet) {
+      await t.rollback(); // Rollback transaction nếu không tìm thấy user
+      return {
+        EM: "Receiver not found",
+        EC: -1,
+        DT: [],
+      };
+    }
+
+    // Chuyển đổi thành số nguyên
+    amount = parseInt(amount);
+    let newSenderBalance = senderEwallet.balance - amount;
+    let newReceiverBalance = receiverEwallet.balance + amount;
+
+    // Kiểm tra số dư của người gửi trước khi thực hiện chuyển tiền
+    if (newSenderBalance < 0) {
+      await t.rollback(); // Rollback transaction nếu số dư không đủ
+      return {
+        EM: "Insufficient balance",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    // Cập nhật số dư của người gửi và người nhận
+    let resultSender = await db.Ewallet.update(
+      { balance: newSenderBalance },
+      { where: { ewalletId: senderEwalletId }, transaction: t }
+    );
+
+    let resultReceiver = await db.Ewallet.update(
+      { balance: newReceiverBalance },
+      { where: { ewalletId: receiverEwalletId }, transaction: t }
+    );
+
+    console.log("Result sender: ", resultSender); // Uncommented to log sender result
+    console.log("Result receiver: ", resultReceiver); // Uncommented to log receiver result
+
+    // Kiểm tra kết quả cập nhật
+    if (
+      (resultSender && resultSender[0] === 0) ||
+      (resultReceiver && resultReceiver[0] === 0)
+    ) {
+      await t.rollback(); // Rollback transaction nếu không cập nhật được
+      return {
+        EM: "Transfer failed",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    // Ghi lại lịch sử giao dịch (mongoDB)
+    await HistoryTransaction.updateOne(
+      { ewalletId: senderEwalletId.toString() },
+      {
+        $push: {
+          detailTransaction: {
+            date: new Date(),
+            balance: newSenderBalance,
+            type: "send",
+            amount: amount,
+            description: description,
+          },
+        },
+      },
+      { upsert: true }
+    );
+
+    await HistoryTransaction.updateOne(
+      { ewalletId: receiverEwalletId.toString() },
+      {
+        $push: {
+          detailTransaction: {
+            date: new Date(),
+            balance: newReceiverBalance,
+            type: "receive",
+            amount: amount,
+            description: description,
+          },
+        },
+      },
+      { upsert: true }
+    );
+
+    // Commit transaction nếu không có lỗi
+    await t.commit();
+    return {
+      EM: "Transfer successfully",
+      EC: 1,
+      DT: [],
+    };
+  } catch (error) {
+    await t.rollback(); // Rollback transaction nếu có lỗi trong quá trình thực hiện
+    console.error("Error transferring ewallet: ", error);
+    return {
+      EM: "Internal server error",
+      EC: 0,
+      DT: [],
+    };
+  }
+};
+
+// Kiểm tra tài khoản có tồn tại hay không
+const checkAccountExist = async (data) => {
+  try {
+    let account = await db.User.findOne({
+      where: { userCode: data.account },
+    });
+
+    if (account) {
+      return {
+        EM: "Tài khoản đã tồn tại",
+        EC: 1,
+        DT: true,
+      };
+    } else {
+      return {
+        EM: "Tài khoản không tồn tại",
+        EC: 0,
+        DT: false,
+      };
+    }
+  } catch (error) {
+    console.log("Error at checkAccountExist in userServices: ", error);
+    return {
+      EM: "Lỗi hệ thống khi kiểm tra tài khoản",
+      EC: -1,
+      DT: false,
+    };
+  }
+};
+
+// Check đúng mật khẩu hay không
+const checkPassword = async (data) => {
+  try {
+    console.log("data in checkPassword: ", data);
+    let accountDetail = await db.User.findOne({
+      where: { userCode: data.userCode },
+      include: [
+        {
+          model: db.UserAccount,
+          attributes: ["password"],
+        },
+      ],
+    });
+
+    if (accountDetail && accountDetail.UserAccount) {
+      if (
+        bcrypt.compareSync(
+          data.password,
+          accountDetail.UserAccount.password
+        ) === false
+      ) {
+        return {
+          EM: "Mật khẩu không chính xác",
+          EC: 0,
+          DT: [],
+        };
+      }
+      return {
+        EM: "Mật khẩu chính xác",
+        EC: 1,
+        DT: [],
+      };
+    }
+
+    return {
+      EM: "Tài khoản không tồn tại",
+      EC: 0,
+      DT: [],
+    };
+  } catch (error) {
+    console.log("Error at checkPassword in userServices: ", error);
+    return {
+      EM: "Lỗi hệ thống khi kiểm tra tài khoản",
+      EC: -1,
+      DT: [],
+    };
+  }
+};
+
+// Hàm trừ 4000 tiền trong tài khoản
+const deductAmount = async (userCode, amount) => {
+  const t = await db.sequelize.transaction(); // Mở transaction
+
+  try {
+    // Tìm thông tin UserAccount dựa trên userCode
+    const userAccount = await db.UserAccount.findOne({
+      where: { userCode: userCode },
+      transaction: t,
+    });
+
+    if (!userAccount) {
+      await t.rollback();
+      return {
+        EM: "User account not found",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    // Tìm ví điện tử của người dùng
+    const ewallet = await db.Ewallet.findOne({
+      where: { ewalletId: userAccount.ewalletId },
+      transaction: t,
+    });
+
+    if (!ewallet) {
+      await t.rollback();
+      return {
+        EM: "Ewallet not found",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    // Trừ tiền
+    amount = parseInt(amount);
+    const newBalance = ewallet.balance - amount;
+
+    if (newBalance < 0) {
+      await t.rollback();
+      return {
+        EM: "Insufficient balance",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    const result = await db.Ewallet.update(
+      { balance: newBalance },
+      { where: { ewalletId: ewallet.ewalletId }, transaction: t }
+    );
+
+    if (!result || result[0] === 0) {
+      await t.rollback();
+      return {
+        EM: "Failed to deduct amount",
+        EC: 0,
+        DT: [],
+      };
+    }
+
+    // Ghi lại lịch sử giao dịch vào MongoDB
+    await HistoryTransaction.updateOne(
+      { ewalletId: ewallet.ewalletId.toString() },
+      {
+        $push: {
+          detailTransaction: {
+            date: new Date(),
+            balance: newBalance,
+            type: "deduct",
+            amount: amount,
+            description: "Deducted for parking fee",
+          },
+        },
+      },
+      { upsert: true }
+    );
+
+    await t.commit(); // Commit transaction nếu không lỗi
+    return {
+      EM: "Deducted successfully",
+      EC: 1,
+      DT: [],
+    };
+  } catch (error) {
+    await t.rollback();
+    console.error("Error at deductAmount in userServices: ", error);
+    return {
+      EM: "Internal server error at deductAmount",
+      EC: -1,
+      DT: [],
+    };
+  }
 };
 
 
-
 module.exports = {
-    getUserDetail,
-    updateUserInfo,
-    updatePasswordUser,
-    userDeposit,
-    userPay,
-    findTicketInPeriodOfTime,
-    getListParkingLots,
-    getAllTicketUser,
-    updateEwalletUser,
-}
+  getUserDetail,
+  updateUserInfo,
+  updatePasswordUser,
+  userDeposit,
+  userPay,
+  findTicketInPeriodOfTime,
+  getListParkingLots,
+  getAllTicketUser,
+  updateEwalletUser,
+  transferEwallet,
+  checkAccountExist,
+  checkPassword,
+  deductAmount,
+};

@@ -16,6 +16,7 @@ import UserEwalletDetail2 from '../components/UserEwalletDetail/UserEwalletDetai
 import UserEwalletFund2 from '../components/UserDepositEwallet/UserEwalletFund2';
 import UserInOutHistory from '../components/UserInOutHistory/UserInOutHistory';
 import UserForgotPwd from '../components/UserForgotPassword/UserForgetPwd';
+import TransferPage from '../pages/UserTransfer/TransferPage';
 
 const AppRoute = () => {
     return (
@@ -28,6 +29,7 @@ const AppRoute = () => {
             {/* Các route yêu cầu đăng nhập */}
             <Route path="/user/ewalletInfo" element={<PrivateRoute><UserEwalletDetail /></PrivateRoute>} />
             <Route path="/user/withdraw" element={<PrivateRoute><UserEwalletFund2 /></PrivateRoute>} />
+            <Route path="/user/transfer" element={<PrivateRoute><TransferPage /></PrivateRoute>} />
             <Route path="/user/historyInOut" element={<PrivateRoute><UserInOutHistory /></PrivateRoute>} />
             <Route path="/helloworld" element={<PrivateRoute><HelloWorld /></PrivateRoute>} />
             <Route path="/user/homepage" element={<PrivateRoute><UserHomepage /></PrivateRoute>} />
