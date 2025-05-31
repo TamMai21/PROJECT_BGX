@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const app = express();
 const PORT = 8385;
+require('dotenv').config();
 
 //connect redis
 require("./config/connecRedis");
@@ -21,7 +22,7 @@ const apiRouter = require("./controller/apiController");
 app.use("/", apiRouter);
 
 // Start WebSocket
-// require("./config/sockerConfig");
+require("./config/sockerConfig");
 
 app.listen(PORT, () => {
   console.log(`Server is running at http://localhost:${PORT}`);

@@ -130,3 +130,4 @@ const initApiRoutes = (app) => {
 };
 
 export default initApiRoutes;
+
