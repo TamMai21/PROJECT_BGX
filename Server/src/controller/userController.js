@@ -1,6 +1,6 @@
 import userServices from "../services/userServices";
 
-const getUserInfomation = async (req, res) => {};
+const getUserInfomation = async (req, res) => { };
 
 const updateUserInfo = async (req, res) => {
   try {
@@ -244,7 +244,7 @@ const checkPassword = async (req, res) => {
 // Hàm trừ 4000 tiền trong tài khoản
 const deductEwallet = async (req, res) => {
   try {
-    let response = await userServices.deductEwallet(req.body);
+    let response = await userServices.deductAmount(req.body);
     if (response && +response.EC === 1) {
       return res.status(200).json({
         EM: response.EM,
@@ -252,7 +252,7 @@ const deductEwallet = async (req, res) => {
         DT: [],
       });
     } else {
-      return res.status(200).json({
+      return res.status(203).json({
         EM: response.EM,
         EC: response.EC,
         DT: [],

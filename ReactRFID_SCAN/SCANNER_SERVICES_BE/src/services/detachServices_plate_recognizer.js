@@ -38,9 +38,11 @@ const recognizePlate = async (req, res) => {
             frontImagePath: req.files['imageFront'] ? req.files['imageFront'][0].path : null,
             backImagePath: req.files['imageBack'] ? req.files['imageBack'][0].path : null
         };
-        console.log('images: ', data);
+        // console.log('images: ', data);
 
         // Gọi hàm xử lý logic chính
+        console.log('data 1: ', data);
+
         let response = await recognizePlateExecutor(data);
         let dataDetached = response?.DT?.results
         console.log('response after detach: ', dataDetached);
@@ -57,11 +59,9 @@ const recognizePlate = async (req, res) => {
         //     });
         // }
 
-
-
         /// luu vao redis
         const resultKey = `result:${uid}`;
-        const resultData = {    // data chuan bi de luu neu chua ton tai bien so trong reids
+        const resultData = {    //data chuan bi de luu neu chua ton tai bien so trong reids
             uid,
             mode,
             frontImagePath: data.frontImagePath,
@@ -70,91 +70,232 @@ const recognizePlate = async (req, res) => {
             data: dataDetached
         };
 
+        const existingResult = await redis.get(resultKey);
+        console.log('redis result tìm: ', existingResult);
+
+
+        // IN
+        if (data?.mode === "IN") {          // VÀO
+            if (!existingResult) {   // xe VÀO Nếu chưa tồn tại mới lưu ( xe VÀO )
+                console.log('data mới');
+                // đẩy ảnh để ghi nhớ khuôn mặt
+                responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath)
+                console.log('is responseSaveFaceImage success? : ', responseSaveFaceImage.success);
+
+                if (responseSaveFaceImage.EC !== 1) {
+                    return res.status(400).json({
+                        EM: responseSaveFaceImage.message,
+                        EC: -1,
+                        DT: {
+
+                        }
+                    });
+                }
+                await redis.set(resultKey, JSON.stringify(resultData), 'EX', 300);  //lưu sau khi detach mặt
+                // console.log('responseSaveFaceImage: ', responseSaveFaceImage);
+
+                // goi su kien tru tien o day
+                const responseDeduct = await axios.post('http://localhost:1014/api/user/deductEwallet', {
+                    userCode: data?.uid,
+                    amount: 4000
+                }, {
+                    headers: {
+                        Origin: 'http://localhost:8385',
+                        'Content-Type': 'application/json'
+                    }
+                });
+                console.log('response tru tien: ', responseDeduct);
+                // KHÁCH VÃNG LAI
+                if (responseDeduct.status !== 200) {
+                    return res.status(200).json({
+                        EM: "KHÁCH VÃNG LAI",
+                        EC: -1,
+                        DT: {
+
+                        }
+                    });
+                }
+                //
+            } else {
+                return res.status(400).json({
+                    EM: "Đã tồn tại db trong redis trong trường hợp mode IN",
+                    EC: -1,
+                    DT: {
+
+                    }
+                });
+            }
+
+        } else if (data?.mode === "OUT") {  // RA
+            console.log('chạy vào OUT');
+            if (existingResult !== null) {
+                // xe RA
+                const parsedData = JSON.parse(existingResult);
+
+                //test nhan dien mat
+                responseRecognizeFace = await compareAndRemoveSimilarFace(data.frontImagePath)
+                if (+responseRecognizeFace.EC !== 1) {
+                    return res.status(400).json({
+                        EM: responseRecognizeFace.message,
+                        EC: responseRecognizeFace.EC,
+                        DT: {
+
+                        }
+                    });
+                }
+                console.log('is responseRecognizeFace success: ', responseRecognizeFace);
+
+                //endtest
+
+                console.log('data already exist:', parsedData);
+
+                const existedPlate = parsedData.data[0].plate
+                let detachedPlate = dataDetached[0].plate
+
+                console.log('biển đã có trong db: ', existedPlate, '. biển mới quét: ', detachedPlate);
+
+
+                if (existedPlate === detachedPlate) {   //khớp biển
+                    // sau nay co the co them nhan dien khuon mat o trong day
+                    let dataFace = {
+                        faceBeforeURL: parsedData.frontImagePath,
+                        faceNowURL: response?.DT?.frontImagePath
+                    }
+                    // let responseRecognizeFace = recognizeFaceExecutor(dataFace)
+                    // xóa db trong redis vì đã ra
+                    await redis.del(resultKey);
+                    return res.status(200).json({
+                        EM: "Cho phép xe ra!",
+                        EC: 1,
+                        DT: {
+                            existedPlate,
+                            detachedPlate,
+                        }
+                    });
+                } else {    //ko khớp biển
+                    return res.status(400).json({
+                        EM: "Biển số không khớp!",
+                        EC: -1,
+                        DT: {
+                            existedPlate,
+                            detachedPlate
+                        }
+                    });
+                }
+
+            } else {
+                console.log('run Không tìm thấy dữ liệu thẻ đối với xe đang ra!');
+                return res.status(203).json({
+                    EM: "Không tìm thấy dữ liệu thẻ đối với xe đang ra!",
+                    EC: -1,
+                    DT: {
+
+                    }
+                });
+            }
+        } else {
+            console.log('UNKNOW MODE');
+            return res.status(500).json({
+                EM: "Internal server error!",
+                EC: -1,
+                DT: {
+
+                }
+            });
+        }
+
+
+
+        // OUT
+
+
+
+
         // console.log('resultData: ', resultData);
 
 
-        const existingResult = await redis.get(resultKey);
-        if (existingResult) {
-            // xe RA
-            const parsedData = JSON.parse(existingResult);
+        // const existingResult = await redis.get(resultKey);
+        // if (existingResult) {
+        //     // xe RA
+        //     const parsedData = JSON.parse(existingResult);
 
-            //test nhan dien mat
-            responseRecognizeFace = await compareAndRemoveSimilarFace(data.frontImagePath)
-            if (+responseRecognizeFace.EC !== 1) {
-                return res.status(400).json({
-                    EM: responseRecognizeFace.message,
-                    EC: responseRecognizeFace.EC,
-                    DT: {
+        //     //test nhan dien mat
+        //     responseRecognizeFace = await compareAndRemoveSimilarFace(data.frontImagePath)
+        //     if (+responseRecognizeFace.EC !== 1) {
+        //         return res.status(400).json({
+        //             EM: responseRecognizeFace.message,
+        //             EC: responseRecognizeFace.EC,
+        //             DT: {
 
-                    }
-                });
-            }
-            console.log('is responseRecognizeFace success: ', responseRecognizeFace);
+        //             }
+        //         });
+        //     }
+        //     console.log('is responseRecognizeFace success: ', responseRecognizeFace);
 
-            //endtest
+        //     //endtest
 
-            console.log('data already exist:', parsedData);
+        //     console.log('data already exist:', parsedData);
 
-            const existedPlate = parsedData.data[0].plate
-            let detachedPlate = dataDetached[0].plate
+        //     const existedPlate = parsedData.data[0].plate
+        //     let detachedPlate = dataDetached[0].plate
 
-            console.log('biển đã có trong db: ', existedPlate, '. biển mới quét: ', detachedPlate);
+        //     console.log('biển đã có trong db: ', existedPlate, '. biển mới quét: ', detachedPlate);
 
 
-            if (existedPlate === detachedPlate) {   //khớp biển
-                // sau nay co the co them nhan dien khuon mat o trong day
-                let dataFace = {
-                    faceBeforeURL: parsedData.frontImagePath,
-                    faceNowURL: response?.DT?.frontImagePath
-                }
-                let responseRecognizeFace = recognizeFaceExecutor(dataFace)
-                //
-                await redis.del(resultKey);
-                return res.status(200).json({
-                    EM: "Cho phép xe ra!",
-                    EC: 1,
-                    DT: {
-                        existedPlate,
-                        detachedPlate,
-                    }
-                });
-            } else {    //ko khớp biển
-                return res.status(400).json({
-                    EM: "Biển số không khớp!",
-                    EC: -1,
-                    DT: {
-                        existedPlate,
-                        detachedPlate
-                    }
-                });
-            }
+        //     if (existedPlate === detachedPlate) {   //khớp biển
+        //         // sau nay co the co them nhan dien khuon mat o trong day
+        //         let dataFace = {
+        //             faceBeforeURL: parsedData.frontImagePath,
+        //             faceNowURL: response?.DT?.frontImagePath
+        //         }
+        //         // let responseRecognizeFace = recognizeFaceExecutor(dataFace)
+        //         //
+        //         await redis.del(resultKey);
+        //         return res.status(200).json({
+        //             EM: "Cho phép xe ra!",
+        //             EC: 1,
+        //             DT: {
+        //                 existedPlate,
+        //                 detachedPlate,
+        //             }
+        //         });
+        //     } else {    //ko khớp biển
+        //         return res.status(400).json({
+        //             EM: "Biển số không khớp!",
+        //             EC: -1,
+        //             DT: {
+        //                 existedPlate,
+        //                 detachedPlate
+        //             }
+        //         });
+        //     }
 
-        } else {
-            // xe VÀO Nếu chưa tồn tại mới lưu ( xe VÀO )
-            console.log('data mới');
-            await redis.set(resultKey, JSON.stringify(resultData), 'EX', 300);
-            // đẩy ảnh để ghi nhớ khuôn mặt
-            responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath)
-            console.log('is responseSaveFaceImage success? : ', responseSaveFaceImage.success);
+        // } else {
+        //     // // xe VÀO Nếu chưa tồn tại mới lưu ( xe VÀO )
+        //     // console.log('data mới');
+        //     // await redis.set(resultKey, JSON.stringify(resultData), 'EX', 300);
+        //     // // đẩy ảnh để ghi nhớ khuôn mặt
+        //     // responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath)
+        //     // console.log('is responseSaveFaceImage success? : ', responseSaveFaceImage.success);
 
-            if (responseSaveFaceImage.EC !== 1) {
-                return res.status(400).json({
-                    EM: responseSaveFaceImage.message,
-                    EC: -1,
-                    DT: {
+        //     // if (responseSaveFaceImage.EC !== 1) {
+        //     //     return res.status(400).json({
+        //     //         EM: responseSaveFaceImage.message,
+        //     //         EC: -1,
+        //     //         DT: {
 
-                    }
-                });
-            }
-            // console.log('responseSaveFaceImage: ', responseSaveFaceImage);
+        //     //         }
+        //     //     });
+        //     // }
+        //     // // console.log('responseSaveFaceImage: ', responseSaveFaceImage);
 
-            // goi su kien tru tien o day
+        //     // // goi su kien tru tien o day
 
-            //
-        }
+        //     // //
+        // }
 
-        /// Xóa dữ liệu RFID tạm thời (key theo IP client)
-        await redis.del(key);
+        // /// Xóa dữ liệu RFID tạm thời (key theo IP client)
+        // await redis.del(key);
 
         /// 
 

@@ -5,7 +5,8 @@ const configCors = (app) => {
         process.env.CLIENT_URL,
         process.env.ADMIN_URL,
         process.env.MOBILE_URL,
-        process.env.EMAILJS_URL
+        process.env.EMAILJS_URL,
+        'http://localhost:8385'
     ]
 
     app.use(function (req, res, next) {

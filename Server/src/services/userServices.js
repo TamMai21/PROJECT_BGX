@@ -1,5 +1,5 @@
 import db from "../models/index";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { UserDetail } from "../modelsMongo/UserDetail";
 import { HistoryTransaction } from "../modelsMongo/HistoryTransaction";
 import { EmployeeDetail } from "../modelsMongo/EmployeeDetail";
@@ -44,11 +44,11 @@ const updateUserInfo = async (userCode, data) => {
     let dataUserDetail =
       userCode[0] === "N" && userCode[1] === "V"
         ? await EmployeeDetail.findOne({
-            userCode: userCode,
-          })
+          userCode: userCode,
+        })
         : await UserDetail.findOne({
-            userCode: userCode,
-          });
+          userCode: userCode,
+        });
     let accountDetail = await db.User.findOne({
       where: { userCode: userCode },
       include: [
@@ -64,15 +64,15 @@ const updateUserInfo = async (userCode, data) => {
       let result =
         userCode[0] === "N" && userCode[1] === "V"
           ? await EmployeeDetail.findOneAndUpdate(
-              { userCode: userCode },
-              { $set: updateData },
-              { new: true }
-            )
+            { userCode: userCode },
+            { $set: updateData },
+            { new: true }
+          )
           : await UserDetail.findOneAndUpdate(
-              { userCode: userCode },
-              { $set: updateData },
-              { new: true }
-            );
+            { userCode: userCode },
+            { $set: updateData },
+            { new: true }
+          );
 
       if (result && accountDetail) {
         return {
@@ -223,69 +223,69 @@ const findTicketInPeriodOfTime = async (data) => {
     let allTicketDB =
       data.data.dateToFilter && data.data.dateFromFilter
         ? await db.ParkingLot_Vehicle.findAll({
-            where: {
-              vehicleId: vehicleIdList,
-              parkingLotId: data.data.parkingLotFilter,
-              createdAt: {
-                [Op.gte]: moment(data.data.dateFromFilter)
-                  .startOf("day")
-                  .toDate(),
-              },
-              updatedAt: {
-                [Op.lte]: moment(data.data.dateToFilter).endOf("day").toDate(),
+          where: {
+            vehicleId: vehicleIdList,
+            parkingLotId: data.data.parkingLotFilter,
+            createdAt: {
+              [Op.gte]: moment(data.data.dateFromFilter)
+                .startOf("day")
+                .toDate(),
+            },
+            updatedAt: {
+              [Op.lte]: moment(data.data.dateToFilter).endOf("day").toDate(),
+            },
+          },
+          include: [
+            {
+              model: db.Vehicle,
+              as: "Vehicle",
+              include: {
+                model: db.User,
+                as: "User",
+                attributes: ["userCode"],
+                // where: {
+                //     userId: data.userId
+                // },
               },
             },
-            include: [
-              {
-                model: db.Vehicle,
-                as: "Vehicle",
-                include: {
-                  model: db.User,
-                  as: "User",
-                  attributes: ["userCode"],
-                  // where: {
-                  //     userId: data.userId
-                  // },
-                },
-              },
-              {
-                model: db.ParkingLot,
-                as: "ParkingLot",
-              },
-            ],
-            order: [
-              ["createdAt", "DESC"], // Sắp xếp giảm dần theo trường createdAt
-            ],
-          })
+            {
+              model: db.ParkingLot,
+              as: "ParkingLot",
+            },
+          ],
+          order: [
+            ["createdAt", "DESC"], // Sắp xếp giảm dần theo trường createdAt
+          ],
+        })
         : await db.ParkingLot_Vehicle.findAll({
-            where: {
-              vehicleId: vehicleIdList,
-              parkingLotId: data.data.parkingLotFilter,
-              // createdAt: { [Op.gte]: data.data.dateFromFilter },
-              // updatedAt: { [Op.lte]: data.data.dateToFilter }
+          where: {
+            vehicleId: vehicleIdList,
+            parkingLotId: data.data.parkingLotFilter,
+            // createdAt: { [Op.gte]: data.data.dateFromFilter },
+            // updatedAt: { [Op.lte]: data.data.dateToFilter }
+          },
+          include: [
+            {
+              model: db.Vehicle,
+              as: "Vehicle",
+              include: {
+                model: db.User,
+                as: "User",
+                attributes: ["userCode"],
+                // where: {
+                //     userId: data.userId
+                // },
+              },
             },
-            include: [
-              {
-                model: db.Vehicle,
-                as: "Vehicle",
-                include: {
-                  model: db.User,
-                  as: "User",
-                  attributes: ["userCode"],
-                  // where: {
-                  //     userId: data.userId
-                  // },
-                },
-              },
-              {
-                model: db.ParkingLot,
-                as: "ParkingLot",
-              },
-            ],
-            order: [
-              ["createdAt", "DESC"], // Sắp xếp giảm dần theo trường createdAt
-            ],
-          });
+            {
+              model: db.ParkingLot,
+              as: "ParkingLot",
+            },
+          ],
+          order: [
+            ["createdAt", "DESC"], // Sắp xếp giảm dần theo trường createdAt
+          ],
+        });
 
     allTicketDB.map((item, index) => {
       console.log(index, "ticket: ", item.toJSON());
@@ -741,8 +741,10 @@ const checkPassword = async (data) => {
 };
 
 // Hàm trừ 4000 tiền trong tài khoản
-const deductAmount = async (userCode, amount) => {
+const deductAmount = async ({ userCode, amount }) => {
   const t = await db.sequelize.transaction(); // Mở transaction
+  console.log('data in đeuct service: ', userCode, amount);
+
 
   try {
     // Tìm thông tin UserAccount dựa trên userCode

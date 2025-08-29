@@ -1,6 +1,7 @@
 import db from '../../models/index'
 import { Admin } from '../../modelsMongo/Admin'
-import bcrypt from 'bcrypt'
+import bcrypt from 'bcryptjs';
+
 
 const salt = bcrypt.genSaltSync(10)
 

@@ -13,7 +13,7 @@ app.use(express.json());
 
 // Kết nối MongoDB
 mongoose
-  .connect("mongodb://localhost:27017/notifications", {
+  .connect("mongodb://root:password12345@mongo-server:27017/DatabaseParking2?authSource=admin", {
     useNewUrlParser: true,
     useUnifiedTopology: true,
   })

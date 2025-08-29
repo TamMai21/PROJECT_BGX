@@ -1,5 +1,5 @@
 import db from "../models/index";
-import bycrypt from "bcrypt";
+import bycrypt from "bcryptjs";
 import { UserDetail } from "../modelsMongo/UserDetail";
 
 

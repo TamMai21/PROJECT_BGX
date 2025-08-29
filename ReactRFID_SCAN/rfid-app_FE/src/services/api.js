@@ -38,6 +38,5 @@ export const recognizePlate = async (data) => {
     });
   } catch (error) {
     console.error('Lỗi tại recognizePlate:', error);
-    throw error;
   }
 };

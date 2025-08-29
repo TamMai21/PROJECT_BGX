@@ -1,0 +1,460 @@
+// Admin Homepage Styles
+.admin-homepage {
+    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    min-height: 100vh;
+    padding: 20px 0;
+    font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+
+    .container-fluid {
+        max-width: 1400px;
+    }
+
+    // Dashboard Header
+    .dashboard-header {
+        margin-bottom: 30px;
+
+        .dashboard-title {
+            color: #2c3e50;
+            font-weight: 700;
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .dashboard-subtitle {
+            color: #7f8c8d;
+            font-size: 1.1rem;
+            margin-bottom: 0;
+        }
+
+        .date-info {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 25px;
+            color: #34495e;
+            font-weight: 500;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+        }
+    }
+
+    // Statistics Cards
+    .stats-card {
+        border: none;
+        border-radius: 15px;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        overflow: hidden;
+        position: relative;
+
+        &:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+        }
+
+        .card-body {
+            padding: 25px;
+            color: white;
+            position: relative;
+            z-index: 2;
+        }
+
+        .card-title {
+            font-size: 0.9rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
+            opacity: 0.9;
+        }
+
+        .stats-number {
+            font-size: 2.2rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+            line-height: 1;
+        }
+
+        .stats-change {
+            font-size: 0.85rem;
+            margin-bottom: 0;
+            opacity: 0.9;
+
+            &.positive {
+                color: #2ecc71;
+            }
+
+            i {
+                margin-right: 5px;
+            }
+        }
+
+        .stats-icon {
+            font-size: 3rem;
+            opacity: 0.3;
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+
+        // Card color variants
+        &.card-blue {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        &.card-green {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+
+        &.card-orange {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+        }
+
+        &.card-purple {
+            background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);
+        }
+    }
+
+    // Chart Card
+    .chart-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+        border: none;
+
+        .card-header {
+            background: transparent;
+            border-bottom: 1px solid #edf2f7;
+            padding: 20px 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+
+            h4 {
+                color: #2d3748;
+                font-weight: 600;
+                margin: 0;
+            }
+
+            .chart-controls {
+                .btn {
+                    border-radius: 20px;
+                    font-size: 0.85rem;
+                    padding: 5px 15px;
+                }
+            }
+        }
+
+        .card-body {
+            padding: 25px;
+        }
+
+        .chart-placeholder {
+            height: 300px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: #f8f9fa;
+            border-radius: 10px;
+            color: #6c757d;
+
+            i {
+                font-size: 3rem;
+                margin-bottom: 15px;
+                opacity: 0.5;
+            }
+
+            p {
+                font-size: 1.1rem;
+                margin-bottom: 5px;
+            }
+
+            small {
+                opacity: 0.7;
+            }
+        }
+    }
+
+    // Activity Card
+    .activity-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+        border: none;
+        height: fit-content;
+
+        .card-header {
+            background: transparent;
+            border-bottom: 1px solid #edf2f7;
+            padding: 20px 25px;
+
+            h4 {
+                color: #2d3748;
+                font-weight: 600;
+                margin: 0;
+            }
+        }
+
+        .card-body {
+            padding: 20px 25px;
+        }
+
+        .activity-list {
+            .activity-item {
+                display: flex;
+                align-items: center;
+                padding: 15px 0;
+                border-bottom: 1px solid #f1f3f4;
+
+                &:last-child {
+                    border-bottom: none;
+                }
+
+                .activity-icon {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 50%;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    margin-right: 15px;
+                    color: white;
+                    font-size: 0.9rem;
+                }
+
+                .activity-content {
+                    flex: 1;
+
+                    p {
+                        margin: 0;
+                        color: #ffffff;
+                        font-weight: 500;
+                        font-size: 0.9rem;
+                    }
+
+                    small {
+                        color: #718096;
+                        font-size: 0.8rem;
+                    }
+                }
+            }
+        }
+    }
+
+    // Quick Actions Card
+    .quick-actions-card {
+        background: white;
+        border-radius: 15px;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
+        border: none;
+
+        .card-header {
+            background: transparent;
+            border-bottom: 1px solid #edf2f7;
+            padding: 20px 25px;
+
+            h4 {
+                color: #2d3748;
+                font-weight: 600;
+                margin: 0;
+            }
+        }
+
+        .card-body {
+            padding: 25px;
+        }
+
+        .quick-action-item {
+            display: block;
+            text-decoration: none;
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+            height: 100%;
+
+            &:hover {
+                background: white;
+                border-color: #e2e8f0;
+                box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+                text-decoration: none;
+                transform: translateY(-2px);
+            }
+
+            .quick-action-icon {
+                width: 50px;
+                height: 50px;
+                border-radius: 12px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin-bottom: 15px;
+                color: white;
+                font-size: 1.2rem;
+            }
+
+            .quick-action-content {
+                h5 {
+                    color: #2d3748;
+                    font-weight: 600;
+                    margin-bottom: 8px;
+                    font-size: 1rem;
+                }
+
+                p {
+                    color: #718096;
+                    margin: 0;
+                    font-size: 0.85rem;
+                    line-height: 1.4;
+                }
+            }
+        }
+    }
+}
+
+// Responsive Design
+@media (max-width: 1200px) {
+    .admin-homepage {
+        .dashboard-header .dashboard-title {
+            font-size: 2rem;
+        }
+
+        .stats-card .stats-number {
+            font-size: 1.8rem;
+        }
+    }
+}
+
+@media (max-width: 768px) {
+    .admin-homepage {
+        padding: 10px 0;
+
+        .dashboard-header {
+            text-align: center;
+
+            .dashboard-title {
+                font-size: 1.8rem;
+            }
+
+            .date-info {
+                margin-top: 15px;
+                display: inline-block;
+            }
+        }
+
+        .stats-card {
+            margin-bottom: 20px;
+
+            .stats-number {
+                font-size: 1.6rem;
+            }
+
+            .stats-icon {
+                font-size: 2rem;
+            }
+        }
+
+        .chart-card .card-header {
+            flex-direction: column;
+            gap: 15px;
+        }
+    }
+}
+
+@media (max-width: 576px) {
+    .admin-homepage {
+        .container-fluid {
+            padding: 0 15px;
+        }
+
+        .stats-card .card-body {
+            padding: 20px;
+        }
+
+        .chart-card .card-body,
+        .activity-card .card-body,
+        .quick-actions-card .card-body {
+            padding: 20px;
+        }
+    }
+}
+
+// Animation keyframes
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.admin-homepage > .container-fluid > .row > [class*="col-"] {
+    animation: fadeInUp 0.6s ease-out;
+}
+
+// Dark theme support (optional)
+@media (prefers-color-scheme: dark) {
+    .admin-homepage {
+        background: linear-gradient(135deg, #1a202c 0%, #2d3748 100%);
+
+        .dashboard-header {
+            .dashboard-title {
+                color: #f7fafc;
+            }
+
+            .dashboard-subtitle {
+                color: #a0aec0;
+            }
+
+            .date-info {
+                background: rgba(45, 55, 72, 0.9);
+                color: #e2e8f0;
+            }
+        }
+
+        .chart-card,
+        .activity-card,
+        .quick-actions-card {
+            background: #2d3748;
+
+            .card-header {
+                border-bottom-color: #4a5568;
+
+                h4 {
+                    color: #f7fafc;
+                }
+            }
+        }
+
+        .quick-action-item {
+            background: #4a5568;
+
+            &:hover {
+                background: #2d3748;
+                border-color: #718096;
+            }
+
+            .quick-action-content {
+                h5 {
+                    color: #f7fafc;
+                }
+
+                p {
+                    color: #a0aec0;
+                }
+            }
+        }
+
+        .activity-list .activity-item {
+            border-bottom-color: #4a5568;
+
+            .activity-content p {
+                color: #f7fafc;
+            }
+        }
+    }
+}

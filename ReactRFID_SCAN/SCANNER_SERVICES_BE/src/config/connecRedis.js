@@ -2,7 +2,7 @@
 const Redis = require('ioredis');
 
 const redis = new Redis({
-    host: 'localhost',
+    host: 'redis-server',
     port: 6379,
     // password: 'your_password_if_any',
     db: 0,

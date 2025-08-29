@@ -1,4 +1,4 @@
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { EmployeeDetail } from '../../modelsMongo/EmployeeDetail'
 import { UserDetail } from '../../modelsMongo/UserDetail'
 import { Admin } from "../../modelsMongo/Admin";

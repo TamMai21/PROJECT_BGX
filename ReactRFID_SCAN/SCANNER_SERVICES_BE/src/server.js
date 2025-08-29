@@ -11,7 +11,7 @@ require("./config/configUpload");
 
 // Middlewares
 app.use(cors({
-  origin: 'http://localhost:3000',   // Cho phép gọi từ frontend
+  origin: 'http://localhost:3002',   // Cho phép gọi từ frontend
   credentials: true                  // Cho phép gửi cookie, header Authorization
 }));
 app.use(express.json());

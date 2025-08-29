@@ -351,7 +351,7 @@ const updateTicketAndUser = async (data) => {
 
     // Kiểm tra số dư
     if (eWallet.balance < data.price) {
-      throw new Error("Insufficient balance in ewallet");
+      throw new Error("Có lỗi trong quá trình giao dịch");
     }
 
     const updatedEwallet = await db.Ewallet.update(

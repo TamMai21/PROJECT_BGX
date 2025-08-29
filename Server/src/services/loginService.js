@@ -1,5 +1,5 @@
 import db from '../models/index'
-import bycrypt from 'bcrypt'
+import bycrypt from 'bcryptjs'
 import { Op, where } from 'sequelize'
 import { getGroupWithRoles } from '../services/JWTService'
 import { createJWT } from '../middleware/jwtConfig'

@@ -24,7 +24,7 @@ const Scan = () => {
                 const videoDevices = allDevices.filter(device => device.kind === 'videoinput');
                 setDevices(videoDevices);
                 if (videoDevices.length > 0) {
-                    setSelectedDeviceId1(videoDevices[1].deviceId);
+                    setSelectedDeviceId1(videoDevices[0].deviceId);
                     setSelectedDeviceId2(videoDevices[1].deviceId);
                 }
             } catch (err) {
@@ -149,13 +149,20 @@ const Scan = () => {
 
             let response = await recognizePlate(formData);
 
-            console.log('res: ', response);
+            console.log(`mode: ${cardData?.mode}. res: `, response);
+            if (cardData?.mode === "IN" && +response?.EC === 1) {
+                alert('Xe vào thành công')
+            } else if (cardData?.mode === "OUT" && +response?.EC === 1) {
+                alert('Xe ra thành công')
+            } else {
+                alert('Thẻ không hợp lệ')
+            }
 
-        } else {
+        } else {            //TEST bằng cách bấm
             // alert("Thẻ không hợp lệ.");
             // console.log('thẻ không hợp lệ');
             // return;
-            //TEST bằng cách bấm
+
             // Chuẩn bị dữ liệu gửi lên server
             if (capturedImages.length >= 2) {
                 let formData = new FormData();
