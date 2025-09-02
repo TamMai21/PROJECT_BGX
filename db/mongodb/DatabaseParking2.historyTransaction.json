@@ -1,0 +1,180 @@
+[{
+  "_id": {
+    "$oid": "68b5798b80ae783f97d44f56"
+  },
+  "ewalletId": "120",
+  "__v": 0,
+  "detailTransaction": [
+    {
+      "date": {
+        "$date": "2025-09-01T10:46:35.494Z"
+      },
+      "balance": 19876000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T10:47:39.252Z"
+      },
+      "balance": 19872000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T10:49:50.858Z"
+      },
+      "balance": 19868000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T10:50:37.455Z"
+      },
+      "balance": 19864000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T10:57:08.663Z"
+      },
+      "balance": 19860000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T10:59:03.394Z"
+      },
+      "balance": 19856000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:02:33.617Z"
+      },
+      "balance": 19852000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:03:04.416Z"
+      },
+      "balance": 19848000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:11:15.728Z"
+      },
+      "balance": 19844000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:16:00.827Z"
+      },
+      "balance": 19840000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:17:50.323Z"
+      },
+      "balance": 19836000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:20:51.485Z"
+      },
+      "balance": 19832000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:23:41.965Z"
+      },
+      "balance": 19828000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:24:45.590Z"
+      },
+      "balance": 19824000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:27:23.921Z"
+      },
+      "balance": 19820000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:32:24.348Z"
+      },
+      "balance": 19816000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:35:13.482Z"
+      },
+      "balance": 19812000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:37:33.058Z"
+      },
+      "balance": 19808000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    },
+    {
+      "date": {
+        "$date": "2025-09-01T11:37:48.143Z"
+      },
+      "balance": 19804000,
+      "type": "deduct",
+      "amount": 4000,
+      "description": "Deducted for parking fee"
+    }
+  ]
+}]
