@@ -184,7 +184,7 @@ const adminAddUser = async (req, res) => {
         const { userCode, name, gender, phoneNumber, email, accountPassword } = req.body;
         const faceImage = req.file; // avatar
         if (faceImage) {
-            console.log('has a faceImage. ', faceImage);
+            // console.log('has a faceImage. ', faceImage);
         }
 
         const imageBuffer = await sharp(req.file.buffer).resize({ height: 227, width: 152, fit: "contain" }).toBuffer()

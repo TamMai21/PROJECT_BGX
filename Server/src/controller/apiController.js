@@ -104,9 +104,9 @@ const handleAdminLogout = async (req, res) => {
 }
 
 const getUserAccount = async (req, res) => {
-    console.log('req.user getUserAccount: ', req.user.userCode);
+    // console.log('req.user getUserAccount: ', req.user.userCode);
     let resp = await accountServices.handleRefreshAccount({ valueLogin: req.user.userCode })
-    console.log('res getUserAccount: ', resp);
+    // console.log('res getUserAccount: ', resp);
 
     return res.status(200).json({
         EM: 'Got account',

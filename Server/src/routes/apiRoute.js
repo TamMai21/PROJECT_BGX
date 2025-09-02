@@ -29,6 +29,7 @@ const initApiRoutes = (app) => {
   router.post("/submitVerifyCode", apiController.submitVerifyCode);
 
   //userController
+  router.post("/user/infomation", userController.getUserInfomation);  // Bỏ /:userCode parameter
   router.put("/user/updateInfo", userController.updateUserInfo);
   router.put("/user/updatePassword", userController.updatePasswordUser);
   router.get("/user/ewalletInfo", userController.getUserEwalletInfo);
@@ -69,9 +70,14 @@ const initApiRoutes = (app) => {
     "/employee/updateTicketAndUserMongo/",
     employeeController.handleUpdateTicketAndUserMongo
   );
+  router.post(
+    "/employee/handleSaveInOutHistory/",
+    employeeController.handleSaveInOutHistory
+  );
 
   // Lấy danh sách tất cả vé của khách hàng
-  router.get("/employee/getAllTicket/", employeeController.handleGetAllTicket);
+  router.get("/employee/getAllTicket", employeeController.handleGetAllTicket);
+
   router.get(
     "/employee/getAllTicketInArea/",
     employeeController.handleGetAllTicketInArea

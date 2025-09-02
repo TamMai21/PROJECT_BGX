@@ -36,3 +36,14 @@
     transform: rotate(360deg);
   }
 }
+
+
+body{
+    margin: 0;
+}
+
+.loading-container{
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+}

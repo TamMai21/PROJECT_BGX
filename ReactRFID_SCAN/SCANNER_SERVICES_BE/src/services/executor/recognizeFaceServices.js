@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { RekognitionClient, CreateCollectionCommand, IndexFacesCommand, SearchFacesByImageCommand, DeleteFacesCommand } = require('@aws-sdk/client-rekognition');
+const { log } = require('console');
 
 const rekognitionClient = new RekognitionClient({ region: 'ap-southeast-1' }); // Thay đổi theo region của bạn
 const COLLECTION_ID = 'face-recognition-collection';
@@ -49,6 +50,7 @@ async function trainFaceFromLocalImage(imagePath) {
     try {
         // Tạo collection nếu chưa tồn tại
         await createCollectionIfNotExists();
+        console.log('trainFaceFromLocalImage with path: ', imagePath);
 
         // Đọc ảnh từ đường dẫn local
         const imageBuffer = readImageFile(imagePath);
@@ -98,10 +100,11 @@ async function trainFaceFromLocalImage(imagePath) {
  * @param {number} similarityThreshold - Ngưỡng tương đồng (0-100)
  * @returns {Object} - Kết quả so sánh và thông tin nếu có khuôn mặt bị loại bỏ
  */
-async function compareAndRemoveSimilarFace(newImagePath, similarityThreshold = 80) {
+async function compareAndRemoveSimilarFace(newImagePath, similarityThreshold = 95) {
     try {
         // Đọc ảnh từ đường dẫn local
         const imageBuffer = readImageFile(newImagePath);
+        console.log('readImageFile with path in compareAndRemoveSimilarFace: ', newImagePath);
 
         // Tìm kiếm khuôn mặt trong collection
         const searchCommand = new SearchFacesByImageCommand({

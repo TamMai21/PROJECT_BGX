@@ -1,6 +1,26 @@
 import userServices from "../services/userServices";
 
-const getUserInfomation = async (req, res) => { };
+const getUserInfomation = async (req, res) => {
+  console.log('Run');
+
+  try {
+    console.log('req.body: ', req.body);  // Đổi từ req.params sang req.body
+
+    let response = await userServices.getUserDetail(req.body.userCode);  // Đổi từ req.params.userCode sang req.body.userCode
+    return res.status(200).json({
+      EC: 1,
+      EM: "Get user information successfully",
+      DT: response,
+    });
+  } catch (error) {
+    console.log("Error at getUserInfomation in userController: ", error);
+    return res.status(500).json({
+      EM: "Error at getUserInfomation in userController",
+      EC: -1,
+      DT: [],
+    });
+  }
+};
 
 const updateUserInfo = async (req, res) => {
   try {

@@ -44,7 +44,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: password12345
       MONGO_INITDB_DATABASE: DatabaseParking2
     ports:
-      - "27017:27017"
+      - "27018:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -81,21 +81,21 @@ services:
       mongodb:
         condition: service_healthy
 
-  scan_be:
-    build: ./ReactRFID_SCAN/SCANNER_SERVICES_BE
-    container_name: scan_be
-    restart: always
-    ports:
-      - "8385:8385"
-    env_file:
-      - ./ReactRFID_SCAN/SCANNER_SERVICES_BE/.env
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
+  # scan_be:
+  #   build: ./ReactRFID_SCAN/SCANNER_SERVICES_BE
+  #   container_name: scan_be
+  #   restart: always
+  #   ports:
+  #     - "8385:8385"
+  #   env_file:
+  #     - ./ReactRFID_SCAN/SCANNER_SERVICES_BE/.env
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     mongodb:
+  #       condition: service_healthy
 
   server:
     build: ./Server

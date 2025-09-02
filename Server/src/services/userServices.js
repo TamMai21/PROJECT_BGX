@@ -16,17 +16,51 @@ const hashingPassword = (password) => {
 };
 
 const getUserDetail = async (userCode) => {
+  console.log('user code in getUserDetail: ', userCode);
+
   let user = {};
   let userDetail = null;
   let userData = null;
+
   try {
     user = await db.User.findOne({
       where: { userCode: userCode },
     });
+
     if (user) {
       userDetail = await UserDetail.findOne({ userCode: user.userCode });
     }
-    if (userDetail) userData = { ...user, ...userDetail };
+
+    if (userDetail) {
+      // Lấy chỉ những field cần thiết từ user (Sequelize)
+      const userBasicInfo = {
+        userId: user.userId,
+        userCode: user.userCode,
+        groupId: user.groupId,
+        parkingLotId: user.parkingLotId,
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt
+      };
+
+      // Lấy chỉ những field cần thiết từ userDetail (MongoDB)
+      const userDetailInfo = {
+        name: userDetail.name,
+        phoneNumber: userDetail.phoneNumber,
+        email: userDetail.email,
+        gender: userDetail.gender,
+        dateOfBirth: userDetail.dateOfBirth,
+        address: userDetail.address,
+        role: userDetail.role,
+        faceImage: userDetail.faceImage
+      };
+
+      // Combine chỉ những thông tin cần thiết
+      userData = {
+        ...userBasicInfo,
+        ...userDetailInfo
+      };
+    }
+
     return userData;
   } catch (error) {
     console.log("Error at getUserDetail in userServices: ", error);
@@ -821,11 +855,16 @@ const deductAmount = async ({ userCode, amount }) => {
       { upsert: true }
     );
 
+    let dataUser = {
+      ...userAccount,
+      ...ewallet
+    }
+
     await t.commit(); // Commit transaction nếu không lỗi
     return {
       EM: "Deducted successfully",
       EC: 1,
-      DT: [],
+      DT: dataUser, //data user
     };
   } catch (error) {
     await t.rollback();
@@ -837,6 +876,8 @@ const deductAmount = async ({ userCode, amount }) => {
     };
   }
 };
+
+
 
 
 module.exports = {

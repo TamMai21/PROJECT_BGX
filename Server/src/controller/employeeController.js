@@ -126,8 +126,8 @@ const handleUpdateTicketAndUserMongo = async (req, res) => {
 
 const handleGetAllTicket = async (req, res) => {
   try {
-    console.log("req handleGetAllTicket", req.query);
-    let data = await employeeService.getAllTicket(req.query);
+    const stationId = req.query.stationId;
+    let data = await employeeService.getAllTicket(stationId);
     return res.status(200).json({
       EM: data.EM,
       EC: data.EC,
@@ -236,6 +236,24 @@ const handleGetTicketByLicensePlateOutArea = async (req, res) => {
   }
 };
 
+const handleSaveInOutHistory = async (req, res) => {
+  try {
+    let data = await employeeService.handleSaveInOutHistory(req.body);
+    return res.status(200).json({
+      EM: data.EM,
+      EC: data.EC,
+      DT: data.DT,
+    });
+  } catch (error) {
+    console.log("Error at handleSaveInOutHistory in employeeControllers ", error);
+    return res.status(500).json({
+      EM: "Error at server",
+      EC: -1,
+      DT: "",
+    });
+  }
+};
+
 module.exports = {
   handleGetInforManageVehicle,
   handleGetInforEmployee,
@@ -249,4 +267,5 @@ module.exports = {
   handleGetTicketByLicensePlate,
   handleGetTicketByLicensePlateInArea,
   handleGetTicketByLicensePlateOutArea,
+  handleSaveInOutHistory
 };

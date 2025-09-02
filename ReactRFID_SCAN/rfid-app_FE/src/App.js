@@ -1,13 +1,79 @@
-import React from 'react';
-import { Container } from 'react-bootstrap';
-import RFIDReader from './components/RFIDReader';
+import { useContext, useEffect, useState } from 'react';
+import './App.css';
+import NavHeader from './components/Header/NavHeader';
+import { BrowserRouter } from 'react-router-dom';
+import { ToastContainer, Bounce } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css'
+import _ from "lodash"  //import toàn bộ thư viện lodash, có thể truy xuất bằng vd: _.array, ...
 import AppRoute from './routes/AppRoute';
+import { Watch } from 'react-loader-spinner';
+import { UserContext } from './context/UserContext';
+import { useDispatch, useSelector } from 'react-redux';
+import Footer from './components/Footer/Footer';
+import { fetchUserAccount } from './redux/slice/userSlice';
+
 
 function App() {
+  const [account, setAccount] = useState({})
+  useEffect(() => {
+    let session = sessionStorage.getItem('account')
+    if (session) {
+      setAccount(JSON.parse(session))
+    }
+  }, [])
+
+  // const { user } = useContext(UserContext)
+
+  const dispatch = useDispatch()
+
+
+  useEffect(() => {
+    dispatch(fetchUserAccount())
+  }, [])
+  const user = useSelector(state => state.user)
   return (
-    <Container className="mt-5">
-      <AppRoute />
-    </Container>
+
+    <BrowserRouter>
+      {user && user.isLoading ?
+        <div className='loading-container d-flex justify-content-center'>
+          <Watch
+            visible={true}
+            height="80"
+            width="80"
+            radius="48"
+            color="#000"
+            ariaLabel="watch-loading"
+            wrapperStyle={{}}
+            wrapperClass=""
+          />
+          <div>Loading data...</div>
+        </div>
+        :
+        <>
+          <div className='app-header'>
+            <NavHeader />
+          </div>
+          <div className='app-container'>
+            <AppRoute />
+          </div>
+          {/* <Footer /> */}
+        </>
+      }
+
+      <ToastContainer
+        position="top-right"
+        autoClose={3000}
+        hideProgressBar={false}
+        newestOnTop={false}
+        closeOnClick
+        rtl={false}
+        pauseOnFocusLoss
+        draggable
+        pauseOnHover
+        theme="light"
+        transition={Bounce}
+      />
+    </BrowserRouter>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useEffect } from "react";
 import "./App.scss";
 import NavHeader from "./components/Header/NavHeader";
 import { BrowserRouter } from "react-router-dom";
@@ -8,11 +8,23 @@ import AppRoute from "./routes/AppRoute";
 import { Watch } from "react-loader-spinner";
 import { AdminContext, AdminProvider } from "./context/AdminContext";
 import Footer from "./components/Footer/Footer";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchUserAccount } from "./redux/slice/userSlice";
 
 function App() {
   const admin = useSelector(state => state.admin)
+  useEffect(() => {
+    let session = sessionStorage.getItem('account')
+    if (session) {
+      setAccount(JSON.parse(session))
+    }
+  }, [])
+  const dispatch = useDispatch()
 
+
+  useEffect(() => {
+    dispatch(fetchUserAccount())
+  }, [])
   return (
     <BrowserRouter>
       {admin && admin.isLoading ? (

@@ -1,8 +1,10 @@
 require("dotenv").config()
 import jwt from 'jsonwebtoken'
 
-const nonSecurePath = ['/login', '/logout', '/admin/login', '/', '/stationary/login', '/emp/login', '/forgotPassword', '/verifyEmail', '/submitVerifyCode', '/user/deductEwallet']
+const nonSecurePath = ['/login', '/logout', '/admin/login', '/', '/stationary/login', '/emp/login', '/forgotPassword', '/verifyEmail', '/submitVerifyCode',
 
+]
+//    '/user/infomation' '/user/deductEwallet',
 const createJWT = (payload) => {
     //console.log('run into createJWT');
     let key = process.env.JWT_SECRET
@@ -46,7 +48,8 @@ const extractToken = (req) => {
 const checkTokenUserJWT = (req, res, next) => {
     // //console.log('run into checkTokenJWT');
     //ở đây ktra JWT trong cookie khi đc đưa lên server sau khi đã đăng nhập
-    console.log('req.path ở bên quét 1: ', req.path);
+
+    console.log('RUN checkTokenUserJWT');
 
     try {
         // //console.log(' Req.path is: ', req.path);
@@ -98,7 +101,6 @@ const checkTokenUserJWT = (req, res, next) => {
 
 const checkUserPermission = (req, res, next) => {
     try {
-        console.log('req.path ở bên quét 2: ', req.path);
         ////console.log(`run into checkPermission. Req is: ${req}`);
         ////console.log('check req.user from checkTokenUserJWT: ', JSON.stringify(req.user));
         //  || req.path === '/account'

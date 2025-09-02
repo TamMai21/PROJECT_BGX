@@ -2,7 +2,7 @@ import { model } from "mongoose";
 import db from "../models/index";
 import { UserDetail } from "../modelsMongo/UserDetail";
 import { VisitorTickets } from "../modelsMongo/VisitorTickets";
-import { at, capitalize } from "lodash";
+import _, { at, capitalize } from "lodash";
 import { HistoryTransaction } from '../modelsMongo/HistoryTransaction'
 import { HistoryInOut } from '../modelsMongo/HistoryInOut'
 const Sequelize = require("sequelize");
@@ -504,103 +504,44 @@ const updateTicketAndUserMongo = async (data) => {
   }
 };
 
-const getAllTicket = async (data) => {
+const getAllTicket = async (stationId) => {
   try {
-    // Lấy thông tin khu đỗ xe
-    let userWithParkingLot = await db.User.findOne({
-      where: {
-        userCode: data.userCode,
-      },
-      include: {
-        model: db.ParkingLot,
-        as: "ParkingLot",
-      },
-    });
-
-
-    if (!userWithParkingLot) {
-      return {
-        EM: "User not found",
-        EC: -1,
-        DT: "",
-      };
+    if (!stationId) {
+      return { EM: "Missing stationId", EC: -1, DT: [] };
     }
 
+    // Lấy tất cả document theo stationId
+    const historyDocs = await HistoryInOut.find({ stationId }).lean();
 
-    let parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
-    let allTicketDB = await db.ParkingLot_Vehicle.findAll({
-      where: {
-        parkingLotId: userWithParkingLot.parkingLotId,
-      },
-      include: [
-        {
-          model: db.Vehicle,
-          as: "Vehicle",
-          include: {
-            model: db.User,
-            as: "User",
-            attributes: ["userCode"],
-          },
-        },
-      ],
-    });
+    if (!historyDocs || historyDocs.length === 0) {
+      return { EM: "No ticket found for this station", EC: 0, DT: [] };
+    }
 
-    // Xem thông tin vé trong allTicketDB
-    //console.log("allTicketDB: ", allTicketDB);
-
-    // Danh sách vé vãng lai
-    let allTicketMG = await VisitorTickets.find({
-      parkingLotId: userWithParkingLot.parkingLotId,
-    });
-
-    //console.log("allTicketMG: ", allTicketMG);
-
-    // Lấy danh sách tất cả userCodes từ allTicketDB
-    let userCodes = allTicketDB.map((ticket) => ticket.Vehicle.User.userCode);
-
-    // Truy vấn thông tin chi tiết của tất cả người dùng theo userCodes
-    let userDetails = await UserDetail.find({
-      userCode: { $in: userCodes },
-    });
-
-    console.log("userDetails: ", userDetails);
-
-    // Tạo một Map từ thông tin người dùng dựa trên userCode
-    let userDetailsMap = new Map();
-    userDetails.forEach((user) => {
-      userDetailsMap.set(user.userCode, user);
-    });
-
-    // Tạo một Map từ MongoDB data dựa trên ticketId
-    let mongoTicketsMap = new Map();
-    allTicketMG.forEach((ticket) => {
-      mongoTicketsMap.set(ticket._id, ticket); // Đảm bảo sử dụng đúng thuộc tính _id
-    });
-
-    // Kết hợp dữ liệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
-    let combinedTickets = allTicketDB.map((dbTicket) => {
-      let userDetail = userDetailsMap.get(dbTicket.Vehicle.User.userCode);
-      return {
-        ...dbTicket.dataValues,
-        userDetail: userDetail, // Thêm thông tin người dùng vào vé
-        parkingLotName: parkingLotName, // Thêm tên khu đỗ xe vào vé
-      };
-    });
+    // Trải phẳng detailInOut để dễ trả về
+    const tickets = historyDocs.flatMap((doc) =>
+      doc.detailInOut.map((detail) => ({
+        userCode: doc.userCode,
+        stationId: doc.stationId,
+        parkingLotName: detail.parkingLotName,
+        stationary: detail.stationary,
+        timeIn: detail.timeIn,
+        timeOut: detail.timeOut,
+        type: detail.type,
+        vehicle: detail.vehicle,
+      }))
+    );
 
     return {
       EM: "Success",
       EC: 1,
-      DT: {
-        combinedTickets,
-        mongoTickets: Array.from(mongoTicketsMap.values()), // Trả về mongoTicketsMap như một mảng
-      },
+      DT: tickets,
     };
   } catch (error) {
     console.log("Error at getAllTicket in employeeService: ", error);
     return {
       EM: "Error at getAllTicket in employeeService",
       EC: -1,
-      DT: "",
+      DT: [],
     };
   }
 };
@@ -1230,6 +1171,102 @@ const getTicketByLicensePlateOutArea = async (data) => {
   }
 };
 
+
+const handleSaveInOutHistory = async (data) => {
+  try {
+    console.log("data save to history: ", data);
+
+    const userData = data?.userData;
+    const userInfo = userData?.userInfo;
+    const vehicleInfo = userData?.vehicleInfo?.[0]; // lấy xe đầu tiên
+    console.log("vehicle info: ", vehicleInfo);
+
+    if (!userInfo || !vehicleInfo) {
+      return { EM: "Missing user or vehicle info", EC: -1, DT: [] };
+    }
+
+    let historyDoc = await HistoryInOut.findOne({
+      userCode: userInfo.userCode,
+      stationId: userData.stationId,
+    });
+
+    if (userData.type === "IN") {
+      // tạo detail mới
+      const detail = {
+        parkingLotName: userInfo.parkingLotId || "Unknown",
+        stationary: userData.stationId,
+        timeIn: userData.timeIn,
+        timeOut: null,
+        type: "IN",
+        vehicle: {
+          plate: vehicleInfo.plate,
+          type: vehicleInfo.vehicle?.type || "Unknown",
+        },
+      };
+
+      if (historyDoc) {
+        historyDoc.detailInOut.push(detail);
+        await historyDoc.save();
+      } else {
+        historyDoc = new HistoryInOut({
+          userCode: userInfo.userCode,
+          stationId: userData.stationId,
+          detailInOut: [detail],
+        });
+        await historyDoc.save();
+      }
+    } else if (userData.type === "OUT") {
+      console.log("run userData.type === OUT");
+
+      if (!historyDoc) {
+        return { EM: "No history found for OUT", EC: -1, DT: [] };
+      }
+
+      // tìm detail IN gần nhất chưa có timeOut và khớp biển số
+      const lastDetail = [...historyDoc.detailInOut]
+        .reverse()
+        .find(
+          (d) =>
+            d.type === "IN" &&
+            _.isNull(d.timeOut) &&
+            d.vehicle.plate === vehicleInfo.plate
+        );
+
+      console.log("last Detail: ", lastDetail);
+
+      if (lastDetail) {
+        lastDetail.timeOut = new Date(); // set timeOut = now()
+        lastDetail.type = "OUT"; // đổi type = OUT
+        await historyDoc.save();
+      } else {
+        return {
+          EM: "No matching IN record to update OUT",
+          EC: -1,
+          DT: [],
+        };
+      }
+    }
+
+    return {
+      EM: "Save history successfully",
+      EC: 1,
+      DT: historyDoc,
+    };
+  } catch (error) {
+    console.log("Error at handleSaveInOutHistory in employeeService: ", error);
+    return {
+      EM: "Error at handleSaveInOutHistory in employeeService",
+      EC: -1,
+      DT: "",
+    };
+  }
+};
+
+
+
+
+
+
 module.exports = {
   getUserInfoFromPlateVehicle,
   getEmployeeInfo,
@@ -1243,4 +1280,5 @@ module.exports = {
   getTicketByLicensePlate,
   getTicketByLicensePlateInArea,
   getTicketByLicensePlateOutArea,
+  handleSaveInOutHistory
 };

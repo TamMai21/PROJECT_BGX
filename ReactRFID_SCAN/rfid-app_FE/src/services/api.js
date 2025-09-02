@@ -1,4 +1,4 @@
-import axios from '../customize/axios';
+import axios from '../customize/axiosReg';
 
 const API_BASE_URL = 'http://localhost:3001'; // Thay bằng URL của server Node.js nếu cần
 
