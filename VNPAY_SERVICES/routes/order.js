@@ -93,100 +93,163 @@ router.post("/create_payment_url", function (req, res, next) {
 
   res.redirect(vnpUrl);
 
-  // ------------
-  //   process.env.TZ = "Asia/Ho_Chi_Minh";
-  //   let date = new Date();
-  //   let createDate = moment(date).format("YYYYMMDDHHmmss");
-
-  //   let ipAddr =
-  //     req.headers["x-forwarded-for"] ||
-  //     req.connection.remoteAddress ||
-  //     req.socket.remoteAddress ||
-  //     req.connection.socket.remoteAddress;
-
-  //   let config = require("config");
-  //   let tmnCode = config.get("vnp_TmnCode");
-  //   let secretKey = config.get("vnp_HashSecret");
-  //   let vnpUrl = config.get("vnp_Url");
-  //   let returnUrl = config.get("vnp_ReturnUrl");
-  //   let orderId = moment(date).format("DDHHmmss");
-
-  //   // Lấy dữ liệu từ query string
-  //   let amount = req.query.amount;
-  //   let bankCode = req.query.bankCode;
-  //   let locale = req.query.language || "vn";
-
-  //   let currCode = "VND";
-  //   let vnp_Params = {};
-  //   vnp_Params["vnp_Version"] = "2.1.0";
-  //   vnp_Params["vnp_Command"] = "pay";
-  //   vnp_Params["vnp_TmnCode"] = tmnCode;
-  //   vnp_Params["vnp_Locale"] = locale;
-  //   vnp_Params["vnp_CurrCode"] = currCode;
-  //   vnp_Params["vnp_TxnRef"] = orderId;
-  //   vnp_Params["vnp_OrderInfo"] = "Thanh toan cho ma GD:" + orderId;
-  //   vnp_Params["vnp_OrderType"] = "other";
-  //   vnp_Params["vnp_Amount"] = amount * 100;
-  //   vnp_Params["vnp_ReturnUrl"] = returnUrl;
-  //   vnp_Params["vnp_IpAddr"] = ipAddr;
-  //   vnp_Params["vnp_CreateDate"] = createDate;
-
-  //   if (bankCode) {
-  //     vnp_Params["vnp_BankCode"] = bankCode;
-  //   }
-
-  //   vnp_Params = sortObject(vnp_Params);
-
-  //   let querystring = require("qs");
-  //   let signData = querystring.stringify(vnp_Params, { encode: false });
-  //   let crypto = require("crypto");
-  //   let hmac = crypto.createHmac("sha512", secretKey);
-  //   let signed = hmac.update(new Buffer(signData, "utf-8")).digest("hex");
-  //   vnp_Params["vnp_SecureHash"] = signed;
-  //   vnpUrl += "?" + querystring.stringify(vnp_Params, { encode: false });
-
-  //   res.redirect(vnpUrl);
 });
 
 router.get("/vnpay_return", function (req, res, next) {
   let vnp_Params = req.query;
+  const secureHash = vnp_Params["vnp_SecureHash"];
 
-  let secureHash = vnp_Params["vnp_SecureHash"];
+  // Store platform info before filtering
+  const isMobile = vnp_Params.platform === 'mobile';
 
-  delete vnp_Params["vnp_SecureHash"];
-  delete vnp_Params["vnp_SecureHashType"];
+  // VNPay official parameters that should be included in signature verification
+  const vnpayParams = [
+    'vnp_Amount', 'vnp_BankCode', 'vnp_BankTranNo', 'vnp_CardType',
+    'vnp_OrderInfo', 'vnp_PayDate', 'vnp_ResponseCode', 'vnp_TmnCode',
+    'vnp_TransactionNo', 'vnp_TransactionStatus', 'vnp_TxnRef'
+  ];
+
+  // Filter only VNPay parameters for signature verification
+  let filteredParams = {};
+  vnpayParams.forEach(param => {
+    if (vnp_Params[param] !== undefined) {
+      filteredParams[param] = vnp_Params[param];
+    }
+  });
+
+  const config = require("config");
+  const secretKey = config.get("vnp_HashSecret");
+  const qs = require("qs");
+  const crypto = require("crypto");
+
+  // Sort params before creating signature
+  filteredParams = sortObject(filteredParams);
+
+  const signData = qs.stringify(filteredParams, { encode: false });
+  const signed = crypto.createHmac("sha512", secretKey)
+    .update(Buffer.from(signData, "utf-8"))
+    .digest("hex");
+
+  const code = vnp_Params["vnp_ResponseCode"];
+  const amount = vnp_Params["vnp_Amount"];
+
+  console.log("SecureHash from VNPay:", secureHash);
+  console.log("Generated signature:", signed);
+  console.log("SignData:", signData);
+  console.log("Response Code:", code);
+  console.log("Is Mobile:", isMobile);
+
+  // Verify signature
+  if (secureHash === signed) {
+    if (isMobile) {
+      console.log("Mobile payment - Code:", code);
+      return res.send(`
+        <html><body>
+          <script>
+            window.ReactNativeWebView &&
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                success: '${code}' === '00',
+                code: '${code}',
+                amount: '${amount}'
+              }));
+          </script>
+          <p>Đang xử lý thanh toán...</p>
+        </body></html>
+      `);
+    } else {
+      res.redirect(
+        "http://localhost:3000/user/withdraw?code=" +
+        vnp_Params["vnp_ResponseCode"] + "&amount=" + vnp_Params["vnp_Amount"]
+      );
+
+      res.render("success", { code: vnp_Params["vnp_ResponseCode"] });
+
+    }
+  } else {
+    // Signature mismatch
+    console.log("Signature mismatch!");
+    if (isMobile) {
+      return res.send(`
+        <html><body>
+          <script>
+            window.ReactNativeWebView &&
+              window.ReactNativeWebView.postMessage(JSON.stringify({
+                success: false,
+                code: '97',
+                message: 'Signature verification failed'
+              }));
+          </script>
+          <p>Giao dịch không hợp lệ</p>
+        </body></html>
+      `);
+    } else {
+      res.render("success", { code: "97" });
+    }
+  }
+});
+
+
+router.get("/create_payment_url_v2", function (req, res, next) {
+  const amount = req.query.amount
+    ? parseInt(req.query.amount.replace(/\./g, ""))
+    : 10000;
+  process.env.TZ = "Asia/Ho_Chi_Minh";
+
+  let date = new Date();
+  let createDate = moment(date).format("YYYYMMDDHHmmss");
+
+  let ipAddr = "127.0.0.1";
+  let config = require("config");
+
+  let tmnCode = config.get("vnp_TmnCode");
+  let secretKey = config.get("vnp_HashSecret");
+  let vnpUrl = config.get("vnp_Url");
+  let returnUrl = config.get("vnp_ReturnUrl");
+
+  if (req.query.platform === "mobile") {
+    returnUrl += "?platform=mobile";
+  }
+
+  let orderId = moment(date).format("DDHHmmss");
+  let locale = "vn";
+  let currCode = "VND";
+
+  let bankCode = req.query.bankCode || null;
+
+  let vnp_Params = {
+    vnp_Version: "2.1.0",
+    vnp_Command: "pay",
+    vnp_TmnCode: tmnCode,
+    vnp_Locale: locale,
+    vnp_CurrCode: currCode,
+    vnp_TxnRef: orderId,
+    vnp_OrderInfo: "Thanh toan cho ma GD:" + orderId,
+    vnp_OrderType: "other",
+    vnp_Amount: amount * 100,
+    vnp_ReturnUrl: returnUrl,
+    vnp_IpAddr: ipAddr,
+    vnp_CreateDate: createDate
+  };
+
+  if (bankCode) {
+    vnp_Params["vnp_BankCode"] = bankCode;
+  }
 
   vnp_Params = sortObject(vnp_Params);
 
-  let config = require("config");
-  let tmnCode = config.get("vnp_TmnCode");
-  let secretKey = config.get("vnp_HashSecret");
+  const querystring = require("qs");
+  const signData = querystring.stringify(vnp_Params, { encode: false });
+  const crypto = require("crypto");
+  const hmac = crypto.createHmac("sha512", secretKey);
+  const signed = hmac.update(Buffer.from(signData, "utf-8")).digest("hex");
 
-  let querystring = require("qs");
-  let signData = querystring.stringify(vnp_Params, { encode: false });
-  let crypto = require("crypto");
-  let hmac = crypto.createHmac("sha512", secretKey);
-  let signed = hmac.update(new Buffer(signData, "utf-8")).digest("hex");
+  vnp_Params["vnp_SecureHash"] = signed;
 
-  if (secureHash === signed) {
-    //Kiem tra xem du lieu trong db co hop le hay khong va thong bao ket qua
+  vnpUrl += "?" + querystring.stringify(vnp_Params, { encode: false });
 
-    // Chuyển tiếp thông tin về kết quả giao dịch tới client
-    // Giả sử bạn muốn gửi thông tin này tới một trang khác (http://localhost:3000/user/resultTransaction)
-    // res.redirect(
-    //   "http://localhost:3000/user/resultTransaction?code=" +
-    //     vnp_Params["vnp_ResponseCode"]
-    // );
+  console.log(vnpUrl);
 
-    res.redirect(
-      "http://localhost:3000/user/withdraw?code=" +
-        vnp_Params["vnp_ResponseCode"] + "&amount=" + vnp_Params["vnp_Amount"]
-    );
-
-    res.render("success", { code: vnp_Params["vnp_ResponseCode"] });
-  } else {
-    res.render("success", { code: "97" });
-  }
+  res.json({ code: 0, message: 'success', data: { vnpUrl } });
 });
 
 router.get("/vnpay_ipn", function (req, res, next) {
