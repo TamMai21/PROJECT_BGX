@@ -1,0 +1,22 @@
+package tam.dto.userprofile.request;
+
+import lombok.*;
+import lombok.experimental.FieldDefaults;
+
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@FieldDefaults(level = AccessLevel.PRIVATE)
+public class ProfileCreationRequest {
+    String userCode;
+    String phoneNumber;
+    String email;
+    String firstName;
+    String lastName;
+    String address;
+    String dateOfBirth;
+    String gender;
+    String description;
+    String type;
+}

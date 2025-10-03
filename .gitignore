@@ -1,0 +1,23 @@
+# Bỏ tất cả thư mục node_modules trong toàn project
+**/node_modules/
+# Python venv
+**/venv/
+
+# Bỏ venv (python virtual environment)
+ReactRFID_SCAN/Detect_motorcycle_with_YOLO_FULLSTACK_DUC/BE/venv/
+
+# Thêm một số common ignore
+*.log
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+
+# Bỏ các build/dist
+dist/
+build/
+.cache/
+
+# Bỏ file môi trường
+.env
+.env.local

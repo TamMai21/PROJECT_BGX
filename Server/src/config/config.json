@@ -1,0 +1,31 @@
+{
+  "development": {
+    "username": "admin",
+    "password": "adminpassword123",
+    "database": "DatabaseParking2",
+    "host": "localhost",
+    "port": 3307,
+    "dialect": "mariadb",
+    "logging": false,
+    "define": {
+      "freezeTableName": true
+    },
+    "migrationStoragePath": "src/migrations"
+  },
+  "test": {
+    "username": "admin",
+    "password": "adminpassword123",
+    "database": "DatabaseParking2",
+    "host": "mariadb-server",
+    "port": 3306,
+    "dialect": "mariadb"
+  },
+  "production": {
+    "username": "admin",
+    "password": "adminpassword123",
+    "database": "DatabaseParking2",
+    "host": "mariadb-server",
+    "port": 3306,
+    "dialect": "mariadb"
+  }
+}

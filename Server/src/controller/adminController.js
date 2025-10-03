@@ -1,0 +1,465 @@
+import adminSelfServices from '../services/advanceServices/admin_selfServices'
+import adminUserServices from '../services/advanceServices/admin_userServices'
+// import adminEmployeeServices from '../services/advanceServices/admin_employeeServices'
+import adminParkingLotServices from '../services/advanceServices/admin_parkingLotServices'
+require("dotenv").config()
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
+import { s3 } from '../config/s3Config'
+import CryptoJS from 'crypto-js'
+import sharp from 'sharp'
+
+const randomName = (bytes = 32) => {
+    // Generate random word array with the specified byte length
+    const randomWordArray = CryptoJS.lib.WordArray.random(bytes);
+    return randomWordArray.toString(CryptoJS.enc.Hex);
+}
+
+const getAdminInfo = async (req, res) => {
+
+}
+
+const updateAdminInfo = async (req, res) => {
+    try {
+        //console.log('check data in req: ', req.body);
+        //let data = {
+        // adminCode: '22222222',
+        // fullName: 'Nguyen A',
+        // cccdId: '123123123123',
+        // phoneNumber: '0123123123',
+        // email: 'abcdefgh@gmail.com',
+        // password: '123123123',
+        // adminCode: req.body?.adminData?.adminCode,
+        // fullName: req.body?.adminData?.fullName,
+        // cccId: req.body?.adminData?.cccId,
+        // phoneNumber: req.body?.adminData?.phoneNumber,
+        //}
+        let data = req.body
+        let response = await adminSelfServices.updateAdminInfo(data)
+        if (response && +response.EC === 1) {
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        } else {
+            return res.status(500).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at updateAdminInfo in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at updateAdminInfo in adminController',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const updateUserInfo = async (req, res) => {
+    try {
+        //console.log('req.body in updateUserInfo: ', req.body);
+        let data = req.body
+        let response = await adminUserServices.updateUserInfo(data)
+        if (response && +response.EC === 1) {
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at updateUserInfo in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at updateUserInfo',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const getListUser = async (req, res) => {
+    try {
+        //console.log('req.user: ', req.query);
+        if (req.query.page && req.query.limit) {
+            let page = req.query.page
+            let limit = req.query.limit
+
+            let data = await adminUserServices.getListUsersWithPagination(+page, +limit)
+            //console.log('data in controller: ', data.DT.listUsers);
+            return res.status(200).json({
+                EM: data.EM,
+                EC: data.EC,
+                DT: data.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at getListUser in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at getListUser',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const getUserByUserCode = async (req, res) => {
+    try {
+        //console.log('req from FE: ', req.params);
+
+        let data = await adminUserServices.getUserByUserCode(req.params.userCode)
+        return res.status(200).json({
+            EM: data.EM,
+            EC: data.EC,
+            DT: data.DT
+        })
+    } catch (error) {
+        console.log('Error at getUserByUserCode at adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at getUserByUserCode',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const findUserByUserCode = async (req, res) => {
+    try {
+        console.log('req.params: ', req.params, '. req.query: ', req.query);
+        let data = await adminUserServices.getUserWithPagination(req.query.userCode, parseInt(req.query.page, 10), parseInt(req.query.limit, 10))
+        if (data && +data.EC === 1) {
+            return res.status(200).json({
+                EM: data.EM,
+                EC: data.EC,
+                DT: data.DT
+            })
+        } else {
+            return res.status(500).json({
+                EM: data.EM,
+                EC: data.EC,
+                DT: data.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at findUserByUserCode at adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at findUserByUserCode',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const getListEmployee = async (req, res) => {
+    try {
+        // console.log('req.user: ', req.query);
+        if (req.query.page && req.query.limit) {
+            let page = req.query.page
+            let limit = req.query.limit
+
+            let data = await adminUserServices.getListEmployeesWithPagination(+page, +limit)
+            //console.log('data in controller: ', data.DT.listUsers);
+            return res.status(200).json({
+                EM: data.EM,
+                EC: data.EC,
+                DT: data.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at getListUser in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at getListUser',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+
+const adminAddUser = async (req, res) => {
+    try {
+        //console.log('req: ', req.body);
+        const { userCode, name, gender, phoneNumber, email, accountPassword } = req.body;
+        const faceImage = req.file; // avatar
+        if (faceImage) {
+            // console.log('has a faceImage. ', faceImage);
+        }
+
+        const imageBuffer = await sharp(req.file.buffer).resize({ height: 227, width: 152, fit: "contain" }).toBuffer()
+        const imageName = randomName()
+
+        const params = {
+            Bucket: process.env.BUCKET_NAME,
+            Key: imageName,
+            Body: imageBuffer,
+            ContentType: req.file.mimetype
+        };
+
+        try {
+            const command = new PutObjectCommand(params)
+            await s3.send(command)
+        } catch (error) {
+            console.log('Error when transporting image to S3 Bucket');
+            return res.status(500).json({
+                EM: 'Lỗi không xác định',
+                EC: -1,
+                DT: []
+            })
+        }
+        const faceImageInfo = {
+            imageUrl: `https://${process.env.BUCKET_NAME}.s3.amazonaws.com/${imageName}`,
+            fileName: faceImage.originalname,
+            mimeType: faceImage.mimetype,
+        }
+        const userData = {
+            userCode,
+            name,
+            gender,
+            phoneNumber,
+            email,
+            accountPassword,
+            faceImageInfo,
+        };
+        console.log('userData in controller: ', userData);
+        let response = await adminUserServices.createNewUser(userData)
+        if (response) {
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at adminAddUser in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at adminAddUser in adminController: ',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const adminAddListUsers = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(404).json({
+                EM: 'Không tìm thấy file',
+                EC: -1,
+                DT: []
+            })
+        }
+
+        console.log('file: ', req.file);
+
+        let response = await adminUserServices.createListUsers(req.file)
+        if (response && +response.EC === 1) {
+            console.log('response in controller case 200; ', response);
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        } else {
+            console.log('response in controller case 500; ', response);
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at adminAddListUsers in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at adminAddListUsers in adminController: ',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const adminAddEmployee = async (req, res) => {
+    try {
+        console.log('req: ', req.body);
+        let response = await adminUserServices.createNewEmployee(req.body)
+        if (response) {
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at adminAddUser in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at adminAddUser in adminController: ',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const adminAddListEmployees = async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(404).json({
+                EM: 'Không tìm thấy file',
+                EC: -1,
+                DT: []
+            })
+        }
+
+        console.log('file: ', req.file);
+
+        let response = await adminUserServices.createListEmployees(req.file)
+        if (response && +response.EC === 1) {
+            console.log('response in controller case 200; ', response);
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        } else {
+            console.log('response in controller case 500; ', response);
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at adminAddListUsers in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at adminAddListUsers in adminController: ',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const deleteUser = async (req, res) => {
+    try {
+        console.log('data to delete: ', req.query);
+        let response = await adminUserServices.deleteOneUser(req.query)
+        if (response && +response.EC === 1) {
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        } else {
+            return res.status(500).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at deleteUser in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at deleteUser in adminController',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const deleteListUsers = async (req, res) => {
+    try {
+        console.log('run deleteListUsers');
+        console.log('list data to delete: ', req.body);
+        let response = await adminUserServices.deleteManyUsers(req.body)
+        if (response && +response.EC === 1) {
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        } else {
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('Error at deleteListUsers in adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at deleteListUsers in adminController',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const getListParkingLots = async (req, res) => {
+    try {
+        let response = await adminParkingLotServices.getListParkingLots()
+        if (response && +response.EC === 1) {
+            return res.status(200).json({
+                EM: '',
+                EC: response.EC,
+                DT: response.DT
+            })
+        } else {
+            return res.status(500).json({
+                EM: '',
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+    } catch (error) {
+        console.log('error at getListParkingLots at adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at getListParkingLots',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+const getFaceImage = async (req, res) => {
+    try {
+        //console.log('req at getFaceImage: ', req.params);
+        let response = await adminUserServices.getFaceImage(req.params.fileName)
+        console.log('response at getFaceImage at adminController: ', response);
+        if (+response.EC === 1) {
+            return res.status(200).json({
+                EM: response.EM,
+                EC: response.EC,
+                DT: response.DT
+            })
+        }
+        return res.status(200).json({
+            EM: response.EM,
+            EC: response.EC,
+            DT: response.DT
+        })
+    } catch (error) {
+        console.log('Error at getFaceImage at adminController: ', error);
+        return res.status(500).json({
+            EM: 'Error at getFaceImage',
+            EC: -1,
+            DT: []
+        })
+    }
+}
+
+module.exports = {
+    getAdminInfo,
+    getListUser,
+    getListEmployee,
+    getUserByUserCode,
+    findUserByUserCode,
+    adminAddUser,
+    adminAddListUsers,
+    adminAddEmployee,
+    adminAddListEmployees,
+    updateAdminInfo,
+    updateUserInfo,
+    deleteUser,
+    deleteListUsers,
+    getListParkingLots,
+    getFaceImage
+}

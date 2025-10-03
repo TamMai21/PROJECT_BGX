@@ -1,0 +1,161 @@
+services:
+  redis:
+    image: redis:alpine
+    container_name: redis-server
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  db:
+    image: mariadb:12.0
+    container_name: mariadb-server
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: password12345
+      MYSQL_DATABASE: DatabaseParking2
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: adminpassword123
+    volumes:
+      - data:/var/lib/mysql
+    ports:
+      - "3307:3306"
+    healthcheck:
+      # MariaDB 12.0+ sử dụng mariadb command thay vì mysql
+      test: ["CMD-SHELL", "mariadb --user=root --password=password12345 --execute='SELECT 1;' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  mongodb:
+    image: mongo:latest
+    container_name: mongo-server
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: password12345
+      MONGO_INITDB_DATABASE: DatabaseParking2
+    ports:
+      - "27018:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  adminvite2:
+    build: ./AdminVite2
+    container_name: adminvite2
+    restart: always
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  rfid_fe:
+    build: ./ReactRFID_SCAN/rfid-app_FE
+    container_name: rfid_fe
+    restart: always
+    ports:
+      - "3002:3002"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  # scan_be:
+  #   build: ./ReactRFID_SCAN/SCANNER_SERVICES_BE
+  #   container_name: scan_be
+  #   restart: always
+  #   ports:
+  #     - "8385:8385"
+  #   env_file:
+  #     - ./ReactRFID_SCAN/SCANNER_SERVICES_BE/.env
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     mongodb:
+  #       condition: service_healthy
+
+  server:
+    build: ./Server
+    container_name: server
+    restart: always
+    ports:
+      - "1014:1014"
+    env_file:
+      - ./Server/.env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  server_notification:
+    build: ./server_notification
+    container_name: server_notification
+    restart: always
+    ports:
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  uservite2:
+    build: ./UserVite2
+    container_name: uservite2
+    restart: always
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  vnpay_service:
+    build: ./VNPAY_SERVICES
+    container_name: vnpay_service
+    restart: always
+    ports:
+      - "8888:8888"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+volumes:
+  redis-data:
+  data:
+  mongo-data:

@@ -1,0 +1,30 @@
+.content-left{
+    .title{
+        margin-top: 25%;
+        font-weight: 750;
+        color: blue;
+    }
+}
+
+.content-right{
+    .login-form{
+        margin-top: 20%;
+        margin-bottom: 20%;
+        padding: 5%;
+        background-color: #fff;
+        border: 1px solid black;
+        border-radius: 16px;
+        box-shadow: 
+        0 4px 8px rgba(0, 0, 0, 0.1),  
+        0 -4px 8px rgba(0, 0, 0, 0.1), 
+        4px 0 8px rgba(0, 0, 0, 0.1),  
+        -4px 0 8px rgba(0, 0, 0, 0.1); 
+    }
+
+    .form-group{
+        button, input{
+            padding: 2.5%;
+        }
+
+    }
+}
