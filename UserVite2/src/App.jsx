@@ -46,7 +46,7 @@ function App() {
             wrapperStyle={{}}
             wrapperClass=""
           />
-          <div>Loading data...</div>
+          <div>Đang tải...</div>
         </div>
         :
         <>

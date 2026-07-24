@@ -1,0 +1,31 @@
+{
+  "development": {
+    "username": "admin",
+    "password": "adminpassword123",
+    "database": "DatabaseParking2",
+    "host": "database-bgx.c12uw2go2if8.ap-southeast-1.rds.amazonaws.com",
+    "port": 3306,
+    "dialect": "mariadb",
+    "logging": false,
+    "define": {
+      "freezeTableName": true
+    },
+    "migrationStoragePath": "src/migrations"
+  },
+  "test": {
+    "username": "admin",
+    "password": "adminpassword123",
+    "database": "DatabaseParking2",
+    "host": "mariadb-server",
+    "port": 3306,
+    "dialect": "mariadb"
+  },
+  "production": {
+    "username": "admin",
+    "password": "adminpassword123",
+    "database": "DatabaseParking2",
+    "host": "mariadb-server",
+    "port": 3306,
+    "dialect": "mariadb"
+  }
+}

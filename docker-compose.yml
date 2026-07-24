@@ -67,36 +67,6 @@ services:
       mongodb:
         condition: service_healthy
 
-  rfid_fe:
-    build: ./ReactRFID_SCAN/rfid-app_FE
-    container_name: rfid_fe
-    restart: always
-    ports:
-      - "3002:3002"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-
-  # scan_be:
-  #   build: ./ReactRFID_SCAN/SCANNER_SERVICES_BE
-  #   container_name: scan_be
-  #   restart: always
-  #   ports:
-  #     - "8385:8385"
-  #   env_file:
-  #     - ./ReactRFID_SCAN/SCANNER_SERVICES_BE/.env
-  #   depends_on:
-  #     db:
-  #       condition: service_healthy
-  #     redis:
-  #       condition: service_healthy
-  #     mongodb:
-  #       condition: service_healthy
-
   server:
     build: ./Server
     container_name: server
@@ -147,6 +117,48 @@ services:
     restart: always
     ports:
       - "8888:8888"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  scanner_yolo:
+    build: ./Scanner_BE_yolo_DUC
+    container_name: scanner_yolo
+    restart: always
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  scanner_license_plate:
+    build: ./Scanner_License-Plate-Recognition_BE_TUNG
+    container_name: scanner_license_plate
+    restart: always
+    ports:
+      - "5001:5001"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  scanner_rfid_web:
+    build: ./Scanner_rfid-web_FE
+    container_name: scanner_rfid_web
+    restart: always
+    ports:
+      - "3002:3002"
     depends_on:
       db:
         condition: service_healthy

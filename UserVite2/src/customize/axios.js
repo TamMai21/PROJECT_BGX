@@ -2,6 +2,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 
 const instance = axios.create({
+  // baseURL: 'https://bgx-server.onrender.com'
   baseURL: 'http://localhost:1014'
 })
 

@@ -121,7 +121,7 @@ const UserEwwalletFund = () => {
     // console.log();
 
     // Tạo URL với query parameters
-    const baseURL = "http://localhost:8888/order/create_payment_url";
+    const baseURL = "https://bgx-server.onrender.com/order/create_payment_url";
     const queryParams = new URLSearchParams({
       amount: price, // Giá trị nạp
       bankCode: selectedBank || "NCB", // Mã ngân hàng (có thể rỗng nếu không chọn)
