@@ -125,36 +125,50 @@ services:
       mongodb:
         condition: service_healthy
 
-  scanner_yolo:
-    build: ./Scanner_BE_yolo_DUC
-    container_name: scanner_yolo
+  scanner_vision:
+    build: ./SCANNER/main/Scanner_BE_yolo_DUC
+    container_name: scanner_vision
     restart: always
     ports:
-      - "5000:5000"
+      - "8000:8000"
+
+  scanner_auto_api:
+    build:
+      context: ./SCANNER/main/Scanner_BE_yolo_DUC
+      dockerfile: Dockerfile.node
+    container_name: scanner_auto_api
+    restart: always
+    environment:
+      PORT: 8386
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    env_file:
+      - ./SCANNER/main/Scanner_BE_yolo_DUC/.env
+    ports:
+      - "8386:8386"
     depends_on:
-      db:
-        condition: service_healthy
       redis:
-        condition: service_healthy
-      mongodb:
         condition: service_healthy
 
-  scanner_license_plate:
-    build: ./Scanner_License-Plate-Recognition_BE_TUNG
-    container_name: scanner_license_plate
+  scanner_rfid:
+    build: ./SCANNER/main/SCANNER_SERVICES_BE
+    container_name: scanner_rfid
     restart: always
+    environment:
+      PORT: 8385
+      RFID_WS_PORT: 8384
+      RFID_SERIAL_ENABLED: "false"
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
     ports:
-      - "5001:5001"
+      - "8385:8385"
+      - "8384:8384"
     depends_on:
-      db:
-        condition: service_healthy
       redis:
-        condition: service_healthy
-      mongodb:
         condition: service_healthy
 
   scanner_rfid_web:
-    build: ./Scanner_rfid-web_FE
+    build: ./SCANNER/main/Scanner_rfid-web_FE
     container_name: scanner_rfid_web
     restart: always
     ports:

@@ -8,9 +8,9 @@ Hệ thống quản lý bãi xe với nhiều service bao gồm frontend, backen
 PRJ_baixe_f1/
 ├── AdminVite2/              # Admin frontend (React + Vite)
 ├── UserVite2/               # User frontend (React + Vite)  
-├── ReactRFID_SCAN/
-│   ├── rfid-app_FE/        # RFID frontend (React)
-│   └── SCANNER_SERVICES_BE/ # RFID backend (Node.js)
+├── SCANNER/
+│   ├── main/               # Scanner đang chạy: Auto Detect, Vision và RFID
+│   └── reference/          # Phiên bản cũ, thử nghiệm và tài liệu tham khảo
 ├── Server/                  # Main API server (Node.js + Sequelize)
 ├── server_notification/     # Notification service (Socket.io)
 ├── VNPAY_SERVICES/         # VNPay payment service
@@ -191,7 +191,8 @@ ports:
 
 Các file `.env` cần có trong:
 - `Server/.env` - Cấu hình main API server
-- `ReactRFID_SCAN/SCANNER_SERVICES_BE/.env` - Cấu hình RFID scanner
+- `SCANNER/main/SCANNER_SERVICES_BE/.env` - Cấu hình RFID scanner
+- `SCANNER/main/Scanner_BE_yolo_DUC/.env` - Cấu hình Auto Scanner API
 
 ## Development Workflow
 
