@@ -1,9 +1,10 @@
 package com.bgx.ewallet_service.controller;
 
-import com.bgx.ewallet_service.service.implementation.EwalletServiceImplementation;
-import com.bgx.ewallet_service.service.intf.EwalletService;
+import java.util.List;
+
 import org.springframework.web.bind.annotation.*;
 
+import com.bgx.ewallet_service.service.intf.EwalletService;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -13,13 +14,12 @@ import tam.dto.ewallet.request.EwalletCreationRequest;
 import tam.dto.ewallet.response.EwalletInfoResponse;
 import tam.dto.ewallet.response.HistoryTransactionResponse;
 
-import java.util.List;
-
 @RestController
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 public class InternalEwalletController {
     EwalletService ewalletService;
+
     @PostMapping("/internal/create")
     public ApiResponse<EwalletInfoResponse> createEwallet(@RequestBody EwalletCreationRequest request) {
         return ApiResponse.<EwalletInfoResponse>builder()
@@ -50,8 +50,7 @@ public class InternalEwalletController {
 
     @PutMapping("/internal/update/{ewalletId}")
     public ApiResponse<EwalletInfoResponse> updateEwallet(
-            @PathVariable String ewalletId,
-            @RequestBody EwalletCreationRequest request) {
+            @PathVariable String ewalletId, @RequestBody EwalletCreationRequest request) {
         return ApiResponse.<EwalletInfoResponse>builder()
                 .result(ewalletService.updateEwallet(request, ewalletId))
                 .build();
@@ -73,18 +72,14 @@ public class InternalEwalletController {
 
     @PostMapping("/internal/transfer")
     public ApiResponse<HistoryTransactionResponse> transferToAnotherEwallet(
-            @RequestBody String ewalletId,
-            @RequestBody String targetEwalletId,
-            @RequestBody Double amount) {
+            @RequestBody String ewalletId, @RequestBody String targetEwalletId, @RequestBody Double amount) {
         return ApiResponse.<HistoryTransactionResponse>builder()
                 .result(ewalletService.transferToAnotherEwallet(ewalletId, targetEwalletId, amount))
                 .build();
     }
 
     @PostMapping("/internal/deduct/{gateId}")
-    public ApiResponse<HistoryTransactionResponse> deduct(
-            @RequestBody String ewalletId,
-            @RequestBody Double amount) {
+    public ApiResponse<HistoryTransactionResponse> deduct(@RequestBody String ewalletId, @RequestBody Double amount) {
         return ApiResponse.<HistoryTransactionResponse>builder()
                 .result(ewalletService.deduct(ewalletId, amount))
                 .build();

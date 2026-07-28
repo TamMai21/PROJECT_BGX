@@ -191,6 +191,14 @@ const updateVehicle = (userCode, vehicleId, updateData) => {
 };
 
 
+const getTransactionHistory = (ewalletId) => {
+    try {
+        return axios.get(`/api/user/transaction-history/${ewalletId}`);
+    } catch (error) {
+        console.log('Error at getTransactionHistory in userServices: ', error);
+    }
+};
+
 export {
     loginUser,
     loginEmployee,
@@ -214,4 +222,5 @@ export {
     toggleSelfEwalletStatus,
     deleteVehicle,
     updateVehicle,
+    getTransactionHistory,
 }

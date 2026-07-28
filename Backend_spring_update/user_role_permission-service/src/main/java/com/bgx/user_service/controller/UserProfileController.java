@@ -2,17 +2,18 @@ package com.bgx.user_service.controller;
 
 import java.util.List;
 
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
 import com.bgx.user_service.dto.ApiResponse;
 import com.bgx.user_service.dto.request.SearchUserRequest;
 import com.bgx.user_service.dto.request.UpdateProfileRequest;
 import com.bgx.user_service.dto.response.UserProfileResponse;
 import com.bgx.user_service.service.UserProfileService;
-import org.springframework.web.bind.annotation.*;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
-import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequiredArgsConstructor

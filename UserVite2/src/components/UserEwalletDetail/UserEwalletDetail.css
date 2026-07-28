@@ -42,3 +42,42 @@
     }
   }
 }
+
+/* Custom Modal Styling for View All History */
+.ewallet-history-modal-dialog {
+  max-width: 920px !important;
+  width: 95% !important;
+  margin: 1.75rem auto !important;
+}
+
+.ewallet-history-modal-dialog .modal-content {
+  border: none !important;
+  border-radius: 20px !important;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.18) !important;
+  overflow: hidden !important;
+  font-size: 0.95rem !important;
+}
+
+.ewallet-history-modal-dialog .btn {
+  min-width: auto !important;
+}
+
+.ewallet-history-modal-dialog .filter-tab-btn {
+  padding: 0.35rem 0.95rem !important;
+  font-size: 0.83rem !important;
+  font-weight: 600 !important;
+  border-radius: 50rem !important;
+  line-height: 1.35 !important;
+  transition: all 0.2s ease !important;
+}
+
+.ewallet-history-modal-dialog .filter-tab-btn:hover {
+  transform: translateY(-1px);
+}
+
+.ewallet-history-modal-dialog .btn-close-modal {
+  padding: 0.45rem 1.4rem !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+  border-radius: 10px !important;
+}

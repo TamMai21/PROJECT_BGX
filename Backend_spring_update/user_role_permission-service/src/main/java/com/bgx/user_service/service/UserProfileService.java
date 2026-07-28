@@ -2,26 +2,26 @@ package com.bgx.user_service.service;
 
 import java.util.List;
 
-import com.bgx.user_service.dto.request.SearchUserRequest;
-import com.bgx.user_service.dto.request.UpdateProfileRequest;
-import com.bgx.user_service.repository.httpclient.FileClient;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.bgx.user_service.dto.request.ProfileCreationRequest;
+import com.bgx.user_service.dto.request.SearchUserRequest;
+import com.bgx.user_service.dto.request.UpdateProfileRequest;
 import com.bgx.user_service.dto.response.UserProfileResponse;
 import com.bgx.user_service.entity.UserProfile;
 import com.bgx.user_service.exception.AppException;
 import com.bgx.user_service.exception.ErrorCode;
 import com.bgx.user_service.mapper.UserProfileMapper;
 import com.bgx.user_service.repository.UserProfileRepository;
+import com.bgx.user_service.repository.httpclient.FileClient;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @RequiredArgsConstructor

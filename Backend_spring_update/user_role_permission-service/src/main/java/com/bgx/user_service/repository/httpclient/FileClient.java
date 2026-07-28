@@ -1,13 +1,14 @@
 package com.bgx.user_service.repository.httpclient;
 
-import com.bgx.user_service.configuration.AuthenticationRequestInterceptor;
-import com.bgx.user_service.dto.ApiResponse;
-import com.bgx.user_service.dto.response.FileResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.multipart.MultipartFile;
+
+import com.bgx.user_service.configuration.AuthenticationRequestInterceptor;
+import com.bgx.user_service.dto.ApiResponse;
+import com.bgx.user_service.dto.response.FileResponse;
 
 @FeignClient(
         name = "file-service",

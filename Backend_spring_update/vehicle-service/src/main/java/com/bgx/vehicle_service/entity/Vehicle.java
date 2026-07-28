@@ -1,9 +1,11 @@
 package com.bgx.vehicle_service.entity;
 
 import jakarta.persistence.*;
+
+import org.springframework.data.neo4j.core.schema.GeneratedValue;
+
 import lombok.*;
 import lombok.experimental.FieldDefaults;
-import org.springframework.data.neo4j.core.schema.GeneratedValue;
 
 @Getter
 @Setter
@@ -16,9 +18,12 @@ public class Vehicle {
     @Id
     @GeneratedValue(generatorClass = org.springframework.data.neo4j.core.support.UUIDStringGenerator.class)
     String vehicleId;
+
     String ownerId;
+
     @Column(unique = true)
     String licensePlate;
+
     String description;
     String vehicleType;
 }

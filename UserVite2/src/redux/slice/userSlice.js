@@ -84,7 +84,6 @@ export const userSlice = createSlice({
         builder
             .addCase(fetchUserAccount.pending, (state, action) => {
                 state.isLoading = true
-                state.isAuthenticated = false
             })
             .addCase(fetchUserAccount.fulfilled, (state, action) => {
                 state.isAuthenticated = action.payload.isAuthenticated

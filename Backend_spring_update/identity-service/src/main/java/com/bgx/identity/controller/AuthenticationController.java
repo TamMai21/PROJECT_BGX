@@ -2,16 +2,16 @@ package com.bgx.identity.controller;
 
 import java.text.ParseException;
 
-import com.bgx.identity.dto.request.*;
-import com.bgx.identity.service.AuthenticationService;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.devteria.identity.dto.request.*;
+import com.bgx.identity.dto.request.*;
 import com.bgx.identity.dto.response.AuthenticationResponse;
 import com.bgx.identity.dto.response.IntrospectResponse;
+import com.bgx.identity.service.AuthenticationService;
+import com.devteria.identity.dto.request.*;
 import com.nimbusds.jose.JOSEException;
 
 import lombok.AccessLevel;

@@ -1,10 +1,10 @@
 package com.bgx.identity.mapper;
 
-import com.bgx.identity.dto.request.UserCreationRequest;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
 
+import com.bgx.identity.dto.request.UserCreationRequest;
 import com.bgx.identity.dto.request.UserUpdateRequest;
 import com.bgx.identity.dto.response.UserResponse;
 import com.bgx.identity.entity.User;

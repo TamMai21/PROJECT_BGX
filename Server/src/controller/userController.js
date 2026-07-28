@@ -378,6 +378,21 @@ const toggleEwalletSelf = async (req, res) => {
   }
 };
 
+const getTransactionHistory = async (req, res) => {
+  try {
+    const { ewalletId } = req.params;
+    let response = await userServices.getTransactionHistory(ewalletId);
+    return res.status(200).json(response);
+  } catch (error) {
+    console.log("Error at getTransactionHistory in userController: ", error);
+    return res.status(500).json({
+      EM: "Error at getTransactionHistory",
+      EC: -1,
+      DT: [],
+    });
+  }
+};
+
 module.exports = {
   getUserInfomation,
   updateUserInfo,
@@ -396,4 +411,5 @@ module.exports = {
   clearFaceDatabase,
   listFaceUsers,
   toggleEwalletSelf,
+  getTransactionHistory,
 };

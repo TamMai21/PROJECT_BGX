@@ -2,13 +2,13 @@ package com.bgx.identity.service;
 
 import java.util.List;
 
-import com.bgx.identity.dto.request.PermissionRequest;
-import com.bgx.identity.repository.PermissionRepository;
 import org.springframework.stereotype.Service;
 
+import com.bgx.identity.dto.request.PermissionRequest;
 import com.bgx.identity.dto.response.PermissionResponse;
 import com.bgx.identity.entity.Permission;
 import com.bgx.identity.mapper.PermissionMapper;
+import com.bgx.identity.repository.PermissionRepository;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

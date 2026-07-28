@@ -1,15 +1,17 @@
 package com.bgx.ewallet_service.mapper;
 
-import com.bgx.ewallet_service.entity.Ewallet;
-import com.bgx.ewallet_service.entity.HistoryTransaction;
+import java.util.List;
+import java.util.stream.Collectors;
+
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
+
+import com.bgx.ewallet_service.entity.Ewallet;
+import com.bgx.ewallet_service.entity.HistoryTransaction;
+
 import tam.dto.ewallet.request.EwalletCreationRequest;
 import tam.dto.ewallet.response.EwalletInfoResponse;
 import tam.dto.ewallet.response.HistoryTransactionResponse;
-
-import java.util.List;
-import java.util.stream.Collectors;
 
 @Mapper(componentModel = "spring")
 public interface EwalletMapper {
@@ -18,9 +20,15 @@ public interface EwalletMapper {
     Ewallet toEwallet(EwalletCreationRequest request);
 
     @Mapping(target = "balance", expression = "java(String.format(\"%.0f\", ewallet.getBalance()))")
-    @Mapping(target = "createdAt", expression = "java(ewallet.getCreatedAt() != null ? ewallet.getCreatedAt().toString() : null)")
-    @Mapping(target = "updatedAt", expression = "java(ewallet.getUpdatedAt() != null ? ewallet.getUpdatedAt().toString() : null)")
-    @Mapping(target = "historyTransactions", expression = "java(mapHistoryTransactions(ewallet.getHistoryTransactions()))")
+    @Mapping(
+            target = "createdAt",
+            expression = "java(ewallet.getCreatedAt() != null ? ewallet.getCreatedAt().toString() : null)")
+    @Mapping(
+            target = "updatedAt",
+            expression = "java(ewallet.getUpdatedAt() != null ? ewallet.getUpdatedAt().toString() : null)")
+    @Mapping(
+            target = "historyTransactions",
+            expression = "java(mapHistoryTransactions(ewallet.getHistoryTransactions()))")
     EwalletInfoResponse toEwalletInfoResponse(Ewallet ewallet);
 
     // Map từng HistoryTransaction sang HistoryTransactionResponse

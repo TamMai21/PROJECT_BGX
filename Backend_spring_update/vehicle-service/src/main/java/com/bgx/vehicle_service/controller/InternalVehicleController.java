@@ -1,16 +1,18 @@
 package com.bgx.vehicle_service.controller;
 
-import com.bgx.vehicle_service.dto.ApiResponse;
-import tam.dto.vehicle.request.VehicleCreationRequest;
-import tam.dto.vehicle.response.VehicleResponse;
-import com.bgx.vehicle_service.service.interf.VehicleService;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-import lombok.experimental.FieldDefaults;
+import java.util.List;
+
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import com.bgx.vehicle_service.dto.ApiResponse;
+import com.bgx.vehicle_service.service.interf.VehicleService;
+
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.FieldDefaults;
+import tam.dto.vehicle.request.VehicleCreationRequest;
+import tam.dto.vehicle.response.VehicleResponse;
 
 @RestController
 @RequiredArgsConstructor
@@ -18,6 +20,7 @@ import java.util.List;
 public class InternalVehicleController {
     @Qualifier("tam")
     VehicleService vehicleService;
+
     @PostMapping("/internal/create")
     public ApiResponse<VehicleResponse> createVehicle(@RequestBody VehicleCreationRequest request) {
         return ApiResponse.<VehicleResponse>builder()
@@ -26,7 +29,7 @@ public class InternalVehicleController {
     }
 
     @GetMapping("/internal/")
-//    @PreAuthorize("hasAuthority('VEHICLE_READ')")
+    //    @PreAuthorize("hasAuthority('VEHICLE_READ')")
     public ApiResponse<List<VehicleResponse>> getAllVehicle() {
         return ApiResponse.<List<VehicleResponse>>builder()
                 .result(vehicleService.getAllVehicles())
@@ -49,8 +52,7 @@ public class InternalVehicleController {
 
     @PutMapping("/internal/update/{vehicleLicensePlate}")
     public ApiResponse<VehicleResponse> updateVehicle(
-            @PathVariable String vehicleLicensePlate,
-            @RequestBody VehicleCreationRequest request) {
+            @PathVariable String vehicleLicensePlate, @RequestBody VehicleCreationRequest request) {
         return ApiResponse.<VehicleResponse>builder()
                 .result(vehicleService.updateVehicle(vehicleLicensePlate, request))
                 .build();
@@ -62,6 +64,4 @@ public class InternalVehicleController {
                 .result(vehicleService.deleteVehicle(vehicleLicensePlate))
                 .build();
     }
-
-
 }

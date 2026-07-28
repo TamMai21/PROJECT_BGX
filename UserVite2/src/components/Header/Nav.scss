@@ -223,5 +223,53 @@
         }
       }
     }
+
+    .dropdown-menu {
+      border: 1px solid #e2e8f0 !important;
+      border-radius: 14px !important;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12) !important;
+      padding: 0.5rem !important;
+      min-width: 210px !important;
+      background: #ffffff !important;
+      margin-top: 0.4rem !important;
+
+      .dropdown-item {
+        padding: 0.6rem 0.9rem !important;
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        font-size: 0.88rem !important;
+        color: #334155 !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+        transition: all 0.2s ease !important;
+        background: transparent !important;
+
+        i {
+          font-size: 1rem;
+          transition: transform 0.2s ease;
+        }
+
+        &:hover {
+          background: #f1f5f9 !important;
+          color: #2563eb !important;
+          transform: translateX(3px);
+
+          i {
+            transform: scale(1.1);
+          }
+        }
+
+        &.active, &:active {
+          background: #eff6ff !important;
+          color: #2563eb !important;
+          font-weight: 700 !important;
+
+          i {
+            color: #2563eb !important;
+          }
+        }
+      }
+    }
   }
 }

@@ -1,7 +1,5 @@
 package com.devteria.profile.dto.request;
 
-import java.time.LocalDate;
-
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 

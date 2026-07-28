@@ -1,9 +1,9 @@
 package com.bgx.vehicle_service.service.interf;
 
+import java.util.List;
+
 import tam.dto.vehicle.request.VehicleCreationRequest;
 import tam.dto.vehicle.response.VehicleResponse;
-
-import java.util.List;
 
 public interface VehicleService {
 

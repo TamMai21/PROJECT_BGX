@@ -2,8 +2,6 @@ package com.bgx.notification.service;
 
 import java.util.List;
 
-import com.bgx.notification.exception.AppException;
-import com.bgx.notification.repository.httpclient.EmailClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -11,7 +9,9 @@ import com.bgx.notification.dto.request.EmailRequest;
 import com.bgx.notification.dto.request.SendEmailRequest;
 import com.bgx.notification.dto.request.Sender;
 import com.bgx.notification.dto.response.EmailResponse;
+import com.bgx.notification.exception.AppException;
 import com.bgx.notification.exception.ErrorCode;
+import com.bgx.notification.repository.httpclient.EmailClient;
 
 import feign.FeignException;
 import lombok.AccessLevel;

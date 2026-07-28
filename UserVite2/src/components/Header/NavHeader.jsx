@@ -26,6 +26,18 @@ const NavHeader = () => {
   useEffect(() => {
     if (!userCode) return;
 
+    // Fetch initial notification list from server_notification
+    fetch(`http://localhost:3001/api/notifications/${userCode}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data)) {
+          setNotifications(data);
+          const unread = data.filter((n) => !n.isRead).length;
+          setUnreadCount(unread);
+        }
+      })
+      .catch((err) => console.log("Error fetching notifications:", err));
+
     const socket = io("http://localhost:3001", {
       transports: ["websocket"],
       autoConnect: true,
@@ -51,6 +63,40 @@ const NavHeader = () => {
       }
     };
   }, [userCode]);
+
+  const handleMarkAllRead = async () => {
+    setUnreadCount(0);
+    setNotifications((prev) =>
+      prev.map((n) => ({ ...n, isRead: true }))
+    );
+
+    if (!userCode) return;
+    try {
+      await fetch(`http://localhost:3001/api/notifications/mark-all-read/${userCode}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+      });
+    } catch (err) {
+      console.log("Error marking notifications read:", err);
+    }
+  };
+
+  const handleMarkOneRead = async (noti) => {
+    if (noti.isRead || !noti._id) return;
+    setNotifications((prev) =>
+      prev.map((n) => (n._id === noti._id ? { ...n, isRead: true } : n))
+    );
+    setUnreadCount((prev) => Math.max(0, prev - 1));
+
+    try {
+      await fetch(`http://localhost:3001/api/notifications/${noti._id}/read`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+      });
+    } catch (err) {
+      console.log("Error marking single notification read:", err);
+    }
+  };
 
   const handleLogout = async () => {
     let data = await logoutUser();
@@ -140,35 +186,61 @@ const NavHeader = () => {
                   style={{
                     top: "120%",
                     right: 0,
-                    width: "320px",
+                    width: "350px",
                     zIndex: 1050,
-                    border: "1px solid #e2e8f0",
+                    border: "1px solid #cbd5e1",
+                    overflow: "hidden",
                   }}
                 >
                   <div className="d-flex justify-content-between align-items-center p-3 border-bottom bg-light">
-                    <strong className="text-dark">Thông báo</strong>
+                    <strong className="text-dark">
+                      Thông báo {unreadCount > 0 && <span className="badge bg-danger rounded-pill ms-1">{unreadCount} mới</span>}
+                    </strong>
                     <Button
                       variant="link"
                       size="sm"
-                      className="p-0 text-decoration-none"
-                      onClick={() => setUnreadCount(0)}
+                      className="p-0 text-decoration-none text-primary fw-bold"
+                      onClick={handleMarkAllRead}
                     >
-                      Đánh dấu đã đọc
+                      Đánh dấu tất cả đã đọc
                     </Button>
                   </div>
-                  <div style={{ maxHeight: "300px", overflowY: "auto" }}>
+                  <div style={{ maxHeight: "320px", overflowY: "auto" }}>
                     {notifications.length === 0 ? (
-                      <p className="text-center text-muted my-4 small">Không có thông báo mới</p>
+                      <p className="text-center text-muted my-4 small">Không có thông báo nào</p>
                     ) : (
-                      notifications.map((noti, index) => (
-                        <div key={index} className="p-3 border-bottom hover-bg">
-                          <strong className="d-block text-dark small">{noti.title || "Thông báo hệ thống"}</strong>
-                          <p className="mb-1 text-muted small">{noti.message || noti.content}</p>
-                          <span className="text-muted" style={{ fontSize: "0.75rem" }}>
-                            {new Date(noti.timestamp || Date.now()).toLocaleString()}
-                          </span>
-                        </div>
-                      ))
+                      notifications.map((noti, index) => {
+                        const isUnread = !noti.isRead;
+                        return (
+                          <div
+                            key={index}
+                            onClick={() => handleMarkOneRead(noti)}
+                            className="p-3 border-bottom transition-all cursor-pointer"
+                            style={{
+                              backgroundColor: isUnread ? "#f0f9ff" : "#ffffff",
+                              borderLeft: isUnread ? "4px solid #2563eb" : "4px solid transparent",
+                              cursor: isUnread ? "pointer" : "default",
+                              opacity: isUnread ? 1 : 0.7,
+                            }}
+                          >
+                            <div className="d-flex justify-content-between align-items-start mb-1">
+                              <strong className="text-dark small d-flex align-items-center gap-1">
+                                {isUnread && <span style={{ color: "#2563eb", fontSize: "10px" }}>●</span>}
+                                {noti.title || "Thông báo hệ thống"}
+                              </strong>
+                              {isUnread && (
+                                <span className="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style={{ fontSize: "0.65rem" }}>
+                                  Mới
+                                </span>
+                              )}
+                            </div>
+                            <p className="mb-1 text-secondary small">{noti.message || noti.content}</p>
+                            <span className="text-muted d-block text-end" style={{ fontSize: "0.72rem" }}>
+                              {new Date(noti.createdAt || noti.timestamp || Date.now()).toLocaleString("vi-VN")}
+                            </span>
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 </div>

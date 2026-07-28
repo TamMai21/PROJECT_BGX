@@ -1,11 +1,12 @@
 package com.bgx.ewallet_service.service.intf;
 
+import java.util.List;
+
 import com.bgx.ewallet_service.entity.Ewallet;
+
 import tam.dto.ewallet.request.EwalletCreationRequest;
 import tam.dto.ewallet.response.EwalletInfoResponse;
 import tam.dto.ewallet.response.HistoryTransactionResponse;
-
-import java.util.List;
 
 public interface EwalletService {
     boolean isEwalletActive(Ewallet ewallet);

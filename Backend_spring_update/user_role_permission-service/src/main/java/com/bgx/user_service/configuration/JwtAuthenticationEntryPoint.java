@@ -2,7 +2,6 @@ package com.bgx.user_service.configuration;
 
 import java.io.IOException;
 
-import com.bgx.user_service.dto.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -10,6 +9,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 
+import com.bgx.user_service.dto.ApiResponse;
 import com.bgx.user_service.exception.ErrorCode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 

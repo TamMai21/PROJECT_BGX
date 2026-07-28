@@ -2,12 +2,12 @@ package com.bgx.identity.controller;
 
 import java.util.List;
 
-import com.bgx.identity.dto.request.ApiResponse;
-import com.bgx.identity.dto.request.UserCreationRequest;
 import jakarta.validation.Valid;
 
 import org.springframework.web.bind.annotation.*;
 
+import com.bgx.identity.dto.request.ApiResponse;
+import com.bgx.identity.dto.request.UserCreationRequest;
 import com.bgx.identity.dto.request.UserUpdateRequest;
 import com.bgx.identity.dto.response.UserResponse;
 import com.bgx.identity.service.UserService;

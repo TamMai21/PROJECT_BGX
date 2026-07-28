@@ -116,8 +116,9 @@ const deleteVehicle = async (req, res) => {
 const updateVehicle = async (req, res) => {
     console.log('Run updateVehicle');
     try {
-        const { userCode, vehicleId, updateData } = req.body;
-        let response = await vehicleServices.updateVehicle(userCode, vehicleId, updateData);
+        const { userCode, vehicleId, updateData, editData } = req.body;
+        const dataToUpdate = updateData || editData;
+        let response = await vehicleServices.updateVehicle(userCode, vehicleId, dataToUpdate);
         return res.status(200).json({
             EC: response.EC,
             EM: response.EM,

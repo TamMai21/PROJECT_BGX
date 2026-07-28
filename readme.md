@@ -180,6 +180,106 @@ git push -u origin final4
 
 ---
 
+## 📱 6. Hướng Dẫn Chạy Ứng Dụng Mobile (`Mobile_BGX`)
+
+Ứng dụng di động được phát triển bằng **React Native + Expo**. Vì điện thoại (thiết bị thật hoặc máy ảo) **không thể dùng `localhost`** để kết nối tới server trên máy tính, bạn cần **cấu hình đúng địa chỉ IP nội bộ (LAN)**.
+
+---
+
+### 📌 Bước 1: Tìm địa chỉ IP của máy tính (LAN)
+
+Mở **Terminal / Command Prompt / PowerShell** và chạy lệnh:
+
+```bash
+ipconfig
+```
+
+Tìm dòng **IPv4 Address** trong mục **Wireless LAN adapter Wi-Fi** (hoặc **Ethernet**):
+
+```
+Wireless LAN adapter Wi-Fi:
+   IPv4 Address. . . . . . . . . . . : 192.168.1.xxx   ← ĐÂY LÀ IP CẦN DÙNG
+```
+
+> ⚠️ **Lưu ý quan trọng**: Điện thoại và máy tính phải **kết nối cùng một mạng Wi-Fi** (cùng router/hotspot). IP sẽ thay đổi nếu bạn đổi mạng.
+
+---
+
+### 📌 Bước 2: Tạo file `.env` trong thư mục `Mobile_BGX`
+
+Tạo file `.env` tại `Mobile_BGX/.env` với nội dung sau (**thay `192.168.x.x` bằng IP thực của bạn**):
+
+```env
+API_URL="http://192.168.x.x:1014"
+NOTIFICATION_URL="http://192.168.x.x:3001"
+VNPAY_URL="http://192.168.x.x:8888"
+```
+
+**Ví dụ thực tế** (nếu IP của bạn là `192.168.1.42`):
+
+```env
+API_URL="http://192.168.1.42:1014"
+NOTIFICATION_URL="http://192.168.1.42:3001"
+VNPAY_URL="http://192.168.1.42:8888"
+```
+
+| Biến môi trường | Cổng | Dịch vụ tương ứng |
+|:---|:---:|:---|
+| `API_URL` | `1014` | Main Backend API (đăng nhập, dữ liệu bãi xe, ví) |
+| `NOTIFICATION_URL` | `3001` | Notification Service (Socket.io thông báo realtime) |
+| `VNPAY_URL` | `8888` | VNPay Payment Gateway (nạp tiền, thanh toán) |
+
+> 💡 **Lưu ý**: Nếu **không có file `.env`**, ứng dụng sẽ dùng IP fallback mặc định `192.168.1.40` được khai báo trong `customize/axios.js`. Nếu IP này không đúng, bạn sẽ **không thể đăng nhập**.
+
+---
+
+### 📌 Bước 3: Cài đặt dependencies (chỉ cần làm lần đầu)
+
+```bash
+cd Mobile_BGX
+npm install
+```
+
+---
+
+### 📌 Bước 4: Khởi động Expo Dev Server
+
+```bash
+npx expo start
+```
+
+Sau khi khởi động:
+- **Android (thiết bị thật)**: Mở app **Expo Go** → Quét QR code trên terminal.
+- **iOS (thiết bị thật)**: Mở app **Expo Go** (App Store) → Quét QR code bằng Camera.
+- **Máy ảo Android (Emulator)**: Nhấn `a` trong terminal.
+- **Máy ảo iOS (Simulator)**: Nhấn `i` trong terminal (chỉ trên macOS).
+
+---
+
+### 📌 Xử lý sự cố kết nối thường gặp
+
+| Vấn đề | Nguyên nhân | Cách xử lý |
+|:---|:---|:---|
+| Không đăng nhập được | IP sai hoặc không có `.env` | Chạy lại `ipconfig`, cập nhật `.env` |
+| Thông báo không hoạt động | `NOTIFICATION_URL` sai hoặc server chưa chạy | Kiểm tra server `3001` đang chạy |
+| Lỗi CORS | Server chưa cho phép IP di động | Kiểm tra cấu hình CORS trong `Server/` |
+| Điện thoại không quét được QR | Điện thoại và máy tính khác mạng | Kết nối cùng Wi-Fi, dùng `npx expo start --tunnel` |
+
+---
+
+### 📌 Khởi động nhanh lại (Reload) khi đổi IP
+
+Sau khi cập nhật file `.env`, cần **dừng Expo và khởi động lại** để đọc biến mới:
+
+```bash
+# Nhấn Ctrl+C để dừng expo, sau đó:
+npx expo start --clear
+```
+
+> Cờ `--clear` sẽ xóa cache Metro bundler, đảm bảo `.env` mới được nạp đúng.
+
+---
+
 ## 📝 Bản Quyền
 
 © **IUH Parking** — Hệ thống Quản lý Bãi đỗ xe Thông minh Trường Đại học Công nghiệp TP.HCM.

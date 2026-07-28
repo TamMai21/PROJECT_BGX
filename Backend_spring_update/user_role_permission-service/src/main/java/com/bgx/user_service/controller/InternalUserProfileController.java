@@ -1,10 +1,11 @@
 package com.bgx.user_service.controller;
 
+import org.springframework.web.bind.annotation.*;
+
 import com.bgx.user_service.dto.ApiResponse;
 import com.bgx.user_service.dto.request.ProfileCreationRequest;
 import com.bgx.user_service.dto.response.UserProfileResponse;
 import com.bgx.user_service.service.UserProfileService;
-import org.springframework.web.bind.annotation.*;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

@@ -418,13 +418,26 @@ const updateEwalletUser = async (data) => {
     // Tìm kiếm thông tin ví của người dùng
     let userEwallet = await db.Ewallet.findOne({
       where: { ewalletId: userEwalletId },
-      transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
+      transaction: t,
     });
+
+    if (!userEwallet) {
+      // Fallback: Tìm ví qua userCode của UserAccount
+      const userAcc = await db.UserAccount.findOne({
+        where: { userCode: userEwalletId },
+        include: [{ model: db.Ewallet }],
+        transaction: t,
+      });
+      if (userAcc && userAcc.Ewallet) {
+        userEwallet = userAcc.Ewallet;
+        userEwalletId = userEwallet.ewalletId;
+      }
+    }
 
     if (!userEwallet) {
       await t.rollback(); // Rollback transaction nếu không tìm thấy user
       return {
-        EM: "User not found",
+        EM: "User Ewallet not found",
         EC: -1,
         DT: [],
       };
@@ -452,6 +465,58 @@ const updateEwalletUser = async (data) => {
 
     // Commit transaction nếu không có lỗi
     await t.commit();
+
+    // Ghi nhận lịch sử nạp tiền vào MongoDB
+    try {
+      const { HistoryTransaction } = require("../modelsMongo/HistoryTransaction");
+      await HistoryTransaction.updateOne(
+        { ewalletId: userEwalletId.toString() },
+        {
+          $push: {
+            detailTransaction: {
+              date: new Date(),
+              balance: newBalance,
+              type: "deposit",
+              amount: amount,
+              description: "Nạp tiền vào ví qua VNPAY Gateway"
+            }
+          }
+        },
+        { upsert: true }
+      );
+    } catch (mongoErr) {
+      console.log("Error logging deposit to HistoryTransaction Mongo:", mongoErr?.message);
+    }
+
+    // Gửi thông báo nạp tiền thành công
+    try {
+      let targetUserCode = data.userCode;
+      if (!targetUserCode) {
+        const uAcc = await db.UserAccount.findOne({
+          where: { ewalletId: userEwalletId },
+        });
+        if (uAcc) {
+          targetUserCode = uAcc.userCode;
+        }
+      }
+      if (!targetUserCode) {
+        targetUserCode = userEwalletId;
+      }
+
+      const axios = require("axios");
+      const notifyServer = process.env.NOTIFICATION_URL || "http://server_notification:3001";
+      if (targetUserCode) {
+        axios.post(`${notifyServer}/api/notifications`, {
+          userId: targetUserCode,
+          title: "Nạp tiền ví thành công!",
+          message: `Ví IUH Parking Pay vừa được cộng +${amount.toLocaleString("vi-VN")} VNĐ qua VNPAY.`,
+          type: "deposit"
+        }).catch(err => console.log("Error posting deposit notification:", err?.message));
+      }
+    } catch (notifErr) {
+      console.log("Error building deposit notification:", notifErr?.message);
+    }
+
     return {
       EM: "Update balance successfully",
       EC: 1,
@@ -481,37 +546,43 @@ const transferEwallet = async (data) => {
 
     console.log("Transaction description: ", data.description);
 
+    const { Op } = db.Sequelize;
+
     // Tìm kiếm thông tin ví của người gửi
     let senderAccount = await db.UserAccount.findOne({
-      where: { userCode: senderId },
-      transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
+      where: {
+        [Op.or]: [{ userCode: senderId }, { ewalletId: senderId }]
+      },
+      transaction: t,
     });
 
     let receiverAccount = await db.UserAccount.findOne({
-      where: { userCode: receiverId },
-      transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
+      where: {
+        [Op.or]: [{ userCode: receiverId }, { ewalletId: receiverId }]
+      },
+      transaction: t,
     });
 
-    console.log("Sender account: ", senderAccount.toJSON());
-    console.log("Receiver account: ", receiverAccount.toJSON());
-
     if (!senderAccount) {
-      await t.rollback(); // Rollback transaction nếu không tìm thấy user
+      await t.rollback();
       return {
-        EM: "Sender not found",
+        EM: "Không tìm thấy thông tin người gửi trong hệ thống",
         EC: -1,
         DT: [],
       };
     }
 
     if (!receiverAccount) {
-      await t.rollback(); // Rollback transaction nếu không tìm thấy user
+      await t.rollback();
       return {
-        EM: "Receiver not found",
+        EM: "Không tìm thấy tài khoản người nhận trong hệ thống",
         EC: -1,
         DT: [],
       };
     }
+
+    console.log("Sender account: ", senderAccount.userCode);
+    console.log("Receiver account: ", receiverAccount.userCode);
 
     // Tìm kiêm thông tin ví của người gửi
     let senderEwalletId = senderAccount.ewalletId;
@@ -622,6 +693,24 @@ const transferEwallet = async (data) => {
 
     // Commit transaction nếu không có lỗi
     await t.commit();
+
+    // Gửi thông báo chuyển tiền qua server_notification
+    try {
+      const axios = require("axios");
+      const notifyServer = process.env.NOTIFICATION_URL || "http://server_notification:3001";
+      axios.post(`${notifyServer}/api/notifications`, {
+        userId: senderId,
+        title: "Chuyển tiền thành công!",
+        message: `Bạn vừa chuyển -${amount.toLocaleString("vi-VN")} VNĐ cho tài khoản ${receiverId}.`,
+        type: "transfer",
+        mirrorUserId: receiverId,
+        mirrorTitle: "Nhận tiền thành công!",
+        mirrorMessage: `Tài khoản vừa nhận +${amount.toLocaleString("vi-VN")} VNĐ từ ${senderId}.`,
+      }).catch(err => console.log("Error sending transfer notification:", err?.message));
+    } catch (notifErr) {
+      console.log("Error building transfer notification:", notifErr?.message);
+    }
+
     return {
       EM: "Transfer successfully",
       EC: 1,
@@ -789,9 +878,9 @@ const deductAmount = async ({ userCode, amount }) => {
           detailTransaction: {
             date: new Date(),
             balance: newBalance,
-            type: "deduct",
+            type: "parking",
             amount: amount,
-            description: "Deducted for parking fee",
+            description: "Thanh toán phí gửi xe bãi xe IUH",
           },
         },
       },
@@ -804,6 +893,21 @@ const deductAmount = async ({ userCode, amount }) => {
     }
 
     await t.commit(); // Commit transaction nếu không lỗi
+
+    // Gửi thông báo trừ tiền gửi xe qua server_notification
+    try {
+      const axios = require("axios");
+      const notifyServer = process.env.NOTIFICATION_URL || "http://server_notification:3001";
+      axios.post(`${notifyServer}/api/notifications`, {
+        userId: userCode,
+        title: "Thanh toán phí gửi xe",
+        message: `Ví IUH Parking Pay vừa trừ -${amount.toLocaleString("vi-VN")} VNĐ phí gửi xe. Số dư mới: ${newBalance.toLocaleString("vi-VN")} VNĐ.`,
+        type: "parking",
+      }).catch(err => console.log("Error sending deduct notification:", err?.message));
+    } catch (notifErr) {
+      console.log("Error building deduct notification:", notifErr?.message);
+    }
+
     return {
       EM: "Deducted successfully",
       EC: 1,
@@ -854,6 +958,19 @@ const toggleEwalletSelf = async (data) => {
   }
 };
 
+const getTransactionHistory = async (ewalletId) => {
+  try {
+    const { HistoryTransaction } = require("../modelsMongo/HistoryTransaction");
+    let record = await HistoryTransaction.findOne({ ewalletId: ewalletId.toString() });
+    let list = record?.detailTransaction || [];
+    list.sort((a, b) => new Date(b.date) - new Date(a.date));
+    return { EC: 1, EM: "Get transaction history success", DT: list };
+  } catch (error) {
+    console.error("Error at getTransactionHistory in userServices:", error);
+    return { EC: -1, EM: error.message, DT: [] };
+  }
+};
+
 module.exports = {
   getUserDetail,
   updateUserInfo,
@@ -869,4 +986,5 @@ module.exports = {
   checkPassword,
   deductAmount,
   toggleEwalletSelf,
+  getTransactionHistory,
 };

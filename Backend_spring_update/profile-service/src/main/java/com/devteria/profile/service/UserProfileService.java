@@ -2,24 +2,22 @@ package com.devteria.profile.service;
 
 import java.util.List;
 
-import com.devteria.profile.dto.request.SearchUserRequest;
-import com.devteria.profile.dto.request.UpdateProfileRequest;
-import com.devteria.profile.repository.httpclient.FileClient;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.devteria.profile.dto.request.ProfileCreationRequest;
+import com.devteria.profile.dto.request.UpdateProfileRequest;
 import com.devteria.profile.dto.response.UserProfileResponse;
 import com.devteria.profile.entity.UserProfile;
 import com.devteria.profile.mapper.UserProfileMapper;
 import com.devteria.profile.repository.UserProfileRepository;
+import com.devteria.profile.repository.httpclient.FileClient;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.web.multipart.MultipartFile;
 import tam.exception.AppException;
 import tam.exception.errorcode.ErrorCode;
 
@@ -52,7 +50,7 @@ public class UserProfileService {
         return userProfileMapper.toUserProfileResponse(userProfile);
     }
 
-//    @PreAuthorize("hasRole('ADMIN')")
+    //    @PreAuthorize("hasRole('ADMIN')")
     public List<UserProfileResponse> getAllProfiles() {
         var profiles = userProfileRepository.findAll();
 
@@ -98,12 +96,12 @@ public class UserProfileService {
         return userProfileMapper.toUserProfileResponse(userProfileRepository.save(profile));
     }
 
-//    public List<UserProfileResponse> search(SearchUserRequest request) {
-//        var userId = SecurityContextHolder.getContext().getAuthentication().getName();
-//        List<UserProfile> userProfiles = userProfileRepository.findAllByUsernameLike(request.getKeyword());
-//        return userProfiles.stream()
-//                .filter(userProfile -> !userId.equals(userProfile.getUserId()))
-//                .map(userProfileMapper::toUserProfileResponse)
-//                .toList();
-//    }
+    //    public List<UserProfileResponse> search(SearchUserRequest request) {
+    //        var userId = SecurityContextHolder.getContext().getAuthentication().getName();
+    //        List<UserProfile> userProfiles = userProfileRepository.findAllByUsernameLike(request.getKeyword());
+    //        return userProfiles.stream()
+    //                .filter(userProfile -> !userId.equals(userProfile.getUserId()))
+    //                .map(userProfileMapper::toUserProfileResponse)
+    //                .toList();
+    //    }
 }

@@ -1,10 +1,10 @@
 import { Row, Col, Container, Card, Form, InputGroup, Button, Badge } from "react-bootstrap";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { toast } from "react-toastify";
 import { useDispatch, useSelector } from "react-redux";
 import { Helmet } from "react-helmet-async";
 import { useNavigate } from "react-router-dom";
-import { updateBalance } from "../../redux/slice/userSlice";
+import { updateBalance, fetchUserAccount } from "../../redux/slice/userSlice";
 import "./UserEwalletFund.css";
 
 const UserEwalletFund2 = () => {
@@ -13,6 +13,7 @@ const UserEwalletFund2 = () => {
   const [selectedCard, setSelectedCard] = useState("VNPAY");
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const processedRef = useRef(false);
 
   const formatNumber = (num) => {
     return num.replace(/\D/g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
@@ -57,20 +58,50 @@ const UserEwalletFund2 = () => {
     const params = new URLSearchParams(window.location.search);
     const resultCode = params.get("code");
     const amount = params.get("amount");
+    const txnRef = params.get("vnp_TxnRef") || `${amount}_${resultCode}`;
 
-    if (resultCode === "00" && amount) {
+    if (!resultCode || !amount) return;
+
+    const sessionKey = `vnp_processed_${txnRef}`;
+    if (sessionStorage.getItem(sessionKey)) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return;
+    }
+
+    if (resultCode === "00") {
+      sessionStorage.setItem(sessionKey, "true");
+      window.history.replaceState({}, document.title, window.location.pathname);
+
       const money = parseInt(amount, 10) / 100;
-      dispatch(
-        updateBalance({
-          ewalletId: user?.userData?.userData?.ewalletId,
-          amount: money,
-        })
-      );
-      toast.success(`Nạp thành công ${money.toLocaleString("vi-VN")} VNĐ!`);
+      const targetEwalletId =
+        user?.userData?.userData?.ewalletId ||
+        user?.userData?.ewalletId ||
+        user?.userData?.userData?.account?.ewalletId ||
+        user?.userData?.account?.ewalletId ||
+        user?.userData?.userData?.userCode ||
+        user?.userData?.userCode;
+
+      if (targetEwalletId) {
+        const currentUserCode = user?.userData?.userData?.userCode || user?.userData?.userCode;
+        dispatch(
+          updateBalance({
+            ewalletId: targetEwalletId,
+            userCode: currentUserCode,
+            amount: money,
+          })
+        ).then(() => {
+          dispatch(fetchUserAccount());
+        });
+        toast.success(`Nạp thành công ${money.toLocaleString("vi-VN")} VNĐ!`);
+      } else {
+        toast.error("Không tìm thấy thông tin ví của người dùng");
+      }
       setTimeout(() => {
-        navigate("/user/ewalletInfo");
-      }, 1500);
-    } else if (resultCode && resultCode !== "00") {
+        navigate("/user/ewalletInfo", { replace: true });
+      }, 1200);
+    } else {
+      sessionStorage.setItem(sessionKey, "true");
+      window.history.replaceState({}, document.title, window.location.pathname);
       toast.error("Giao dịch nạp tiền thất bại hoặc đã bị hủy.");
     }
   }, [dispatch, navigate, user]);

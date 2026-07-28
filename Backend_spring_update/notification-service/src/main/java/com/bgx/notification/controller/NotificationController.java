@@ -1,9 +1,9 @@
 package com.bgx.notification.controller;
 
-import com.bgx.event.dto.NotificationEvent;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
+import com.bgx.event.dto.NotificationEvent;
 import com.bgx.notification.dto.request.Recipient;
 import com.bgx.notification.dto.request.SendEmailRequest;
 import com.bgx.notification.service.EmailService;

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.util.Optional;
 
-import com.bgx.identity.service.UserService;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +22,7 @@ import com.bgx.identity.dto.response.UserResponse;
 import com.bgx.identity.entity.User;
 import com.bgx.identity.exception.AppException;
 import com.bgx.identity.repository.UserRepository;
+import com.bgx.identity.service.UserService;
 
 @SpringBootTest
 @TestPropertySource("/test.properties")

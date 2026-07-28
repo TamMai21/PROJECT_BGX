@@ -70,6 +70,7 @@ const initApiRoutes = (app) => {
   router.put("/user/updateUserBalance", userController.updateEwalletUser); // cập nhật số dư ví
   router.put("/user/toggleEwalletSelf", userController.toggleEwalletSelf);
   router.post("/user/transferEwalletUser", userController.transferEwalletUser);
+  router.get("/user/transaction-history/:ewalletId", userController.getTransactionHistory);
   //   Check tài khoản có tồn tại hay không
   router.post("/user/checkAccountExist", userController.checkAccountExist);
   //   Check đúng mật khẩu hay không

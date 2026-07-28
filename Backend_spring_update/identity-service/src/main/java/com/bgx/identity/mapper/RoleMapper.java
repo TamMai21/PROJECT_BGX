@@ -1,9 +1,9 @@
 package com.bgx.identity.mapper;
 
-import com.bgx.identity.dto.request.RoleRequest;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+import com.bgx.identity.dto.request.RoleRequest;
 import com.bgx.identity.dto.response.RoleResponse;
 import com.bgx.identity.entity.Role;
 

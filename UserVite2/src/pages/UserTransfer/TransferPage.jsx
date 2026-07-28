@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Button, Form, Card, Modal, InputGroup, Badge, Container, Row, Col } from "react-bootstrap";
 import { useSelector } from "react-redux";
 import { formatNumberBalance } from "../../utils/format";
@@ -6,6 +6,7 @@ import {
   transferMoney,
   checkAccountExist,
   checkPassword,
+  getDataUser,
 } from "../../services/userServices";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
@@ -23,6 +24,61 @@ const TransferPage = () => {
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const [recipientInfo, setRecipientInfo] = useState(null);
+  const [checkingRecipient, setCheckingRecipient] = useState(false);
+  const [recipientError, setRecipientError] = useState("");
+
+  useEffect(() => {
+    const code = recipientId.trim();
+    if (!code) {
+      setRecipientInfo(null);
+      setRecipientError("");
+      return;
+    }
+
+    const currentSenderCode =
+      user?.userData?.userCode ||
+      user?.userData?.userData?.userCode ||
+      user?.account?.userCode;
+
+    if (code === currentSenderCode) {
+      setRecipientInfo(null);
+      setRecipientError("Không thể tự chuyển tiền cho chính mình.");
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setCheckingRecipient(true);
+      setRecipientError("");
+      getDataUser(code)
+        .then((res) => {
+          const uData = res?.DT?.userData || res?.data?.DT?.userData || res?.DT || res?.data?.DT;
+          if (res && (res.EC === 1 || res.data?.EC === 1) && uData && (uData.name || uData.userCode)) {
+            setRecipientInfo({
+              name: uData.name || uData.fullName || "Người dùng IUH",
+              userCode: uData.userCode || code,
+              email: uData.email ? uData.email.replace(/^(.{2}).*(@.*)$/, "$1***$2") : "",
+              phoneNumber: uData.phoneNumber ? uData.phoneNumber.replace(/^(.{3}).*(.{3})$/, "$1****$2") : "",
+            });
+            setRecipientError("");
+          } else {
+            setRecipientInfo(null);
+            setRecipientError("Không tìm thấy tài khoản người nhận trong hệ thống.");
+          }
+        })
+        .catch((err) => {
+          console.log("Err checking recipient:", err);
+          setRecipientInfo(null);
+          setRecipientError("Tài khoản người nhận không tồn tại.");
+        })
+        .finally(() => {
+          setCheckingRecipient(false);
+        });
+    }, 400);
+
+    return () => clearTimeout(timer);
+  }, [recipientId, user]);
 
   const handleTransfer = (e) => {
     e.preventDefault();
@@ -100,35 +156,9 @@ const TransferPage = () => {
             const { EM: resEM, EC: resEC } = res;
             if (resEC === 1) {
               toast.success("Chuyển tiền thành công!");
-
-              const notifications = [
-                {
-                  userId: recipientId.trim(),
-                  title: "Bạn đã nhận được tiền!",
-                  message: `Bạn vừa nhận được ${parsedAmount.toLocaleString('vi-VN')} VNĐ từ tài khoản ${senderId}`,
-                  type: "transfer",
-                },
-                {
-                  userId: senderId,
-                  title: "Chuyển tiền thành công",
-                  message: `Bạn đã chuyển thành công ${parsedAmount.toLocaleString('vi-VN')} VNĐ đến tài khoản ${recipientId.trim()}`,
-                  type: "transfer",
-                },
-              ];
-
-              Promise.all(
-                notifications.map((noti) =>
-                  fetch("http://localhost:3001/api/notifications", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(noti),
-                  })
-                )
-              ).finally(() => {
-                setTimeout(() => {
-                  navigate("/user/ewalletInfo");
-                }, 1000);
-              });
+              setTimeout(() => {
+                navigate("/user/ewalletInfo");
+              }, 1000);
             } else {
               toast.error("Chuyển tiền thất bại: " + resEM);
             }
@@ -196,13 +226,54 @@ const TransferPage = () => {
                       </InputGroup.Text>
                       <Form.Control
                         type="text"
-                        placeholder="Nhập mã tài khoản (VD: SV123456)..."
+                        placeholder="Nhập mã tài khoản (VD: 22222231 / SV001)..."
                         value={recipientId}
                         onChange={(e) => setRecipientId(e.target.value)}
                         required
                         className="fw-medium"
                       />
                     </InputGroup>
+
+                    {/* Recipient Verification UI */}
+                    {checkingRecipient && (
+                      <div className="mt-2 text-primary small d-flex align-items-center gap-2">
+                        <div className="spinner-border spinner-border-sm" role="status"></div>
+                        <span>Đang kiểm tra thông tin người nhận...</span>
+                      </div>
+                    )}
+
+                    {recipientError && (
+                      <div className="mt-2 alert alert-danger py-2 px-3 rounded-3 small d-flex align-items-center gap-2 mb-0">
+                        <i className="bi bi-exclamation-triangle-fill"></i>
+                        <span>{recipientError}</span>
+                      </div>
+                    )}
+
+                    {recipientInfo && (
+                      <div className="mt-3 card border-slate bg-light rounded-3 p-3 text-dark shadow-sm">
+                        <div className="d-flex align-items-center justify-content-between mb-2">
+                          <span className="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1 rounded-pill small fw-bold">
+                            <i className="bi bi-patch-check-fill me-1"></i> Tài khoản hợp lệ
+                          </span>
+                          <span className="text-muted font-monospace small">Mã: <strong>{recipientInfo.userCode}</strong></span>
+                        </div>
+                        <div className="d-flex align-items-center gap-3">
+                          <div
+                            className="avatar-circle bg-primary text-white fw-bold rounded-circle d-flex align-items-center justify-content-center shadow-sm"
+                            style={{ width: "44px", height: "44px", fontSize: "1.1rem" }}
+                          >
+                            {(recipientInfo.name || "U").charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <h6 className="fw-bold mb-0 text-dark fs-6">{recipientInfo.name}</h6>
+                            <div className="text-secondary small d-flex flex-wrap gap-3 mt-1">
+                              {recipientInfo.phoneNumber && <span><i className="bi bi-telephone me-1 text-primary"></i>{recipientInfo.phoneNumber}</span>}
+                              {recipientInfo.email && <span><i className="bi bi-envelope me-1 text-primary"></i>{recipientInfo.email}</span>}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </Form.Group>
 
                   {/* Transfer Amount */}

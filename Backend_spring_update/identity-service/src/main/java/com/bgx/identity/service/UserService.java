@@ -3,13 +3,6 @@ package com.bgx.identity.service;
 import java.util.HashSet;
 import java.util.List;
 
-import com.bgx.event.dto.NotificationEvent;
-import com.bgx.identity.dto.request.UserCreationRequest;
-import com.bgx.identity.exception.AppException;
-import com.bgx.identity.exception.ErrorCode;
-import com.bgx.identity.repository.RoleRepository;
-import com.bgx.identity.repository.UserRepository;
-import com.bgx.identity.repository.httpclient.ProfileClient;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -17,13 +10,20 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.bgx.event.dto.NotificationEvent;
 import com.bgx.identity.constant.PredefinedRole;
+import com.bgx.identity.dto.request.UserCreationRequest;
 import com.bgx.identity.dto.request.UserUpdateRequest;
 import com.bgx.identity.dto.response.UserResponse;
 import com.bgx.identity.entity.Role;
 import com.bgx.identity.entity.User;
+import com.bgx.identity.exception.AppException;
+import com.bgx.identity.exception.ErrorCode;
 import com.bgx.identity.mapper.ProfileMapper;
 import com.bgx.identity.mapper.UserMapper;
+import com.bgx.identity.repository.RoleRepository;
+import com.bgx.identity.repository.UserRepository;
+import com.bgx.identity.repository.httpclient.ProfileClient;
 
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;

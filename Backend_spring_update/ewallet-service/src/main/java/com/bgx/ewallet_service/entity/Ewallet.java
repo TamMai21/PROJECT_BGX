@@ -1,12 +1,12 @@
 package com.bgx.ewallet_service.entity;
 
-import jakarta.persistence.*;
-import lombok.*;
-import lombok.experimental.FieldDefaults;
-
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
+
+import jakarta.persistence.*;
+
+import lombok.*;
+import lombok.experimental.FieldDefaults;
 
 @Entity
 @Getter
@@ -19,9 +19,12 @@ public class Ewallet {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     String ewalletId;
+
     String userId;
+
     @Builder.Default
     String status = "ACTIVE"; // ACTIVE, INACTIVE, BLOCKED
+
     Double balance = 100000.0; // Balance in the e-wallet, default is 0.0
     Double temporaryBalance = 10000.0; // so du co the tam ung
     String password; // Password for the e-wallet
@@ -29,9 +32,10 @@ public class Ewallet {
     boolean isActive;
     Instant createdAt;
     Instant updatedAt;
+
     @OneToMany(mappedBy = "ewallet", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     List<HistoryTransaction> historyTransactions; // Set of history transactions associated with the e-wallet
-//    List<Object> linkedAccounts; // List of linked accounts (e.g., bank accounts, cards)
+    //    List<Object> linkedAccounts; // List of linked accounts (e.g., bank accounts, cards)
 
     @PrePersist
     public void prePersist() {
@@ -44,5 +48,4 @@ public class Ewallet {
     public void preUpdate() {
         updatedAt = Instant.now();
     }
-
 }

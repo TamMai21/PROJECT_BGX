@@ -1,12 +1,12 @@
 package com.bgx.user_service.mapper;
 
-import com.bgx.user_service.entity.UserProfile;
-import com.bgx.user_service.dto.request.UpdateProfileRequest;
 import org.mapstruct.Mapper;
+import org.mapstruct.MappingTarget;
 
 import com.bgx.user_service.dto.request.ProfileCreationRequest;
+import com.bgx.user_service.dto.request.UpdateProfileRequest;
 import com.bgx.user_service.dto.response.UserProfileResponse;
-import org.mapstruct.MappingTarget;
+import com.bgx.user_service.entity.UserProfile;
 
 @Mapper(componentModel = "spring")
 public interface UserProfileMapper {

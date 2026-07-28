@@ -22,18 +22,21 @@ import UserRegisterFace from '../pages/UserRegisterFace/UserRegisterFace';
 import FaceRecognitionApp from '../pages/UserRegisterFace/FaceRecognitionApp';
 import UserRegisterVehicle from '../pages/RegisterVehicle/UserRegisterVehicle';
 import UserVehicleInfo from '../pages/vehicleInfo/UserVehicleInfo';
+import AboutPage from '../pages/About/AboutPage';
 import NotFound from '../pages/NotFound/NotFound';
 
 const AppRoute = () => {
     return (
         <Routes>
             <Route path="/" element={<UserHomepage />} />
+            <Route path="/about" element={<AboutPage />} />
             <Route path="/login" element={<Login />} />
             <Route path="/user/forgotPassword" element={<UserForgotPwd />} />
 
             {/* Các route yêu cầu đăng nhập */}
             <Route path="/user/ewalletInfo" element={<PrivateRoute><UserEwalletDetail /></PrivateRoute>} />
             <Route path="/user/withdraw" element={<PrivateRoute><UserEwalletFund2 /></PrivateRoute>} />
+            <Route path="/user/ewalletFund" element={<PrivateRoute><UserEwalletFund2 /></PrivateRoute>} />
             <Route path="/user/transfer" element={<PrivateRoute><TransferPage /></PrivateRoute>} />
             <Route path="/user/historyInOut" element={<PrivateRoute><UserInOutHistory /></PrivateRoute>} />
             <Route path="/helloworld" element={<PrivateRoute><HelloWorld /></PrivateRoute>} />

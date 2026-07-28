@@ -7,9 +7,6 @@ import java.util.Date;
 import java.util.StringJoiner;
 import java.util.UUID;
 
-import com.bgx.identity.dto.request.IntrospectRequest;
-import com.bgx.identity.dto.request.LogoutRequest;
-import com.bgx.identity.dto.request.RefreshRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,6 +14,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
 import com.bgx.identity.dto.request.AuthenticationRequest;
+import com.bgx.identity.dto.request.IntrospectRequest;
+import com.bgx.identity.dto.request.LogoutRequest;
+import com.bgx.identity.dto.request.RefreshRequest;
 import com.bgx.identity.dto.response.AuthenticationResponse;
 import com.bgx.identity.dto.response.IntrospectResponse;
 import com.bgx.identity.entity.InvalidatedToken;
