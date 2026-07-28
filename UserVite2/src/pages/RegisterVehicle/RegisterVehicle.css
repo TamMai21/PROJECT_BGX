@@ -1,0 +1,21 @@
+.register-vehicle-page {
+  background-color: #f8fafc;
+  min-height: calc(100vh - 140px);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+
+  .custom-register-pills {
+    .nav-link {
+      transition: all 0.2s ease;
+      
+      &:hover:not(.active) {
+        background-color: #e2e8f0;
+        color: #0f172a;
+      }
+    }
+  }
+
+  .image-placeholder {
+    border: 2px dashed #cbd5e1;
+    background-color: #ffffff;
+  }
+}

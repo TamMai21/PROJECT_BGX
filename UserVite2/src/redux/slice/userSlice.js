@@ -13,6 +13,11 @@ const initialState = {
 export const fetchUserAccount = createAsyncThunk(
     'user/fetchUserAccount',
     async (_, { rejectWithValue }) => {
+        const token = localStorage.getItem('jwt');
+        if (!token || token === 'null' || token === 'undefined') {
+            return rejectWithValue({ isAuthenticated: false, isLoading: false });
+        }
+
         try {
             let response = await getUserAccount()
             // console.log('response: ', response.EC);

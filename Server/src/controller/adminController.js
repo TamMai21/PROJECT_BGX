@@ -446,6 +446,74 @@ const getFaceImage = async (req, res) => {
     }
 }
 
+const getRevenueStats = async (req, res) => {
+    try {
+        let response = await adminUserServices.getRevenueStats();
+        return res.status(200).json({
+            EM: response.EM,
+            EC: response.EC,
+            DT: response.DT
+        });
+    } catch (error) {
+        console.log('Error at getRevenueStats at adminController: ', error);
+        return res.status(500).json({
+            EM: 'Lỗi server khi lấy dữ liệu doanh thu',
+            EC: -1,
+            DT: []
+        });
+    }
+}
+
+const getListEWallets = async (req, res) => {
+    try {
+        let response = await adminUserServices.getListEWallets();
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at getListEWallets at adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi lấy danh sách ví', EC: -1, DT: [] });
+    }
+};
+
+const adminRechargeEWallet = async (req, res) => {
+    try {
+        let response = await adminUserServices.adminRechargeEWallet(req.body);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at adminRechargeEWallet at adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi nạp tiền ví', EC: -1, DT: null });
+    }
+};
+
+const getListRegisteredVehicles = async (req, res) => {
+    try {
+        let response = await adminUserServices.getListRegisteredVehicles();
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at getListRegisteredVehicles at adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi lấy danh sách phương tiện', EC: -1, DT: [] });
+    }
+};
+
+const updateVehicleStatus = async (req, res) => {
+    try {
+        let response = await adminUserServices.updateVehicleStatus(req.body);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at updateVehicleStatus at adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi cập nhật trạng thái phương tiện', EC: -1, DT: null });
+    }
+};
+
+const updateEWalletStatus = async (req, res) => {
+    try {
+        let response = await adminUserServices.updateEWalletStatus(req.body);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at updateEWalletStatus at adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi cập nhật trạng thái ví', EC: -1, DT: null });
+    }
+};
+
 module.exports = {
     getAdminInfo,
     getListUser,
@@ -461,5 +529,11 @@ module.exports = {
     deleteUser,
     deleteListUsers,
     getListParkingLots,
-    getFaceImage
+    getFaceImage,
+    getRevenueStats,
+    getListEWallets,
+    adminRechargeEWallet,
+    getListRegisteredVehicles,
+    updateVehicleStatus,
+    updateEWalletStatus
 }

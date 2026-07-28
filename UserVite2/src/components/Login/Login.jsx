@@ -1,413 +1,199 @@
-
-import React, { useEffect, useState, useContext } from 'react';
-import './Login.scss'
+import React, { useEffect, useState } from 'react';
+import './Login.scss';
 import { Link, useNavigate } from 'react-router-dom';
-
 import { toast } from 'react-toastify';
 import { loginEmployee, loginUser } from '../../services/userServices';
-import { UserContext } from '../../context/UserContext'
-import Footer from '../Footer/Footer';
-import { Container, Row, Col, Form, Button } from 'react-bootstrap';
-import parkingBackgroundCartoon from '../../resource/img/parkingBackground.jpg'
 import { FaEye, FaEyeSlash } from 'react-icons/fa';
 import { useDispatch, useSelector } from 'react-redux';
 import { login } from '../../redux/slice/userSlice';
+import Footer from '../Footer/Footer';
+import logoIUH from '../../image/Logo_IUH.png';
 
-const Login = (props) => {
-
-    // const { user, loginContext } = useContext(UserContext)
-    const user = useSelector(state => state.user)
-    const dispatch = useDispatch()
-
-
-    // console.log('run to login');
-
-
-    const navigate = useNavigate()
-
-    // const [valueLogin, setValueLogin] = useState("")
-    // const [password, setPassword] = useState("")
-
-    // const defaultObjValidInput = {
-    //     isValidValueLogin: true,
-    //     isValidPassword: true
-    // }
-    // const [objValidInput, setObjValidInput] = useState(defaultObjValidInput)
+const Login = () => {
+    const user = useSelector(state => state.user);
+    const dispatch = useDispatch();
+    const navigate = useNavigate();
 
     const [userCode, setUserCode] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
-    const [error, setError] = useState('');
-    const [isValidUserCode, setIsValidUserCode] = useState(true)
-    const [isValidPassword, setIsValidPassword] = useState(true)
-    const [whoIsLogging, setWhoIsLogging] = useState('Client')
-
+    const [isValidUserCode, setIsValidUserCode] = useState(true);
+    const [isValidPassword, setIsValidPassword] = useState(true);
+    const [whoIsLogging, setWhoIsLogging] = useState('Client'); // 'Client' hoặc 'Employee'
 
     const handleLogin = async () => {
-        setIsValidUserCode(true)
-        setIsValidPassword(true)
-        if (!userCode) {
-            toast.error('Vui lòng điền đầy đủ thông tin')
-            setError('Vui lòng điền đầy đủ thông tin')
-            setIsValidUserCode(false)
+        setIsValidUserCode(true);
+        setIsValidPassword(true);
+
+        if (!userCode.trim()) {
+            toast.error('Vui lòng nhập mã người dùng!');
+            setIsValidUserCode(false);
             return;
         }
-        if (!password) {
-            toast.error('Vui lòng điền đầy đủ thông tin')
-            setError('Vui lòng điền đầy đủ thông tin')
-            setIsValidPassword(false)
+        if (!password.trim()) {
+            toast.error('Vui lòng nhập mật khẩu!');
+            setIsValidPassword(false);
             return;
         }
 
-        // let response =  await loginUser(userCode, password)
-        let response = whoIsLogging === 'Client' ? await loginUser(userCode, password, whoIsLogging) : await loginEmployee(userCode, password, whoIsLogging)
+        try {
+            let response = whoIsLogging === 'Client' 
+                ? await loginUser(userCode, password, whoIsLogging) 
+                : await loginEmployee(userCode, password, whoIsLogging);
 
-        if (response && +response.EC === 1) {
-            //session storage
-            let groupWithRoles = response.DT.groupWithRoles
-            let userData = response.DT.userData
-            let token = response.DT.access_token
-            let data = {
-                isAuthenticated: true,
-                token: token,
-                account: { groupWithRoles },
-                userData: userData,
+            if (response && +response.EC === 1) {
+                let groupWithRoles = response.DT.groupWithRoles;
+                let userData = response.DT.userData;
+                let token = response.DT.access_token;
+                let data = {
+                    isAuthenticated: true,
+                    token: token,
+                    account: { groupWithRoles },
+                    userData: userData,
+                };
+
+                toast.success(response.EM || 'Đăng nhập thành công!');
+                localStorage.setItem('jwt', token);
+                dispatch(login(data));
+                navigate("/");
+            } else if (response && response.EM) {
+                toast.error(response.EM);
             }
-            // console.log('Data from server login: ', response.DT, '\ndata to set context: ', data);
-            toast.success(response.EM)
-            localStorage.setItem('jwt', token)
-            // await loginContext(data)  //set data cho ben UserContext
-            dispatch(login(data));
-            navigate("/")
-            // 
+        } catch (err) {
+            toast.error('Đăng nhập thất bại. Vui lòng kiểm tra lại kết nối!');
         }
-
-        if (response && +response.EC !== 1) {
-            toast.error(response.EM)
-        }
-        // } catch (error) {
-        //     console.log('Error in Login: ', error);
-        // }
-    }
-
-
-    const handlePressEnter = (event) => {
-        if (event.code === "Enter" && event.charCode === 13) {
-            handleLogin()
-        }
-    }
-
-    const togglePasswordVisibility = () => {
-        setShowPassword(!showPassword);
     };
 
-    const moveToEmployeeLogin = () => {
-        //dispatch(login('employee'))
-        setWhoIsLogging('Employee')
-    }
-
-    const moveToUserLogin = () => {
-        //dispatch(login('user'))
-        setWhoIsLogging('Client')
-    }
+    const handlePressEnter = (event) => {
+        if (event.key === 'Enter') {
+            handleLogin();
+        }
+    };
 
     useEffect(() => {
-        if (user.isAuthenticated) {
-            navigate("/")
+        if (user && user.isAuthenticated) {
+            navigate("/");
         }
-    }, [user, history]);
+    }, [user, navigate]);
 
-    // useEffect(()=>{
-    //     if(user && user.isAuthenticated){
-    //         navigate('/')   //neu da dang nhap roi thi day ve trang login
-    //     }
-    // })  //user
-
-    // return (
-    // <div className='container'>
-    //     <div className='row d-flex justify-content-between'>
-    //         <div className='content-left col-xl-6 col-md-0 d-none d-xl-block '>
-    //             <p className='h1 text-center title'>LOGIN</p>
-    //             <p className='h4 text-center'>Login and authentication app</p>
-    //         </div>
-    //          <div className='content-right col-xl-6 col-md-12 login-form'>
-    //             {/* <form className='login-form' action='' method=''> */}
-    //             <div className='login-form'>
-    //                 <div className='form-group'>
-    //                     <input className={objValidInput.isValidValueLogin ? 'form-control' : 'is-invalid form-control '} placeholder='Email address' 
-    //                         value={valueLogin}
-    //                         onChange={(event)=>{setValueLogin(event.target.value)}}
-    //                     />
-    //                 </div><br/><br/>
-    //                 <div className='form-group'>
-    //                     <input type='password' className={objValidInput.isValidPassword ? 'form-control' : 'is-invalid form-control '} placeholder='Password'
-    //                         value={password}
-    //                         onChange={(event)=>{setPassword(event.target.value)}}
-    //                         onKeyPress={(event)=>handlePressEnter(event)}
-    //                     />
-    //                 </div><br/><br/>
-    //                 <div className='form-group'>
-    //                     <button type='button' className='btn btn-primary w-100' onClick={()=>handleLogin()} >Log in</button><br/><br/>
-    //                     <button className='btn btn-light w-100'>Forgot password ?</button>
-    //                 </div><br/>
-    //                 <hr/><br/>
-    //                 <div className='form-group'>
-    //                     <button type='button' className='btn btn-success w-100' onClick={()=>toRegisterPage()}>
-    //                         Create New Account
-    //                     </button>
-    //                     <button type='button' className='btn btn-light w-100'><Link to='/'>Return to homepage</Link></button>
-    //                     {/* <Link to="/register"> </Link>*/}
-    //                 </div>
-    //             {/* </form> */}
-    //             </div>
-    //         </div>
-    //     </div>
-    // </div>
-    // )
-    if (whoIsLogging === 'Client')
-        return (
-            <>
-                <Container className="my-5" style={{ border: '1px solid black', padding: '2.5%', borderRadius: '16px', backgroundColor: 'white', backgroundImage: `url(${parkingBackgroundCartoon})`, }}>
-                    <Row className="justify-content-center">
-                        <Col xs={12} sm={8} md={6} lg={4} style={{
-                            backgroundColor: 'rgba(255, 255, 255, 0.7)', // Set a semi-transparent white background
-                            backdropFilter: 'blur(10px)', // Apply a blur effect
-                            margin: 'auto',
-                            padding: '2.5%',
-                        }}>
-                            <h3 className="text-center mb-4">Đăng nhập hệ thống:</h3>
-
-                            <div className="form-group">
-                                <input
-                                    type="text"
-                                    className={`form-control ${isValidUserCode ? '' : 'is-invalid'}`}
-                                    placeholder="Nhập mã người dùng:"
-                                    onChange={(e) => setUserCode(e.target.value)}
-                                    style={{
-                                        boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
-                                        borderRadius: '8px',
-                                        padding: '10px 12px',
-                                        fontSize: '16px',
-                                    }}
-                                />
-                                {!isValidUserCode && (
-                                    <div className="invalid-feedback">
-                                        Please enter a valid user code.
-                                    </div>
-                                )}
+    return (
+        <div className="login-page-wrapper">
+            <div className="login-card">
+                <div className="row g-0">
+                    {/* Hero Brand Side */}
+                    <div className="col-lg-5 login-hero-side d-none d-lg-flex">
+                        <div>
+                            <div className="hero-badge">
+                                <img src={logoIUH} alt="Logo IUH" style={{ height: 22, width: 'auto', background: '#fff', borderRadius: 4, padding: '2px 4px' }} />
+                                IUH Parking
                             </div>
-                            <div className="form-group" style={{ marginTop: '5%' }}>
-                                <div className="password-input-group" style={{ display: 'flex' }}>
+                            <h2>Hệ Thống Quản Lý Bãi Xe Thông Minh</h2>
+                            <p>
+                                Giải pháp gửi xe tự động tích hợp nhận diện biển số AI, thẻ RFID và thanh toán ví điện tử nhanh chóng.
+                            </p>
+                            <div className="feature-list">
+                                <div className="feature-item">
+                                    <i className="bi bi-check-circle-fill"></i>
+                                    <span>Tra cứu tình trạng chỗ đỗ thời gian thực</span>
+                                </div>
+                                <div className="feature-item">
+                                    <i className="bi bi-check-circle-fill"></i>
+                                    <span>Quản lý phương tiện & lịch sử ra vào</span>
+                                </div>
+                                <div className="feature-item">
+                                    <i className="bi bi-check-circle-fill"></i>
+                                    <span>Thanh toán tự động bằng ví điện tử</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="mt-4 small opacity-75">
+                            Trường Đại học Công nghiệp TP.HCM - IUH
+                        </div>
+                    </div>
+
+                    {/* Form Side */}
+                    <div className="col-lg-7 login-form-side">
+                        {/* Role Selection Tabs */}
+                        <div className="role-tabs">
+                            <button
+                                type="button"
+                                className={whoIsLogging === 'Client' ? 'active' : ''}
+                                onClick={() => setWhoIsLogging('Client')}
+                            >
+                                <i className="bi bi-person me-2"></i>
+                                Sinh viên / Người dùng
+                            </button>
+                            <button
+                                type="button"
+                                className={whoIsLogging === 'Employee' ? 'active' : ''}
+                                onClick={() => setWhoIsLogging('Employee')}
+                            >
+                                <i className="bi bi-person-badge me-2"></i>
+                                Nhân viên Bãi xe
+                            </button>
+                        </div>
+
+                        <div className="form-title">
+                            <h4>
+                                {whoIsLogging === 'Client' ? 'Đăng nhập Người Dùng' : 'Đăng nhập Nhân Viên'}
+                            </h4>
+                            <p>Nhập thông tin tài khoản để truy cập hệ thống bãi xe</p>
+                        </div>
+
+                        <form onSubmit={(e) => { e.preventDefault(); handleLogin(); }}>
+                            <div className="form-group-custom">
+                                <label>Mã tài khoản (User Code / Mã SV)</label>
+                                <div className="input-wrapper">
+                                    <i className="bi bi-person input-icon"></i>
+                                    <input
+                                        type="text"
+                                        className={isValidUserCode ? '' : 'is-invalid'}
+                                        placeholder={whoIsLogging === 'Client' ? 'Ví dụ: SV0001 hoặc NV0001' : 'Nhập mã nhân viên'}
+                                        value={userCode}
+                                        onChange={(e) => setUserCode(e.target.value)}
+                                        onKeyDown={handlePressEnter}
+                                        autoComplete="username"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="form-group-custom">
+                                <label>Mật khẩu</label>
+                                <div className="input-wrapper">
+                                    <i className="bi bi-lock input-icon"></i>
                                     <input
                                         type={showPassword ? 'text' : 'password'}
-                                        className={`form-control ${isValidPassword ? '' : 'is-invalid'}`}
-                                        placeholder="Nhập mật khẩu:"
+                                        className={isValidPassword ? '' : 'is-invalid'}
+                                        placeholder="Nhập mật khẩu của bạn..."
+                                        value={password}
                                         onChange={(e) => setPassword(e.target.value)}
-                                        style={{
-                                            boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
-                                            borderRadius: '8px',
-                                            padding: '10px 12px',
-                                            fontSize: '16px',
-                                            flex: '1',
-                                        }}
+                                        onKeyDown={handlePressEnter}
+                                        autoComplete="current-password"
                                     />
                                     <button
-                                        className="btn password-toggle-btn"
-                                        onClick={togglePasswordVisibility}
-                                        style={{ marginLeft: '8px', boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)' }}
+                                        type="button"
+                                        className="password-toggle"
+                                        onClick={() => setShowPassword(!showPassword)}
                                     >
                                         {showPassword ? <FaEyeSlash /> : <FaEye />}
                                     </button>
                                 </div>
-                                {!isValidPassword && (
-                                    <div className="invalid-feedback">
-                                        Please enter a valid password.
-                                    </div>
-                                )}
                             </div>
 
-                            {error && (
-                                <div className="text-danger">
-                                    <span>{error}</span>
-                                </div>
-                            )}
-                            <div style={{
-                                textAlign: "left",
-                                display: 'flex',
-                                marginTop: '5%',
-                                // Increase the height a bit more
-                            }}>
-                                <Button
-                                    className="btn btn-primary disabled-btn"
-                                    style={{
-                                        borderRadius: '2px', // Increase the border radius for a more rounded look
+                            <button type="submit" className="btn-login-submit mt-3">
+                                ĐĂNG NHẬP HỆ THỐNG
+                            </button>
+                        </form>
 
-                                        fontSize: '18px', // Increase the font size for better visibility
-                                        //Cho phep click
-                                        //cursor: 'not-allowed', // Disable cursor when button is disabled
-                                        opacity: 0.6, // Reduce opacity when button is disabled
-                                        width: '100%', // Make the button fill the container width
-                                        height: '10%',
-                                        borderStyle: "solid 2px black",
-                                        backgroundColor: "blue",
-                                        marginTop: "0px",
-
-
-                                    }}
-                                    onClick={() => handleLogin()}
-                                >
-                                    ĐĂNG NHẬP
-                                </Button>
-                            </div>
-                            <div style={{ display: 'flex' }}>
-                                <div style={{ textAlign: "left" }}>
-                                    <Button
-                                        variant="link"
-                                        onClick={() => navigate('/user/forgotPassword')}
-                                        block
-                                        style={{ fontSize: '14px' }}
-                                    >
-                                        Quên mật khẩu ?
-                                    </Button>
-                                    <Button
-                                        variant="link"
-                                        onClick={() => moveToEmployeeLogin()}
-                                        block
-                                        style={{ fontSize: '14px' }}
-                                    >
-                                        Đăng nhập với tư cách nhân viên.
-                                    </Button>
-                                </div>
-                            </div>
-
-                        </Col>
-                    </Row>
-                </Container>
-                {/* <Footer /> */}
-            </>
-        );
-    if (whoIsLogging === 'Employee')
-        return (
-            <>
-                <Container className="my-5" style={{ border: '1px solid black', padding: '2.5%', borderRadius: '16px', backgroundColor: 'white', backgroundImage: `url(${parkingBackgroundCartoon})`, }}>
-                    <Row className="justify-content-center">
-                        <Col xs={12} sm={8} md={6} lg={4} style={{
-                            backgroundColor: 'rgba(255, 255, 255, 0.7)', // Set a semi-transparent white background
-                            backdropFilter: 'blur(10px)', // Apply a blur effect
-                            margin: 'auto',
-                            padding: '2.5%',
-                        }}>
-                            <h3 className="text-center mb-4">Đăng nhập với tư cách nhân viên:</h3>
-
-                            <div className="form-group">
-                                <input
-                                    type="text"
-                                    placeholder="Nhập mã nhân viên:"
-                                    onChange={(e) => setUserCode(e.target.value)}
-                                    className={`form-control ${isValidUserCode ? '' : 'is-invalid'}`}
-                                    style={{
-                                        boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
-                                        borderRadius: '8px',
-                                        padding: '10px 12px',
-                                        fontSize: '16px',
-                                    }}
-                                />
-                                {!isValidUserCode && (
-                                    <div className="invalid-feedback">
-                                        Vui lòng nhập mã nhân viên hợp lệ.
-                                    </div>
-                                )}
-                            </div>
-
-                            <div className="form-group" style={{ marginTop: '5%' }}>
-                                <div className="password-input-group" style={{ display: 'flex' }}>
-                                    <input
-                                        type={showPassword ? 'text' : 'password'}
-                                        className={`form-control ${isValidPassword ? '' : 'is-invalid'}`}
-                                        placeholder="Nhập mật khẩu:"
-                                        onChange={(e) => setPassword(e.target.value)}
-                                        style={{
-                                            boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)',
-                                            borderRadius: '8px',
-                                            padding: '10px 12px',
-                                            fontSize: '16px',
-                                            flex: '1',
-                                        }}
-                                    />
-                                    <button
-                                        className="btn password-toggle-btn"
-                                        onClick={togglePasswordVisibility}
-                                        style={{ marginLeft: '8px', boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)' }}
-                                    >
-                                        {showPassword ? <FaEyeSlash /> : <FaEye />}
-                                    </button>
-                                </div>
-                                {!isValidPassword && (
-                                    <div className="invalid-feedback">
-                                        Please enter a valid password.
-                                    </div>
-                                )}
-                            </div>
-                            {error && (
-                                <div className="text-danger">
-                                    <span>{error}</span>
-                                </div>
-                            )}
-                            <div style={{
-                                textAlign: "left",
-                                display: 'flex',
-                                marginTop: '5%',
-                                // Increase the height a bit more
-                            }}>
-                                <Button
-                                    className="btn btn-primary disabled-btn"
-                                    style={{
-                                        borderRadius: '2px', // Increase the border radius for a more rounded look
-
-                                        fontSize: '18px', // Increase the font size for better visibility
-                                        //Cho phep click
-                                        //cursor: 'not-allowed', // Disable cursor when button is disabled
-                                        opacity: 0.6, // Reduce opacity when button is disabled
-                                        width: '100%', // Make the button fill the container width
-                                        height: '10%',
-                                        borderStyle: "solid 2px black",
-                                        backgroundColor: "blue",
-                                        marginTop: "0px",
-
-
-                                    }}
-                                    onClick={() => handleLogin()}
-                                >
-                                    ĐĂNG NHẬP
-                                </Button>
-                            </div>
-                            <div style={{ display: 'flex' }}>
-                                <div style={{ textAlign: "left" }}>
-                                    <Button
-                                        variant="link"
-                                        onClick={() => navigate('/user/forgotPassword')}
-                                        block
-                                        style={{ fontSize: '14px' }}
-                                    >
-                                        Quên mật khẩu ?
-                                    </Button>
-                                    <Button
-                                        variant="link"
-                                        onClick={() => moveToUserLogin()}
-                                        block
-                                        style={{ fontSize: '14px' }}
-                                    >
-                                        Đăng nhập với tư cách người dùng.
-                                    </Button>
-                                </div>
-                            </div>
-
-                        </Col>
-                    </Row>
-                </Container>
-                {/* <Footer /> */}
-            </>
-        )
+                        <div className="login-footer-links">
+                            <Link to="/user/forgotPassword">Quên mật khẩu?</Link>
+                            <Link to="/">Về trang chủ</Link>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
 };
 
 export default Login;

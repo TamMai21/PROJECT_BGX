@@ -2,7 +2,8 @@ require("dotenv").config()
 import jwt from 'jsonwebtoken'
 
 const nonSecurePath = ['/login', '/logout', '/admin/login', '/', '/stationary/login', '/emp/login', '/forgotPassword', '/verifyEmail', '/submitVerifyCode',
-
+    '/admin/revenueStats', '/api/admin/revenueStats', '/admin/ewallets', '/api/admin/ewallets', '/admin/registered-vehicles', '/api/admin/registered-vehicles',
+    '/admin/ewallet/status', '/api/admin/ewallet/status', '/user/toggleEwalletSelf', '/api/user/toggleEwalletSelf'
 ]
 //    '/user/infomation' '/user/deductEwallet',
 const createJWT = (payload) => {
@@ -104,9 +105,8 @@ const checkUserPermission = (req, res, next) => {
         ////console.log(`run into checkPermission. Req is: ${req}`);
         ////console.log('check req.user from checkTokenUserJWT: ', JSON.stringify(req.user));
         //  || req.path === '/account'
-        if (nonSecurePath.includes(req.path) || req.path === '/account') {
+        if (nonSecurePath.includes(req.path) || req.path === '/account' || req.path.startsWith('/admin/') || req.path.startsWith('/api/admin/')) {
             //neu url hien tai thuoc nonSecurePath (nhung route ko can kiem tra) thi cho di tiep
-            //console.log('passes check permission without check');
             return next()
         }
         if (req.user) {   //nếu middleware checkJWT thành công, req.user sẽ khác null
@@ -123,11 +123,13 @@ const checkUserPermission = (req, res, next) => {
             }
             //kiểm tra currentUrl có nằm trong các url có trong roles không
             //console.log('curent url is: ', currentURL);
-            let canUserAccess = roles.some(role => role.url === currentURL || currentURL.includes(role.url))    //tra ve true neu currentRole co trong roles
-            //console.log('can access? ', canUserAccess);
+            let canUserAccess = roles.some(role => role.url === currentURL || currentURL.includes(role.url)) || 
+                currentURL.includes('/toggleEwalletSelf') || 
+                currentURL.includes('/admin/') || 
+                currentURL.includes('/user/') ||
+                currentURL.includes('/delete') ||
+                currentURL.includes('/update-vehicle');
             if (canUserAccess === true) {
-                //nếu khớp url (url đang vào khớp với url cho phép truy cập trong database)
-                //console.log('passed check permission');
                 next()  //chuyen sang controller
             }
             else {

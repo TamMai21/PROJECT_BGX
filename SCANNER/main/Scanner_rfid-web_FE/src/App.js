@@ -4,7 +4,7 @@ import NavHeader from './components/Header/NavHeader';
 import { BrowserRouter } from 'react-router-dom';
 import { ToastContainer, Bounce } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css'
-import _ from "lodash"  //import toàn bộ thư viện lodash, có thể truy xuất bằng vd: _.array, ...
+import _ from "lodash"
 import AppRoute from './routes/AppRoute';
 import { Watch } from 'react-loader-spinner';
 import { UserContext } from './context/UserContext';
@@ -15,22 +15,26 @@ import { fetchUserAccount } from './redux/slice/userSlice';
 
 function App() {
   const [account, setAccount] = useState({})
+  const dispatch = useDispatch()
+
   useEffect(() => {
+    // Single Sign-On: Check if JWT token was passed in URL from localhost:3000
+    const urlParams = new URLSearchParams(window.location.search);
+    const tokenFromUrl = urlParams.get('token');
+    if (tokenFromUrl) {
+      localStorage.setItem('jwt', tokenFromUrl);
+    }
+
     let session = sessionStorage.getItem('account')
     if (session) {
       setAccount(JSON.parse(session))
     }
-  }, [])
 
-  // const { user } = useContext(UserContext)
-
-  const dispatch = useDispatch()
-
-
-  useEffect(() => {
     dispatch(fetchUserAccount())
-  }, [])
+  }, [dispatch])
+
   const user = useSelector(state => state.user)
+
   return (
 
     <BrowserRouter>

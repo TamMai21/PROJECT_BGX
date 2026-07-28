@@ -1,78 +1,175 @@
-.topnav {
-  overflow: hidden;
-  background-color: #333;
+.smartpark-header-wrapper {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  background: #ffffff;
 
-  a {
-    float: left;
-    color: #f2f2f2;
+  .dropdown-toggle::after {
+    display: none !important;
+  }
+
+  .user-avatar-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.95rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     text-align: center;
-    padding: 14px 16px;
-    text-decoration: none;
-    font-size: 17px;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
+    user-select: none;
+    flex-shrink: 0;
 
-    &:hover {
-      background-color: #ddd;
-      color: black;
-    }
-
-    &.active {
-      background-color: #04aa6d;
-      color: white;
-    }
-  }
-}
-
-.nav-header {
-  .bg-header {
-    background-color: #20232a;
-  }
-
-  a {
-    color: white !important;
-    &:hover {
-      color: #61dafb !important;
+    span {
+      display: inline-block;
+      line-height: 1;
+      transform: translateY(-0.5px);
     }
   }
 
-  .nav-link {
-    color: #5835f2;
+  .top-info-bar {
+    background: #0f172a;
+    color: #94a3b8;
+    font-size: 0.82rem;
+    padding: 0.4rem 1.5rem;
+    border-bottom: 1px solid #1e293b;
 
-    &:hover {
-      color: #5835f2;
-    }
-
-    &.active {
-      color: lightseagreen !important;
-    }
-  }
-
-  .dropdown-menu {
     a {
-      color: #212529 !important;
-    }
-  }
+      color: #94a3b8;
+      text-decoration: none;
+      transition: color 0.2s;
 
-  .navbar-brand {
-    img {
-      animation: spin infinite 1s linear;
-    }
-
-    @keyframes spin {
-      from {
-        transform: rotate(0deg);
-      }
-      to {
-        transform: rotate(360deg);
+      &:hover {
+        color: #60a5fa;
       }
     }
   }
-}
-.main-navbar .nav-item {
-  color: #000;
-  text-decoration: none;
-  font-weight: 500;
 
-  &:hover {
-    color: #0d6efd;
+  .main-navbar-container {
+    padding: 0.75rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    .brand-logo-link {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      text-decoration: none;
+
+      img.logo-iuh-img {
+        height: 42px;
+        width: auto;
+        object-fit: contain;
+      }
+
+      .brand-text {
+        font-weight: 800;
+        font-size: 1.2rem;
+        color: #0f172a;
+        letter-spacing: -0.5px;
+        display: flex;
+        flex-direction: column;
+        line-height: 1.1;
+
+        span.brand-sub {
+          font-size: 0.75rem;
+          font-weight: 700;
+          color: #2563eb;
+          letter-spacing: 0;
+          margin-top: 2px;
+        }
+      }
+    }
+
+    .header-nav-menu {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+
+      .nav-link-custom {
+        color: #334155;
+        font-weight: 600;
+        font-size: 0.95rem;
+        text-decoration: none;
+        padding: 0.5rem 0.85rem;
+        border-radius: 8px;
+        transition: all 0.2s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+
+        &:hover, &.active {
+          color: #2563eb;
+          background: #eff6ff;
+          font-weight: 700;
+        }
+      }
+    }
+
+    .header-user-actions {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+
+      .notification-bell-btn {
+        position: relative;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #475569;
+        cursor: pointer;
+        transition: all 0.2s;
+
+        &:hover {
+          background: #eff6ff;
+          color: #2563eb;
+        }
+
+        .badge-count {
+          position: absolute;
+          top: -4px;
+          right: -4px;
+          background: #ef4444;
+          color: #ffffff;
+          font-size: 0.7rem;
+          font-weight: 700;
+          padding: 2px 6px;
+          border-radius: 10px;
+        }
+      }
+
+      .btn-login-nav {
+        background: #2563eb;
+        color: #ffffff;
+        font-weight: 700;
+        padding: 0.6rem 1.4rem;
+        border-radius: 10px;
+        text-decoration: none;
+        font-size: 0.9rem;
+        transition: all 0.2s;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.2);
+
+        &:hover {
+          background: #1d4ed8;
+          transform: translateY(-1px);
+        }
+      }
+    }
   }
 }

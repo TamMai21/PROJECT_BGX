@@ -45,28 +45,21 @@ def get_default_camera():
     except Exception as e:
         print(f"❌ Error testing OBS Virtual Camera: {e}")
     
-    # Fallback: Thử các index camera khác
+    # Fallback: Thử các index camera khác với nhiều backend (DSHOW, MSMF, ANY)
     camera_priorities = [1, 2, 3, 0]
     
     for cam_index in camera_priorities:
-        try:
-            print(f"Testing camera index {cam_index}...")
-            cap = cv2.VideoCapture(cam_index, cv2.CAP_DSHOW)
-            
-            if cap.isOpened():
-                ret, frame = cap.read()
-                cap.release()
-                
-                if ret and frame is not None:
-                    print(f"✅ Successfully using camera index {cam_index}")
-                    return str(cam_index)
-                else:
-                    print(f"❌ Camera {cam_index} opened but cannot read frame")
-            else:
-                print(f"❌ Cannot open camera {cam_index}")
-        except Exception as e:
-            print(f"❌ Error testing camera {cam_index}: {e}")
-            continue
+        for backend in [cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY]:
+            try:
+                cap = cv2.VideoCapture(cam_index, backend)
+                if cap.isOpened():
+                    ret, frame = cap.read()
+                    cap.release()
+                    if ret and frame is not None:
+                        print(f"✅ Successfully using camera index {cam_index}")
+                        return str(cam_index)
+            except Exception as e:
+                continue
     
     print("⚠️ No working camera found, defaulting to '0'")
     return "0"
@@ -207,12 +200,20 @@ class StreamWorker(threading.Thread):
                 logger.info(f"Attempt {i+1}/{max_retries}: Opening camera source: {self.source}")
                 
                 # Sử dụng CAP_DSHOW cho Windows để support device ID
-                if isinstance(self.source, str):
+                if isinstance(self.source, str) and not self.source.isdigit():
                     # Device ID - use CAP_DSHOW
                     self.cap = cv2.VideoCapture(self.source, cv2.CAP_DSHOW)
                 else:
-                    # Index - use mặc định
-                    self.cap = cv2.VideoCapture(self.source)
+                    # Index - thử qua DSHOW, MSMF và ANY để tránh lỗi khóa luồng
+                    idx = int(self.source) if isinstance(self.source, int) or (isinstance(self.source, str) and self.source.isdigit()) else self.source
+                    for backend in [cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY]:
+                        try:
+                            cap_test = cv2.VideoCapture(idx, backend)
+                            if cap_test.isOpened():
+                                self.cap = cap_test
+                                break
+                        except Exception:
+                            continue
                 
                 if self.cap.isOpened():
                     self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -585,4 +586,4 @@ if __name__ == "__main__":
     logger.info(f"Starting SmartGate on port {port}")
     logger.info(f"Model: {config.model_path}")
     logger.info(f"Default source: {config.default_source}")
-    socketio.run(app, host="0.0.0.0", port=port, debug=debug, use_reloader=False)
+    socketio.run(app, host="0.0.0.0", port=port, debug=debug, use_reloader=False, allow_unsafe_werkzeug=True)

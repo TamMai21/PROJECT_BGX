@@ -9,17 +9,43 @@ const wsPort = Number(process.env.RFID_WS_PORT || 8384);
 const wss = new WebSocket.Server({ port: wsPort });
 console.log(`WebSocket server is running on ws://localhost:${wsPort}`);
 
+let lastUID = "";
+let lastMode = "";
+let lastTime = 0;
+
 const publishRfidData = async (rawData) => {
     try {
         const data = rawData.trim();
-        console.log("Data received:", data, '\nTypeof: ', typeof (data));
+        if (!data) return;
 
-        const parts = data.split(", ");
-        const uid = parts[0].split(": ")[1];
-        const mode = parts[1].split(": ")[1];
-        if (!uid || !mode) {
-            throw new Error(`Dữ liệu RFID không hợp lệ: ${data}`);
+        let uid = "";
+        let mode = "";
+
+        if (data.includes("UID:") && data.includes("Mode:")) {
+            // Định dạng legacy: "UID: 5D54C101, Mode: IN"
+            const parts = data.split(",");
+            uid = parts[0].split(":")[1]?.trim();
+            mode = parts[1].split(":")[1]?.trim();
+        } else if (data.includes(",")) {
+            // Định dạng CSV mới: "5D54C101,IN"
+            const parts = data.split(",");
+            uid = parts[0].trim();
+            mode = parts[1].trim();
         }
+
+        if (!uid || !mode) return;
+
+        // Anti-spam debounce: cùng 1 thẻ + chế độ trong vòng 2 giây sẽ bỏ qua
+        const now = Date.now();
+        if (uid === lastUID && mode === lastMode && (now - lastTime < 2000)) {
+            return;
+        }
+
+        lastUID = uid;
+        lastMode = mode;
+        lastTime = now;
+
+        console.log(`[RFID Read] Card UID: ${uid} | Mode: ${mode}`);
 
         addLog(uid, mode);
 

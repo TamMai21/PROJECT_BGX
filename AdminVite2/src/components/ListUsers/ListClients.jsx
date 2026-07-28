@@ -579,7 +579,10 @@ const ListClients = (props) => {
                 <div className="main-content">
                     {/* Page Header */}
                     <div className="page-header">
-                        <h3>Quản lý người dùng</h3>
+                        <h3 className="d-flex align-items-center gap-2">
+                            <i className="bi bi-people-fill text-primary"></i>
+                            Quản lý người dùng
+                        </h3>
                         <p className="subtitle">Quản lý thông tin và quyền truy cập của người dùng hệ thống</p>
                     </div>
 
@@ -587,7 +590,7 @@ const ListClients = (props) => {
                     <div className="controls-section">
                         {/* Search Controls */}
                         <div className="search-controls">
-                            <div className="row align-items-center">
+                            <div className="row align-items-center g-2">
                                 <div className="col-md-8">
                                     <div className="search-input-group">
                                         <input
@@ -597,24 +600,26 @@ const ListClients = (props) => {
                                             value={userCodeToFind}
                                             onChange={(event) => setUserCodeToFind(event.target.value)}
                                         />
-                                        <i className="fas fa-search search-icon"></i>
+                                        <i className="bi bi-search search-icon"></i>
                                     </div>
                                 </div>
                                 <div className="col-md-4">
-                                    <div className="search-buttons d-flex">
+                                    <div className="search-buttons d-flex gap-2">
                                         <Button
-                                            className="btn btn-primary me-2"
+                                            variant="primary"
+                                            className="rounded-3 px-3 py-2 fw-medium d-flex align-items-center gap-2"
                                             onClick={() => handleFindUserByUserCode(userCodeToFind)}
                                         >
-                                            <i className="fas fa-search me-2"></i>
-                                            Tìm kiếm
+                                            <i className="bi bi-search"></i>
+                                            <span>Tìm kiếm</span>
                                         </Button>
                                         <Button
-                                            className="btn btn-danger"
+                                            variant="light"
+                                            className="border rounded-3 px-3 py-2 fw-medium text-secondary d-flex align-items-center gap-2"
                                             onClick={() => fetchListUsers()}
                                         >
-                                            <i className="fas fa-times me-2"></i>
-                                            Hủy
+                                            <i className="bi bi-x-lg"></i>
+                                            <span>Hủy</span>
                                         </Button>
                                     </div>
                                 </div>
@@ -622,28 +627,30 @@ const ListClients = (props) => {
                         </div>
 
                         {/* Action Buttons */}
-                        <div className="d-flex justify-content-between align-items-center">
+                        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
                             <div>
-                                <h5 className="mb-0">
-                                    <i className="fas fa-users me-2 text-primary"></i>
+                                <h6 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                    <i className="bi bi-people-fill text-primary fs-5"></i>
                                     Danh sách người dùng ({listUsers.length})
-                                </h5>
+                                </h6>
                             </div>
-                            <div className="action-buttons">
+                            <div className="action-buttons d-flex gap-2">
                                 <Button
-                                    className="btn btn-success"
+                                    variant="primary"
+                                    className="rounded-3 px-3 py-2 fw-semibold d-flex align-items-center gap-2"
                                     onClick={() => setShowAddModal(true)}
                                 >
-                                    <i className="fas fa-plus btn-icon"></i>
-                                    Thêm người dùng
+                                    <i className="bi bi-plus-lg"></i>
+                                    <span>Thêm người dùng</span>
                                 </Button>
                                 <Button
-                                    className="btn btn-danger"
+                                    variant="outline-danger"
+                                    className="rounded-3 px-3 py-2 fw-semibold d-flex align-items-center gap-2"
                                     onClick={() => setShowDeleteModal(true)}
                                     disabled={listUsersToDelete.length === 0}
                                 >
-                                    <i className="fas fa-trash btn-icon"></i>
-                                    Xóa ({listUsersToDelete.length})
+                                    <i className="bi bi-trash3"></i>
+                                    <span>Xóa ({listUsersToDelete.length})</span>
                                 </Button>
                             </div>
                         </div>
@@ -651,7 +658,7 @@ const ListClients = (props) => {
 
                     {/* Table Section */}
                     <div className="table-responsive">
-                        <table className="table modern-table">
+                        <table className="table modern-table mb-0">
                             <thead>
                                 <tr>
                                     <th width="50">
@@ -700,7 +707,7 @@ const ListClients = (props) => {
                                                 </div>
                                             </td>
                                             <td>
-                                                <span className="fw-medium">{index + 1}</span>
+                                                <span className="fw-medium text-secondary">{index + 1}</span>
                                             </td>
                                             <td>
                                                 <span className="user-code">{item?.userCode}</span>
@@ -721,20 +728,20 @@ const ListClients = (props) => {
                                                 </span>
                                             </td>
                                             <td>
-                                                <div className="action-buttons">
+                                                <div className="action-buttons d-flex gap-1">
                                                     <button
-                                                        className="action-btn view-btn"
+                                                        className="btn btn-sm btn-light border text-success rounded-2 p-1.5"
                                                         onClick={() => handleShowDetailModal(item)}
                                                         title="Xem chi tiết"
                                                     >
-                                                        <FaEye size={14} />
+                                                        <i className="bi bi-eye"></i>
                                                     </button>
                                                     <button
-                                                        className="action-btn delete-btn"
+                                                        className="btn btn-sm btn-light border text-danger rounded-2 p-1.5"
                                                         onClick={() => handleShowDeleteModal(item)}
                                                         title="Xóa người dùng"
                                                     >
-                                                        <FaTrash size={14} />
+                                                        <i className="bi bi-trash3"></i>
                                                     </button>
                                                 </div>
                                             </td>
@@ -787,87 +794,160 @@ const ListClients = (props) => {
                 size='xl'
                 show={showDetailModal && dataDetail}
                 onHide={() => setShowDetailModal(false)}
-                className="modern-modal"
+                centered
+                className="modern-user-detail-modal"
             >
-                <Modal.Header closeButton>
-                    <Modal.Title>
-                        <i className="fas fa-user-circle me-2"></i>
+                <Modal.Header closeButton className="bg-light">
+                    <Modal.Title className="fw-bold fs-6 text-dark d-flex align-items-center gap-2">
+                        <i className="bi bi-person-bounding-box text-primary fs-5"></i>
                         Thông tin chi tiết người dùng
                     </Modal.Title>
                 </Modal.Header>
-                <Modal.Body>
-                    <div className='row'>
-                        <div className='col-lg-6'>
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-id-card me-2"></i>Mã người dùng</Form.Label>
-                                <input type="text" className='form-control' defaultValue={dataDetail.userCode} readOnly />
-                            </div>
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-user me-2"></i>Họ tên</Form.Label>
-                                <input type="text" className='form-control' defaultValue={dataDetail.name} readOnly />
-                            </div>
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-phone me-2"></i>Số điện thoại</Form.Label>
-                                <input type="text" className='form-control' defaultValue={dataDetail.phoneNumber} readOnly />
-                            </div>
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-envelope me-2"></i>Email</Form.Label>
-                                <input type="text" className='form-control' defaultValue={dataDetail.email} readOnly />
-                            </div>
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-venus-mars me-2"></i>Giới tính</Form.Label>
-                                <input type="text" className='form-control' defaultValue={dataDetail.gender === true ? 'Nam' : 'Nữ'} readOnly />
-                            </div>
+                <Modal.Body className="p-4">
+                    <Row className="g-4">
+                        <Col lg={6}>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
+                                    <i className="bi bi-card-heading text-primary"></i> Mã người dùng
+                                </Form.Label>
+                                <Form.Control type="text" className="fw-bold font-monospace bg-light" value={dataDetail.userCode || ''} readOnly />
+                            </Form.Group>
 
-                            <div className="form-group mt-4">
-                                <Form.Label><i className="fas fa-plus-circle me-2"></i>Xem thêm</Form.Label>
-                                <div className="d-flex gap-3">
-                                    <Button variant='outline-primary' size="sm">
-                                        <i className="fas fa-car me-2"></i>Thông tin phương tiện
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
+                                    <i className="bi bi-person-fill text-primary"></i> Họ tên
+                                </Form.Label>
+                                <Form.Control type="text" className="fw-semibold bg-light" value={dataDetail.name || ''} readOnly />
+                            </Form.Group>
+
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
+                                    <i className="bi bi-telephone-fill text-primary"></i> Số điện thoại
+                                </Form.Label>
+                                <Form.Control type="text" className="bg-light" value={dataDetail.phoneNumber || 'Chưa cập nhật'} readOnly />
+                            </Form.Group>
+
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
+                                    <i className="bi bi-envelope-fill text-primary"></i> Email
+                                </Form.Label>
+                                <Form.Control type="text" className="bg-light" value={dataDetail.email || 'Chưa cập nhật'} readOnly />
+                            </Form.Group>
+
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
+                                    <i className="bi bi-gender-ambiguous text-primary"></i> Giới tính
+                                </Form.Label>
+                                <Form.Control type="text" className="bg-light" value={dataDetail.gender === true || dataDetail.gender === 'Nam' ? 'Nam' : 'Nữ'} readOnly />
+                            </Form.Group>
+
+                            <div className="pt-2">
+                                <Form.Label className="small text-secondary fw-semibold d-block mb-2">Xem thêm dịch vụ tài khoản:</Form.Label>
+                                <div className="d-flex gap-2 flex-wrap">
+                                    <Button
+                                        variant="outline-primary"
+                                        size="sm"
+                                        className="rounded-2 fw-medium d-flex align-items-center gap-2"
+                                        onClick={() => {
+                                            const vehicles = dataDetail.vehicles || dataDetail.Vehicles || [];
+                                            if (vehicles && vehicles.length > 0) {
+                                                const plates = vehicles.map(v => v.licensePlate || v.plateNumber || 'Xe chưa đăng ký biển').join(', ');
+                                                toast.info(`Phương tiện đã đăng ký: ${plates}`);
+                                            } else {
+                                                toast.info(`Người dùng ${dataDetail.name || dataDetail.userCode} chưa đăng ký phương tiện.`);
+                                            }
+                                        }}
+                                    >
+                                        <i className="bi bi-car-front-fill"></i> Thông tin phương tiện
                                     </Button>
-                                    <Button variant='outline-success' size="sm">
-                                        <i className="fas fa-wallet me-2"></i>Thông tin ví điện tử
+                                    <Button
+                                        variant="outline-success"
+                                        size="sm"
+                                        className="rounded-2 fw-medium d-flex align-items-center gap-2"
+                                        onClick={() => {
+                                            const balance = dataDetail.eWallet?.balance ?? dataDetail.balance ?? 0;
+                                            toast.info(`Ví điện tử [${dataDetail.userCode}]: ${balance.toLocaleString('vi-VN')} VNĐ`);
+                                        }}
+                                    >
+                                        <i className="bi bi-wallet2"></i> Thông tin ví điện tử
                                     </Button>
                                 </div>
                             </div>
-                        </div>
+                        </Col>
 
-                        <div className='col-lg-6'>
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-calendar me-2"></i>Ngày sinh</Form.Label>
-                                <input type="text" className='form-control' defaultValue={dataDetail.dateOfBirth} readOnly />
-                            </div>
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-map-marker-alt me-2"></i>Địa chỉ</Form.Label>
-                                <input type="text" className='form-control' defaultValue={dataDetail.address} readOnly />
-                            </div>
+                        <Col lg={6}>
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
+                                    <i className="bi bi-calendar-event text-primary"></i> Ngày sinh
+                                </Form.Label>
+                                <Form.Control
+                                    type="text"
+                                    className="bg-light"
+                                    value={
+                                        dataDetail.dateOfBirth
+                                            ? (() => {
+                                                try {
+                                                    const d = new Date(dataDetail.dateOfBirth);
+                                                    return isNaN(d.getTime()) ? dataDetail.dateOfBirth : d.toLocaleDateString('vi-VN');
+                                                } catch {
+                                                    return dataDetail.dateOfBirth;
+                                                }
+                                            })()
+                                            : 'Chưa cập nhật'
+                                    }
+                                    readOnly
+                                />
+                            </Form.Group>
 
-                            <div className='form-group'>
-                                <Form.Label><i className="fas fa-image me-2"></i>Ảnh đại diện</Form.Label>
-                                <div className="image-preview" style={{ height: '280px' }}>
-                                    {dataDetail.faceImage?.imageUrl ? (
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
+                                    <i className="bi bi-geo-alt-fill text-primary"></i> Địa chỉ
+                                </Form.Label>
+                                <Form.Control type="text" className="bg-light" value={dataDetail.address || 'TP. Hồ Chí Minh'} readOnly />
+                            </Form.Group>
+
+                            <Form.Group className="mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
+                                    <i className="bi bi-image text-primary"></i> Ảnh đại diện
+                                </Form.Label>
+                                <div className="border rounded-3 p-3 bg-light text-center d-flex align-items-center justify-content-center" style={{ minHeight: "200px" }}>
+                                    {dataDetail.faceImage?.imageUrl || (typeof dataDetail.faceImage === 'string' && dataDetail.faceImage.startsWith('http')) ? (
                                         <Image
-                                            src={dataDetail.faceImage.imageUrl}
-                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                            src={dataDetail.faceImage?.imageUrl || dataDetail.faceImage}
+                                            style={{ maxHeight: '180px', maxWidth: '100%', objectFit: 'contain' }}
+                                            className="rounded-3 shadow-sm"
                                             alt="Avatar"
+                                            onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }}
                                         />
-                                    ) : (
-                                        <div className="d-flex flex-column align-items-center justify-content-center h-100">
-                                            <i className="fas fa-user-circle fa-4x text-muted mb-3"></i>
-                                            <p className="text-muted">Chưa có ảnh đại diện</p>
+                                    ) : null}
+                                    <div
+                                        className="avatar-fallback flex-column align-items-center justify-content-center"
+                                        style={{ display: (dataDetail.faceImage?.imageUrl || (typeof dataDetail.faceImage === 'string' && dataDetail.faceImage.startsWith('http'))) ? 'none' : 'flex' }}
+                                    >
+                                        <div className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold fs-3 mb-2 shadow-sm" style={{ width: '64px', height: '64px' }}>
+                                            {(dataDetail.name || 'U').charAt(0).toUpperCase()}
                                         </div>
-                                    )}
+                                        <span className="text-secondary small fw-medium">Chưa có ảnh đại diện</span>
+                                    </div>
                                 </div>
-                            </div>
-                        </div>
-                    </div>
+                            </Form.Group>
+                        </Col>
+                    </Row>
                 </Modal.Body>
-                <Modal.Footer>
-                    <Button variant="secondary" onClick={() => setShowDetailModal(false)}>
-                        <i className="fas fa-times me-2"></i>Đóng
+                <Modal.Footer className="bg-light">
+                    <Button variant="secondary" className="rounded-2 px-3 fw-medium" onClick={() => setShowDetailModal(false)}>
+                        <i className="bi bi-x-lg me-1"></i> Đóng
                     </Button>
-                    <Button variant="primary" onClick={() => { setShowEditModal(true); setShowDetailModal(false); setDataBeforeEdit(dataDetail) }}>
-                        <i className="fas fa-edit me-2"></i>Chỉnh sửa thông tin
+                    <Button
+                        variant="primary"
+                        className="rounded-2 px-4 fw-bold shadow-sm"
+                        onClick={() => {
+                            setShowEditModal(true);
+                            setShowDetailModal(false);
+                            setDataBeforeEdit(dataDetail);
+                        }}
+                    >
+                        <i className="bi bi-pencil-square me-1"></i> Chỉnh sửa thông tin
                     </Button>
                 </Modal.Footer>
             </Modal>
@@ -995,102 +1075,119 @@ const ListClients = (props) => {
             </Modal>
 
             {/* Add User Modal */}
-            <Modal show={showAddModal} onHide={() => { setShowAddModal(false); setFaceIamgeAdd("") }} size="lg">
-                <Modal.Header closeButton>
-                    <Modal.Title>
-                        <i className="fas fa-user-plus me-2"></i>
+            <Modal show={showAddModal} onHide={() => { setShowAddModal(false); setFaceIamgeAdd("") }} size="lg" centered dialogClassName="add-user-modal">
+                <Modal.Header closeButton className="bg-light border-bottom py-3 px-4">
+                    <Modal.Title className="fw-bold fs-5 text-dark d-flex align-items-center gap-2">
+                        <i className="bi bi-person-plus-fill text-primary fs-4"></i>
                         Thêm người dùng mới
                     </Modal.Title>
                 </Modal.Header>
-                <Modal.Body>
-                    <div className="row">
+                <Modal.Body className="p-4">
+                    <div className="row g-3">
+                        {/* Cột trái: Thông tin cá nhân */}
                         <div className="col-md-6">
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-id-card me-2"></i>Mã người dùng *</Form.Label>
+                            <div className="mb-3">
+                                <Form.Label className="fw-semibold small text-secondary">
+                                    <i className="bi bi-person-vcard me-2 text-primary"></i>Mã người dùng <span className="text-danger">*</span>
+                                </Form.Label>
                                 <input
                                     type="text"
-                                    className={validInput.userCode === true ? 'form-control' : 'form-control is-invalid'}
+                                    className={validInput.userCode === true ? 'form-control rounded-3' : 'form-control rounded-3 is-invalid'}
                                     placeholder="Nhập mã người dùng (8 chữ số)"
                                     onChange={(event) => handleOnchangeInput(event.target.value, "userCode")}
                                 />
                             </div>
 
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-user me-2"></i>Họ tên *</Form.Label>
+                            <div className="mb-3">
+                                <Form.Label className="fw-semibold small text-secondary">
+                                    <i className="bi bi-person-fill me-2 text-primary"></i>Họ tên <span className="text-danger">*</span>
+                                </Form.Label>
                                 <input
                                     type="text"
-                                    className={validInput.name === true ? 'form-control' : 'form-control is-invalid'}
+                                    className={validInput.name === true ? 'form-control rounded-3' : 'form-control rounded-3 is-invalid'}
                                     placeholder="Nhập họ và tên"
                                     onChange={(event) => handleOnchangeInput(event.target.value, "name")}
                                 />
                             </div>
 
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-phone me-2"></i>Số điện thoại *</Form.Label>
+                            <div className="mb-3">
+                                <Form.Label className="fw-semibold small text-secondary">
+                                    <i className="bi bi-telephone-fill me-2 text-primary"></i>Số điện thoại <span className="text-danger">*</span>
+                                </Form.Label>
                                 <input
                                     type="text"
-                                    className={validInput.phoneNumber === true ? 'form-control' : 'form-control is-invalid'}
+                                    className={validInput.phoneNumber === true ? 'form-control rounded-3' : 'form-control rounded-3 is-invalid'}
                                     placeholder="Nhập số điện thoại"
                                     onChange={(event) => handleOnchangeInput(event.target.value, "phoneNumber")}
                                 />
                             </div>
 
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-envelope me-2"></i>Email *</Form.Label>
+                            <div className="mb-3">
+                                <Form.Label className="fw-semibold small text-secondary">
+                                    <i className="bi bi-envelope-fill me-2 text-primary"></i>Email <span className="text-danger">*</span>
+                                </Form.Label>
                                 <input
                                     type="email"
-                                    className={validInput.email === true ? 'form-control' : 'form-control is-invalid'}
+                                    className={validInput.email === true ? 'form-control rounded-3' : 'form-control rounded-3 is-invalid'}
                                     placeholder="example@gmail.com"
                                     onChange={(event) => handleOnchangeInput(event.target.value, "email")}
                                 />
                             </div>
                         </div>
 
+                        {/* Cột phải: Giới tính & Ảnh đại diện */}
                         <div className="col-md-6">
-                            <div className="form-group">
-                                <Form.Label><i className="fas fa-venus-mars me-2"></i>Giới tính *</Form.Label>
-                                <div className="mt-2">
+                            <div className="mb-3">
+                                <Form.Label className="fw-semibold small text-secondary mb-2">
+                                    <i className="bi bi-gender-ambiguous me-2 text-primary"></i>Giới tính <span className="text-danger">*</span>
+                                </Form.Label>
+                                <div className="d-flex gap-3 bg-light p-2 rounded-3 border">
                                     <Form.Check
-                                        inline
                                         type="radio"
                                         name="gender"
+                                        id="gender-nam"
                                         value="Nam"
                                         label="Nam"
+                                        className="fw-semibold"
                                         onClick={(event) => handleOnchangeInput(event.target.value, "gender")}
                                     />
                                     <Form.Check
-                                        inline
                                         type="radio"
                                         name="gender"
+                                        id="gender-nu"
                                         value="Nữ"
                                         label="Nữ"
+                                        className="fw-semibold"
                                         onClick={(event) => handleOnchangeInput(event.target.value, "gender")}
                                     />
                                 </div>
                                 {validInput.gender === false &&
-                                    <small className="text-danger">Hãy chọn giới tính.</small>
+                                    <small className="text-danger mt-1 d-block">Hãy chọn giới tính.</small>
                                 }
                             </div>
 
-                            <div className='form-group'>
-                                <Form.Label><i className="fas fa-camera me-2"></i>Ảnh đại diện *</Form.Label>
-                                <div className="image-preview" style={{ height: '200px', marginBottom: '15px' }}>
+                            <div className="mb-3">
+                                <Form.Label className="fw-semibold small text-secondary mb-2">
+                                    <i className="bi bi-camera-fill me-2 text-primary"></i>Ảnh đại diện <span className="text-danger">*</span>
+                                </Form.Label>
+                                <div className="avatar-upload-box d-flex align-items-center justify-content-center mb-2">
                                     {faceImageAdd ? (
                                         <Image
                                             src={faceImageAdd}
-                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                            className="w-100 h-100 rounded-3"
+                                            style={{ objectFit: 'cover' }}
                                             alt="Preview"
                                         />
                                     ) : (
-                                        <div className="d-flex flex-column align-items-center justify-content-center h-100">
-                                            <i className="fas fa-cloud-upload-alt fa-3x text-muted mb-2"></i>
-                                            <p className="text-muted mb-0">Chọn ảnh đại diện</p>
+                                        <div className="text-center p-3 text-muted">
+                                            <i className="bi bi-cloud-arrow-up-fill display-5 text-primary opacity-50 mb-1 d-block"></i>
+                                            <span className="small fw-semibold">Chọn hoặc kéo thả ảnh đại diện vào đây</span>
                                         </div>
                                     )}
                                 </div>
                                 <input
                                     type='file'
-                                    className="form-control"
+                                    className="form-control form-control-sm rounded-3"
                                     accept="image/*"
                                     onChange={(event) => handleOnchangeInput(event.target.files[0], 'faceImage')}
                                 />
@@ -1098,43 +1195,45 @@ const ListClients = (props) => {
                         </div>
                     </div>
 
-                    <hr className="my-4" />
-
                     {/* Bulk upload section */}
-                    <div className="bulk-upload-section">
-                        <h5 className="mb-3">
-                            <i className="fas fa-file-excel me-2 text-success"></i>
-                            Thêm danh sách từ file Excel
-                        </h5>
-                        <div className="form-group">
-                            <input
-                                type="file"
-                                accept=".xlsx,.xls"
-                                className="form-control"
-                                ref={fileInputRef}
-                                onChange={(event) => setFileUsers(event.target.files[0])}
-                            />
-                            <small className="form-text text-muted">
-                                Chỉ chấp nhận file Excel (.xlsx, .xls)
-                            </small>
+                    <div className="excel-upload-card mt-3">
+                        <h6 className="fw-bold text-success mb-2 d-flex align-items-center gap-2">
+                            <i className="bi bi-file-earmark-excel-fill fs-5"></i>
+                            Thêm danh sách người dùng từ file Excel
+                        </h6>
+                        <div className="row align-items-center g-2">
+                            <div className="col-md-8">
+                                <input
+                                    type="file"
+                                    accept=".xlsx,.xls"
+                                    className="form-control form-control-sm rounded-3 bg-white"
+                                    ref={fileInputRef}
+                                    onChange={(event) => setFileUsers(event.target.files[0])}
+                                />
+                                <small className="text-muted" style={{ fontSize: '11px' }}>
+                                    Hỗ trợ định dạng file Excel (.xlsx, .xls)
+                                </small>
+                            </div>
+                            <div className="col-md-4">
+                                <Button
+                                    variant="success"
+                                    className="w-100 rounded-3 fw-semibold btn-sm py-2 d-flex align-items-center justify-content-center gap-2"
+                                    onClick={handleAddListUsers}
+                                    disabled={!fileUsers}
+                                >
+                                    <i className="bi bi-upload"></i>
+                                    Tải lên danh sách
+                                </Button>
+                            </div>
                         </div>
-                        <Button
-                            variant="success"
-                            className="w-100 mt-3"
-                            onClick={handleAddListUsers}
-                            disabled={!fileUsers}
-                        >
-                            <i className="fas fa-upload me-2"></i>
-                            Tải lên danh sách
-                        </Button>
                     </div>
                 </Modal.Body>
-                <Modal.Footer>
-                    <Button variant="secondary" onClick={() => { setShowAddModal(false); setFaceIamgeAdd("") }}>
-                        <i className="fas fa-times me-2"></i>Hủy
+                <Modal.Footer className="border-top py-2 px-4">
+                    <Button variant="outline-secondary" className="rounded-3 px-4" onClick={() => { setShowAddModal(false); setFaceIamgeAdd("") }}>
+                        <i className="bi bi-x-lg me-1"></i>Hủy
                     </Button>
-                    <Button variant="primary" onClick={handleAddUser} disabled={isSaveDisabled}>
-                        <i className="fas fa-plus me-2"></i>Thêm người dùng
+                    <Button variant="primary" className="rounded-3 px-4 fw-semibold" onClick={handleAddUser} disabled={isSaveDisabled}>
+                        <i className="bi bi-person-plus-fill me-1"></i>Thêm người dùng
                     </Button>
                 </Modal.Footer>
             </Modal>

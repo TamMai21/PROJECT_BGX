@@ -1,5 +1,5 @@
-import "bootstrap/dist/css/bootstrap.min.css";
 import { useState } from "react";
+import { Row, Col, Alert, Button, ProgressBar } from "react-bootstrap";
 
 function UploadVehicleImages({ data, setData }) {
     const [isProcessing, setIsProcessing] = useState(false);
@@ -17,7 +17,7 @@ function UploadVehicleImages({ data, setData }) {
     const callOCRAPI = async (images) => {
         try {
             setIsProcessing(true);
-            setUploadStatus({ message: "Đang xử lý OCR...", type: "info" });
+            setUploadStatus({ message: "Hệ thống đang trích xuất dữ liệu từ ảnh (OCR)...", type: "info" });
 
             const response = await fetch('http://localhost:5000/api/extract-vehicle-info', {
                 method: 'POST',
@@ -34,7 +34,6 @@ function UploadVehicleImages({ data, setData }) {
             const result = await response.json();
 
             if (result.success) {
-                // Merge extracted data with existing data, prioritizing extracted data
                 setData((prev) => ({
                     ...prev,
                     ...result.data,
@@ -42,17 +41,17 @@ function UploadVehicleImages({ data, setData }) {
 
                 setUploadStatus({
                     message: result.data.plateMatched
-                        ? "Xử lý thành công! Biển số khớp."
-                        : "Xử lý thành công! Biển số không khớp, vui lòng kiểm tra lại.",
+                        ? "Trích xuất thông tin thành công! Biển số xe hoàn toàn trùng khớp."
+                        : "Trích xuất hoàn tất! Hãy kiểm tra lại thông tin nếu biển số có sự chênh lệch.",
                     type: result.data.plateMatched ? "success" : "warning"
                 });
             } else {
-                throw new Error(result.error || 'Unknown error occurred');
+                throw new Error(result.error || 'Lỗi không xác định từ máy chủ OCR');
             }
         } catch (error) {
             console.error('OCR API error:', error);
             setUploadStatus({
-                message: `Lỗi xử lý OCR: ${error.message}. Vui lòng thử lại.`,
+                message: `Không thể kết nối dịch vụ OCR (${error.message}). Bạn có thể chuyển sang chế độ Nhập thủ công.`,
                 type: "error"
             });
         } finally {
@@ -65,11 +64,9 @@ function UploadVehicleImages({ data, setData }) {
         if (!file) return;
 
         try {
-            // Convert to base64 for preview
             const imageUrl = URL.createObjectURL(file);
             const base64 = await convertToBase64(file);
 
-            // Update preview immediately
             setData((prev) => ({
                 ...prev,
                 [field]: imageUrl,
@@ -77,7 +74,6 @@ function UploadVehicleImages({ data, setData }) {
                 [`${field}Base64`]: base64,
             }));
 
-            // Check if we have all 3 images
             const currentData = { ...data };
             currentData[field] = imageUrl;
             currentData[`${field}Base64`] = base64;
@@ -87,19 +83,17 @@ function UploadVehicleImages({ data, setData }) {
                 currentData.plateImageBase64;
 
             if (hasAllImages) {
-                // Call OCR API with all images
                 const imagesToProcess = {
                     frontImage: currentData.frontImageBase64,
                     backImage: currentData.backImageBase64,
                     plateImage: currentData.plateImageBase64,
                 };
-
                 await callOCRAPI(imagesToProcess);
             }
         } catch (error) {
             console.error('Error handling image:', error);
             setUploadStatus({
-                message: "Lỗi xử lý ảnh. Vui lòng thử lại.",
+                message: "Lỗi xử lý tệp ảnh. Vui lòng thử lại.",
                 type: "error"
             });
         }
@@ -108,7 +102,7 @@ function UploadVehicleImages({ data, setData }) {
     const manualProcess = async () => {
         if (!data.frontImageBase64 || !data.backImageBase64 || !data.plateImageBase64) {
             setUploadStatus({
-                message: "Vui lòng tải lên đủ 3 ảnh trước khi xử lý.",
+                message: "Vui lòng tải lên đủ 3 ảnh (Mặt trước, mặt sau và biển số) để kích hoạt quét OCR.",
                 type: "warning"
             });
             return;
@@ -124,116 +118,131 @@ function UploadVehicleImages({ data, setData }) {
     };
 
     return (
-        <div className="card shadow-sm mb-3">
-            <div className="card-body">
-                <h5 className="card-title mb-3">📷 Tải ảnh cà vẹt & biển số</h5>
+        <div className="upload-vehicle-images">
+            {uploadStatus.message && (
+                <Alert
+                    variant={
+                        uploadStatus.type === 'success' ? 'success' :
+                        uploadStatus.type === 'warning' ? 'warning' :
+                        uploadStatus.type === 'info' ? 'info' : 'danger'
+                    }
+                    dismissible
+                    onClose={() => setUploadStatus({})}
+                    className="rounded-3 shadow-sm mb-4"
+                >
+                    {uploadStatus.message}
+                </Alert>
+            )}
 
-                {/* Status message */}
-                {uploadStatus.message && (
-                    <div className={`alert alert-${uploadStatus.type === 'success' ? 'success' :
-                            uploadStatus.type === 'warning' ? 'warning' :
-                                uploadStatus.type === 'info' ? 'info' : 'danger'
-                        } alert-dismissible fade show`}>
-                        <strong>
-                            {uploadStatus.type === 'success' ? '✅ ' :
-                                uploadStatus.type === 'warning' ? '⚠️ ' :
-                                    uploadStatus.type === 'info' ? 'ℹ️ ' : '❌ '}
-                        </strong>
-                        {uploadStatus.message}
-                        <button
-                            type="button"
-                            className="btn-close"
-                            onClick={() => setUploadStatus({})}
-                        ></button>
-                    </div>
-                )}
+            <h5 className="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
+                <i className="bi bi-camera-fill text-primary"></i>
+                Tải lên 3 tệp hình ảnh để quét thông tin tự động
+            </h5>
 
-                <div className="row text-center">
-                    <div className="col-md-4 mb-3">
-                        <label className="form-label fw-medium">Mặt trước cà vẹt</label>
+            <Row className="g-4 text-center mb-4">
+                <Col md={4}>
+                    <div className="p-3 border rounded-3 bg-light text-center h-100">
+                        <label className="form-label fw-semibold text-dark small">Mặt trước cà vẹt xe</label>
                         <input
                             type="file"
                             accept="image/*"
                             onChange={(e) => handleImageChange(e, "frontImage")}
-                            className="form-control"
+                            className="form-control mb-2"
                             disabled={isProcessing}
                         />
-                        {data.frontImage && (
+                        {data.frontImage ? (
                             <img
                                 src={data.frontImage}
-                                alt="front"
-                                className="img-thumbnail mt-2"
-                                style={{ width: "160px", height: "110px", objectFit: "cover" }}
+                                alt="Mặt trước"
+                                className="img-thumbnail rounded-3 shadow-sm border"
+                                style={{ width: "100%", maxHeight: "140px", objectFit: "cover" }}
                             />
+                        ) : (
+                            <div className="image-placeholder py-4 border rounded-3 bg-white text-muted small">
+                                Chọn ảnh mặt trước
+                            </div>
                         )}
                     </div>
-                    <div className="col-md-4 mb-3">
-                        <label className="form-label fw-medium">Mặt sau cà vẹt</label>
+                </Col>
+
+                <Col md={4}>
+                    <div className="p-3 border rounded-3 bg-light text-center h-100">
+                        <label className="form-label fw-semibold text-dark small">Mặt sau cà vẹt xe</label>
                         <input
                             type="file"
                             accept="image/*"
                             onChange={(e) => handleImageChange(e, "backImage")}
-                            className="form-control"
+                            className="form-control mb-2"
                             disabled={isProcessing}
                         />
-                        {data.backImage && (
+                        {data.backImage ? (
                             <img
                                 src={data.backImage}
-                                alt="back"
-                                className="img-thumbnail mt-2"
-                                style={{ width: "160px", height: "110px", objectFit: "cover" }}
+                                alt="Mặt sau"
+                                className="img-thumbnail rounded-3 shadow-sm border"
+                                style={{ width: "100%", maxHeight: "140px", objectFit: "cover" }}
                             />
+                        ) : (
+                            <div className="image-placeholder py-4 border rounded-3 bg-white text-muted small">
+                                Chọn ảnh mặt sau
+                            </div>
                         )}
                     </div>
-                    <div className="col-md-4 mb-3">
-                        <label className="form-label fw-medium">Biển số</label>
+                </Col>
+
+                <Col md={4}>
+                    <div className="p-3 border rounded-3 bg-light text-center h-100">
+                        <label className="form-label fw-semibold text-dark small">Ảnh Biển số xe thực tế</label>
                         <input
                             type="file"
                             accept="image/*"
                             onChange={(e) => handleImageChange(e, "plateImage")}
-                            className="form-control"
+                            className="form-control mb-2"
                             disabled={isProcessing}
                         />
-                        {data.plateImage && (
+                        {data.plateImage ? (
                             <img
                                 src={data.plateImage}
-                                alt="plate"
-                                className="img-thumbnail mt-2"
-                                style={{ width: "160px", height: "110px", objectFit: "cover" }}
+                                alt="Biển số"
+                                className="img-thumbnail rounded-3 shadow-sm border"
+                                style={{ width: "100%", maxHeight: "140px", objectFit: "cover" }}
                             />
-                        )}
-                    </div>
-                </div>
-
-                {/* Manual process button */}
-                <div className="text-center mt-3">
-                    <button
-                        className="btn btn-primary"
-                        onClick={manualProcess}
-                        disabled={isProcessing || !data.frontImage || !data.backImage || !data.plateImage}
-                    >
-                        {isProcessing ? (
-                            <>
-                                <span className="spinner-border spinner-border-sm me-2" role="status"></span>
-                                Đang xử lý...
-                            </>
                         ) : (
-                            "🔄 Xử lý lại OCR"
-                        )}
-                    </button>
-                </div>
-
-                {/* Processing indicator */}
-                {isProcessing && (
-                    <div className="text-center mt-3">
-                        <div className="progress">
-                            <div className="progress-bar progress-bar-striped progress-bar-animated"
-                                role="progressbar" style={{ width: "100%" }}>
+                            <div className="image-placeholder py-4 border rounded-3 bg-white text-muted small">
+                                Chọn ảnh biển số xe
                             </div>
-                        </div>
-                        <small className="text-muted">Đang trích xuất thông tin từ ảnh...</small>
+                        )}
                     </div>
-                )}
+                </Col>
+            </Row>
+
+            {isProcessing && (
+                <div className="text-center my-4 p-3 bg-light rounded-3 border">
+                    <ProgressBar animated now={100} className="mb-2" style={{ height: "8px" }} />
+                    <span className="text-primary fw-semibold small">Hệ thống AI đang đọc dữ liệu từ các bức ảnh...</span>
+                </div>
+            )}
+
+            <div className="text-center border-top pt-4">
+                <Button
+                    variant="primary"
+                    size="lg"
+                    onClick={manualProcess}
+                    disabled={isProcessing || !data.frontImage || !data.backImage || !data.plateImage}
+                    className="rounded-3 px-5 py-3 fw-bold shadow-sm"
+                >
+                    {isProcessing ? (
+                        <>
+                            <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                            Đang xử lý quét OCR...
+                        </>
+                    ) : (
+                        <>
+                            <i className="bi bi-arrow-repeat me-2 fs-5"></i>
+                            Kích hoạt trích xuất lại dữ liệu (OCR)
+                        </>
+                    )}
+                </Button>
             </div>
         </div>
     );

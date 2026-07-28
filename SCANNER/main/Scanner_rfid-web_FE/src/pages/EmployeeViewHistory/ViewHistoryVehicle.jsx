@@ -1,90 +1,60 @@
-import React, { useContext, useEffect, useState } from "react";
-import Footer from "../../components/Footer/Footer";
-import { Form, Button } from "react-bootstrap";
-import parkingBackgroundCartoon from "../../resource/img/parkingBackgroundCartoon.jpg";
+import React, { useEffect, useState } from "react";
+import { Form, Button, InputGroup, FormControl } from "react-bootstrap";
 import "./ViewHistory.css";
 import TicketsTable from "../../components/Employee/Employee_ManageTicket/TicketsTable";
 import Pagination from "../../components/Employee/Employee_ManageTicket/Pagination";
-import {
-  getAllTicket,
-  getAllTicketInArea,
-  getAllTicketOutArea,
-  getEmployee,
-  getTicketByLicensePlate,
-  getTicketByLicensePlateInArea,
-  getTicketByLicensePlateOutArea,
-} from "../../services/employeeServices";
-import { UserContext } from "../../context/UserContext";
-import { toast } from "react-toastify";
-import { useNavigate } from "react-router-dom/dist";
+import { getAllTicket } from "../../services/employeeServices";
 import { useSelector } from "react-redux";
-import { InputGroup, FormControl } from "react-bootstrap";
-
 
 const ViewHistory = () => {
-  // const { user } = useContext(UserContext);
   const user = useSelector((state) => state.user);
   const stationaryId = useSelector((state) => state.user.stationaryId);
-  const navigate = useNavigate();
-  const addTicket = () => {
-    navigate("/employee/manage-vehicle/");
-  };
 
   const [licensePlate, setLicensePlate] = useState("");
   const [data, setData] = useState([]);
-
   const [filteredTickets, setFilteredTickets] = useState([]);
   const [inArea, setIn] = useState(true);
   const [outArea, setOut] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
-  const [ticketsPerPage] = useState(5);
+  const [ticketsPerPage] = useState(6);
 
-  // Thông tin về nhân viên và bãi giữ xe được giao
-  const [employeeData, setEmployeeData] = useState(null);
-
-  // Lấy thông tất cả phiếu gửi
   const fetchTickets = async () => {
     try {
-      // let userCode = user.userData.userData.userCode;
-
       const response = await getAllTicket(stationaryId);
-      console.log("response ticket:", response);
-      setData(response.DT);
+      if (response && response.DT) {
+        setData(response.DT);
+      }
     } catch (error) {
       console.error("Error at fetchTickets in ViewHistory:", error);
     }
   };
 
   useEffect(() => {
-    // console.log('run here1');
     fetchTickets();
   }, []);
 
-  // Chỉ khai báo một lần duy nhất ở đây
   const ticketsToPaginate = filteredTickets.length > 0 ? filteredTickets : data;
+
   const formattedTickets = ticketsToPaginate.map((ticket) => ({
     id: ticket.id || ticket._id,
     licensePlate:
       ticket.licensePlate ||
       ticket.Vehicle?.license_plate ||
-      ticket.vehicle?.plate,
-    owner: ticket.userCode ? ticket.userCode : "Khách vãng lai", //Nên thêm usercode cho mỗi lượt ra vào
-    parkingLot:
-      ticket.parkingLotName ||
-      employeeData?.DT?.userWithParkingLot?.ParkingLot?.parkingLotName ||
-      ticket.parkingLotName,
+      ticket.vehicle?.plate ||
+      "N/A",
+    owner: ticket.userCode || ticket.owner || "Khách vãng lai",
+    parkingLot: ticket.parkingLotName || "Bãi đỗ chính",
     checkInTime: ticket.timeIn
-      ? new Date(ticket.timeIn).toLocaleString()
-      : new Date(ticket.createdAt).toLocaleString(),
+      ? new Date(ticket.timeIn).toLocaleString("vi-VN")
+      : new Date(ticket.createdAt).toLocaleString("vi-VN"),
     checkOutTime: ticket.timeOut
-      ? new Date(ticket.timeOut).toLocaleString()
-      : new Date(ticket.updatedAt).getTime() ===
-        new Date(ticket.createdAt).getTime()
-        ? ""
-        : new Date(ticket.updatedAt).toLocaleString(),
+      ? new Date(ticket.timeOut).toLocaleString("vi-VN")
+      : ticket.updatedAt && new Date(ticket.updatedAt).getTime() !== new Date(ticket.createdAt).getTime()
+      ? new Date(ticket.updatedAt).toLocaleString("vi-VN")
+      : "Đang trong bãi",
+    isInArea: !ticket.timeOut && (!ticket.updatedAt || new Date(ticket.updatedAt).getTime() === new Date(ticket.createdAt).getTime())
   }));
 
-  // Tính index phân trang
   const indexOfLastTicket = currentPage * ticketsPerPage;
   const indexOfFirstTicket = indexOfLastTicket - ticketsPerPage;
   const currentTickets = formattedTickets.slice(
@@ -101,11 +71,10 @@ const ViewHistory = () => {
     }
   };
 
-  // ---------------- Bộ lọc ----------------
+  // Filter Logic
   useEffect(() => {
     let filtered = [...data];
 
-    // Lọc theo biển số
     if (licensePlate.trim() !== "") {
       filtered = filtered.filter((ticket) => {
         const plate =
@@ -117,14 +86,13 @@ const ViewHistory = () => {
       });
     }
 
-    // Lọc theo trạng thái trong bãi / ra ngoài
     if (inArea && !outArea) {
       filtered = filtered.filter(
-        (ticket) => !ticket.timeOut && !ticket.checkOutTime
+        (ticket) => !ticket.timeOut
       );
     } else if (!inArea && outArea) {
       filtered = filtered.filter(
-        (ticket) => ticket.timeOut || ticket.checkOutTime
+        (ticket) => ticket.timeOut
       );
     } else if (!inArea && !outArea) {
       filtered = [];
@@ -135,139 +103,105 @@ const ViewHistory = () => {
   }, [data, licensePlate, inArea, outArea]);
 
   return (
-    <div>
-      <main style={{ backgroundImage: `url(${parkingBackgroundCartoon})` }}>
-        <div className="container my-5">
-          <Form
-            style={{
-              borderStyle: "solid",
-              backgroundColor: "rgba(255, 255, 255, 0.7)",
-              backdropFilter: "blur(10px)",
-              margin: "auto",
-              padding: "2.5%",
-            }}
-          >
-            <h3 className="mb-4">Lịch sử xe ra vào</h3>
-            <section>
-              <div className="container-xl">
-                <div className="table-responsive">
-                  <div className="table-wrapper" style={{ minHeight: "50%" }}>
-                    <div className="table-title">
-                      <div className="row">
-                        <div className="col-sm-6">
-                          <h2>Lịch sử ra vào</h2>
-                        </div>
-                        <div className="col-sm-6">
-                          <form style={{ float: "right", padding: "0% 2%" }}>
-                            <div className="form-group d-flex justify-content-evenly">
-                              <InputGroup
-                                className="mb-3"
-                                style={{
-                                  maxWidth: "350px",
-                                  marginLeft: "auto",
-                                }}
-                              >
-                                <FormControl
-                                  type="text"
-                                  value={licensePlate}
-                                  onChange={(e) =>
-                                    setLicensePlate(e.target.value)
-                                  }
-                                  placeholder="🔍 Nhập biển số xe"
-                                  style={{
-                                    borderRadius: "20px 0 0 20px",
-                                    border: "1px solid #0d6efd",
-                                    padding: "10px 15px",
-                                  }}
-                                />
-                                <Button
-                                  variant="primary"
-                                  style={{
-                                    borderRadius: "0 20px 20px 0",
-                                    padding: "0 20px",
-                                  }}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    // Nếu muốn reset filter
-                                    setLicensePlate("");
-                                  }}
-                                >
-                                  Tìm
-                                </Button>
-                              </InputGroup>
-                              {/* 
-                              <Button
-                                className="btn btn-primary"
-                                type="submit"
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  // filterTickets();
-                                }}
-                                style={{ marginLeft: "0", padding: "2%" }}
-                              >
-                                Tìm
-                              </Button> */}
-                            </div>
-                          </form>
-                        </div>
-                      </div>
-                    </div>
-                    <TicketsTable
-                      data={currentTickets}
-                      startIndex={indexOfFirstTicket}
-                    />
-                    <div className="d-flex justify-content-between w-100">
-                      <div className="hint-text">
-                        Hiển thị <b>{currentTickets.length}</b> /{" "}
-                        <b>{ticketsToPaginate.length}</b> phiếu
-                      </div>
-                      <Pagination
-                        ticketsPerPage={ticketsPerPage}
-                        totalTickets={ticketsToPaginate.length}
-                        paginate={paginate}
-                        currentPage={currentPage}
-                      />
-                      <div className="d-flex">
-                        <div className="form-check form-switch">
-                          <input
-                            className="form-check-input"
-                            type="checkbox"
-                            id="inAreaSwitch"
-                            checked={inArea}
-                            onChange={() => setIn(!inArea)}
-                          />
-                          <label
-                            className="form-check-label"
-                            htmlFor="inAreaSwitch"
-                          >
-                            Đang trong bãi
-                          </label>
-                        </div>
-                        <div className="form-check form-switch">
-                          <input
-                            className="form-check-input"
-                            type="checkbox"
-                            id="outAreaSwitch"
-                            checked={outArea}
-                            onChange={() => setOut(!outArea)}
-                          />
-                          <label
-                            className="form-check-label"
-                            htmlFor="outAreaSwitch"
-                          >
-                            Đã ra ngoài
-                          </label>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-          </Form>
+    <div className="view-history-page py-4">
+      <div className="container">
+        {/* Page Header */}
+        <div className="page-header-card mb-4 p-4 rounded-4 shadow-sm bg-white border d-flex justify-content-between align-items-center flex-wrap gap-3">
+          <div>
+            <h3 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+              <i className="bi bi-clock-history text-primary"></i>
+              Lịch sử xe ra vào bãi đỗ
+            </h3>
+            <p className="text-muted mb-0 small">
+              Quản lý, tra cứu và giám sát chi tiết lượt xe ra vào trong hệ thống SmartPark
+            </p>
+          </div>
+          <div className="d-flex align-items-center gap-2">
+            <span className="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill fw-semibold">
+              Tổng số lượt: {data.length}
+            </span>
+          </div>
         </div>
-      </main>
-      {/* <Footer /> */}
+
+        {/* Main Content Card */}
+        <div className="card shadow-sm border-0 rounded-4 overflow-hidden">
+          <div className="card-header bg-white border-bottom p-3 p-md-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+            {/* Search Box */}
+            <div className="search-box flex-grow-1" style={{ maxWidth: "380px" }}>
+              <InputGroup>
+                <InputGroup.Text className="bg-light border-end-0">
+                  <i className="bi bi-search text-muted"></i>
+                </InputGroup.Text>
+                <FormControl
+                  type="text"
+                  value={licensePlate}
+                  onChange={(e) => setLicensePlate(e.target.value)}
+                  placeholder="Nhập biển số xe tìm kiếm..."
+                  className="bg-light border-start-0 ps-0"
+                />
+                {licensePlate && (
+                  <Button
+                    variant="light"
+                    className="border"
+                    onClick={() => setLicensePlate("")}
+                  >
+                    <i className="bi bi-x"></i>
+                  </Button>
+                )}
+              </InputGroup>
+            </div>
+
+            {/* Filter Switches */}
+            <div className="d-flex align-items-center gap-3 bg-light px-3 py-2 rounded-3 border">
+              <span className="fw-semibold text-secondary small">Trạng thái:</span>
+              <div className="form-check form-switch mb-0">
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  id="inAreaSwitch"
+                  checked={inArea}
+                  onChange={() => setIn(!inArea)}
+                />
+                <label className="form-check-label small fw-medium text-dark ms-1" htmlFor="inAreaSwitch">
+                  Đang trong bãi
+                </label>
+              </div>
+              <div className="form-check form-switch mb-0">
+                <input
+                  className="form-check-input"
+                  type="checkbox"
+                  id="outAreaSwitch"
+                  checked={outArea}
+                  onChange={() => setOut(!outArea)}
+                />
+                <label className="form-check-label small fw-medium text-dark ms-1" htmlFor="outAreaSwitch">
+                  Đã ra ngoài
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div className="card-body p-0">
+            <TicketsTable
+              data={currentTickets}
+              startIndex={indexOfFirstTicket}
+            />
+          </div>
+
+          {/* Footer Pagination */}
+          <div className="card-footer bg-white border-top p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div className="text-muted small">
+              Hiển thị <b>{currentTickets.length}</b> / <b>{ticketsToPaginate.length}</b> phiếu
+            </div>
+            <Pagination
+              ticketsPerPage={ticketsPerPage}
+              totalTickets={ticketsToPaginate.length}
+              paginate={paginate}
+              currentPage={currentPage}
+            />
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

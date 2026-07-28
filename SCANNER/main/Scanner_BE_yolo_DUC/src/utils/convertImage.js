@@ -6,10 +6,15 @@ function blobToImageUrl(blob) {
 }
 
 
-export const convertLicensePlateFormat = (rawPlate) => {
+const convertLicensePlateFormat = (rawPlate) => {
     if (!rawPlate) return '';
 
     return rawPlate
         .replace(/-/g, '')  // Bỏ gạch ngang
         .toLowerCase();     // Chuyển thành chữ thường
+};
+
+module.exports = {
+    blobToImageUrl,
+    convertLicensePlateFormat
 };

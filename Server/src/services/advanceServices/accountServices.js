@@ -301,35 +301,21 @@ const handleRefreshAccount = async (data) => {
 
         //check xem nguoi dung co the dang nhap ko
 
-        let userGR = await db.User.findAll({
-            // where: { userCode: data.valueLogin }
+        let user = await db.User.findOne({
             where: {
                 userCode: data.valueLogin
             },
             include: [{ model: db.Group, attribute: ["name", "description"], as: 'Group' }],
             nest: true,
         });
-        let canLogin = userGR.some(item => item.groupId === 1)
-        if (canLogin === false) {
-            //console.log('blocked');
+
+        if (!user) {
             return {
                 EM: 'Thông tin đăng nhập không chính xác',
                 EC: 0,
                 DT: ''
             }
         }
-
-        //stage 1: lấy thông tin người dùng và nhóm phân loại người dùng
-
-        let user = await db.User.findOne({
-            // where: { userCode: data.valueLogin }
-            where: {
-                userCode: data.valueLogin,
-                groupId: 1
-            },
-            include: [{ model: db.Group, attribute: ["name", "description"], as: 'Group' }],
-            nest: true,
-        });
 
         //console.log('check data user in stage 1: ', user.toJSON());
 
@@ -405,12 +391,19 @@ const handleRefreshAccount = async (data) => {
 
         //stage 5: lay thong tin ca nhan cua nguoi dung
 
-        let userDataDetail = null
+        let userDataDetail = null;
+        const isEmp = user.userCode && user.userCode.toUpperCase().startsWith("NV");
+        userDataDetail = isEmp 
+            ? await EmployeeDetail.findOne({ 'userCode': user.userCode.toString() }) 
+            : await UserDetail.findOne({ 'userCode': user.userCode.toString() });
 
-        userDataDetail = (user.userCode[0] === 'N' && user.userCode[1] === 'V') ? await EmployeeDetail.findOne({ 'userCode': user.userCode.toString() }) : await UserDetail.findOne({ 'userCode': user.userCode.toString() })
-        //console.log('check data in mogno: ', userDataDetail)
-        //, ...role.toJSON()
-        userDataFinal = { ...user.toJSON(), ...userEwalletInfo.toJSON(), ...userDataDetail.toJSON() }
+        if (!userDataDetail) {
+            userDataDetail = (await UserDetail.findOne({ 'userCode': user.userCode.toString() })) || (await EmployeeDetail.findOne({ 'userCode': user.userCode.toString() }));
+        }
+
+        let detailObj = userDataDetail ? (userDataDetail.toJSON ? userDataDetail.toJSON() : userDataDetail) : {};
+        let ewalletObj = userEwalletInfo ? (userEwalletInfo.toJSON ? userEwalletInfo.toJSON() : userEwalletInfo) : {};
+        userDataFinal = { ...user.toJSON(), ...ewalletObj, ...detailObj };
         //('check userDataFinal', userDataFinal)
 
         if (userDataFinal) {

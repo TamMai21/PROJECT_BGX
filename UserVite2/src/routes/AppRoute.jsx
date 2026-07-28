@@ -22,10 +22,10 @@ import UserRegisterFace from '../pages/UserRegisterFace/UserRegisterFace';
 import FaceRecognitionApp from '../pages/UserRegisterFace/FaceRecognitionApp';
 import UserRegisterVehicle from '../pages/RegisterVehicle/UserRegisterVehicle';
 import UserVehicleInfo from '../pages/vehicleInfo/UserVehicleInfo';
+import NotFound from '../pages/NotFound/NotFound';
 
 const AppRoute = () => {
     return (
-        // <Router>
         <Routes>
             <Route path="/" element={<UserHomepage />} />
             <Route path="/login" element={<Login />} />
@@ -40,7 +40,6 @@ const AppRoute = () => {
             <Route path="/user/homepage" element={<PrivateRoute><UserHomepage /></PrivateRoute>} />
             <Route path="/user/info" element={<PrivateRoute><UserInfo /></PrivateRoute>} />
             <Route path="/projects" element={<PrivateRoute><Project /></PrivateRoute>} />
-            {/* <Route path="/employee/manage-vehicle" element={<PrivateRoute><ManageVehicle /></PrivateRoute>} /> */}
             <Route path="/employee/manage-vehicle" element={<PrivateRoute><Scan /></PrivateRoute>} />
             <Route path="/employee/view-history-vehicle" element={<PrivateRoute><ViewHistoryVehicle /></PrivateRoute>} />
             <Route path='/employee/scan' element={<PrivateRoute><Scan /></PrivateRoute>} />
@@ -49,11 +48,9 @@ const AppRoute = () => {
             <Route path="/user/register-vehicle" element={<PrivateRoute><UserRegisterVehicle /></PrivateRoute>} />
             <Route path="/user/vehicles" element={<PrivateRoute><UserVehicleInfo /></PrivateRoute>} />
 
-
             {/* Route 404 */}
-            <Route path="*" element={<h1>404 NOT FOUND</h1>} />
+            <Route path="*" element={<NotFound />} />
         </Routes>
-        // {/* </Router> */ }
     );
 };
 

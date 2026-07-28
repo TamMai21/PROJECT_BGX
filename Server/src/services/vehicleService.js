@@ -141,82 +141,54 @@ const registerVehicle = async (vehicleData, files) => {
     try {
         console.log('🚗 Bắt đầu đăng ký phương tiện...');
 
-        // Lấy API key từ environment
-        const apiKey = process.env.PLATE_RECOGNIZER_API_KEY;
         const plateImage = files?.plateImage;
-
         if (!plateImage) {
-            return {
-                EC: -1,
-                EM: "Không tìm thấy ảnh biển số",
-                DT: null
-            };
+            return { EC: -1, EM: "Không tìm thấy ảnh biển số", DT: null };
         }
 
-        console.log(`📸 Đang nhận diện biển số từ file: ${plateImage.filename}`);
+        console.log(`📸 Xử lý ảnh biển số: ${plateImage.filename}`);
 
-        // BƯỚC 1: Forward ảnh biển số lên Plate Recognizer (chưa lưu ảnh)
-        const extractResult = await recognizePlateSimpleFromFile(plateImage, apiKey);
-
-        if (!extractResult.result) {
-            console.log('❌ Nhận diện biển số thất bại:', extractResult.text);
-
-            // Xóa các file tạm trong temp folder
-            if (files) {
-                Object.values(files).forEach(file => {
-                    if (file && fs.existsSync(file.path)) {
-                        fs.unlinkSync(file.path);
-                        console.log(`🗑️ Đã xóa file tạm: ${file.filename}`);
-                    }
-                });
-            }
-
-            return {
-                EC: -1,
-                EM: `Lỗi nhận diện biển số: ${extractResult.text}`,
-                DT: null
-            };
-        }
-
-        const extractedPlateText = extractResult.text;
-        console.log(`✅ Nhận diện thành công biển số: ${extractedPlateText}`);
-
-        // BƯỚC 2: Chuẩn hóa biển số từ input của user
+        // Chuẩn hóa biển số từ input của user
         const normalizedInputPlate = normalizeLicensePlate(vehicleData.licensePlate);
-        const normalizedExtractedPlate = normalizeLicensePlate(extractedPlateText);
-
         console.log(`🔧 Biển số nhập tay sau chuẩn hóa: ${normalizedInputPlate}`);
-        console.log(`🔧 Biển số nhận diện sau chuẩn hóa: ${normalizedExtractedPlate}`);
 
-        // BƯỚC 3: So sánh biển số nhận diện vs biển số nhập tay
-        if (normalizedInputPlate !== normalizedExtractedPlate) {
-            console.log(`❌ Biển số không khớp: Input(${normalizedInputPlate}) vs AI(${normalizedExtractedPlate})`);
+        // BƯỚC 1: Kiểm tra API key - nếu không có thì bỏ qua nhận diện AI
+        const apiKey = process.env.PLATE_RECOGNIZER_API_KEY;
+        let extractedPlateText = normalizedInputPlate; // mặc định = biển số nhập tay
 
-            // Xóa các file tạm
-            if (files) {
-                Object.values(files).forEach(file => {
-                    if (file && fs.existsSync(file.path)) {
-                        fs.unlinkSync(file.path);
-                        console.log(`🗑️ Đã xóa file tạm: ${file.filename}`);
+        if (apiKey && apiKey !== 'YOUR_API_KEY') {
+            console.log('🤖 Có API key, bắt đầu nhận diện biển số bằng AI...');
+            const extractResult = await recognizePlateSimpleFromFile(plateImage, apiKey);
+
+            if (!extractResult.result) {
+                console.log('⚠️ Nhận diện AI thất bại, bỏ qua và dùng biển số nhập tay:', extractResult.text);
+            } else {
+                extractedPlateText = extractResult.text;
+                const normalizedExtractedPlate = normalizeLicensePlate(extractedPlateText);
+                console.log(`🔧 Biển số AI sau chuẩn hóa: ${normalizedExtractedPlate}`);
+                if (normalizedInputPlate !== normalizedExtractedPlate) {
+                    console.log(`❌ Biển số không khớp: Input(${normalizedInputPlate}) vs AI(${normalizedExtractedPlate})`);
+                    if (files) {
+                        Object.values(files).forEach(file => {
+                            if (file && fs.existsSync(file.path)) fs.unlinkSync(file.path);
+                        });
                     }
-                });
-            }
-
-            return {
-                EC: -1,
-                EM: `Biển số nhập tay (${vehicleData.licensePlate}) không khớp với biển số nhận diện (${extractedPlateText})`,
-                DT: {
-                    inputPlate: vehicleData.licensePlate,
-                    recognizedPlate: extractedPlateText,
-                    normalizedInput: normalizedInputPlate,
-                    normalizedRecognized: normalizedExtractedPlate
+                    return {
+                        EC: -1,
+                        EM: `Biển số nhập tay (${vehicleData.licensePlate}) không khớp với biển số nhận diện (${extractedPlateText})`,
+                        DT: { inputPlate: vehicleData.licensePlate, recognizedPlate: extractedPlateText }
+                    };
                 }
-            };
+                console.log('✅ Biển số AI khớp với biển số nhập tay!');
+            }
+        } else {
+            console.log('⚠️ Không có API key nhận diện biển số - bỏ qua xác minh AI, tin vào biển số nhập tay');
         }
 
-        console.log('✅ Biển số khớp, tiếp tục xử lý...');
+        console.log('✅ Biển số được xác nhận, tiếp tục xử lý...');
 
-        // BƯỚC 4: Kiểm tra biển số đã tồn tại trong database
+        // BƯỚC 2: Kiểm tra biển số đã tồn tại trong database
+
         const existingVehicleInfo = await VehicleInfo.findOne({
             'vehicles.licensePlate': normalizedInputPlate
         });
@@ -564,40 +536,77 @@ const getUserVehicles = async (userCode) => {
     }
 };
 
-const deleteVehicle = async (vehicleId) => {
+const deleteVehicle = async (userCode, vehicleId) => {
     try {
-        const vehicle = await VehicleInfo.findById(vehicleId);
-
-        if (!vehicle) {
-            return {
-                EC: -1,
-                EM: "Vehicle not found",
-                DT: null
-            };
+        if (!userCode || !vehicleId) {
+            return { EC: -1, EM: 'Thiếu thông tin xóa phương tiện', DT: null };
         }
 
-        // Xóa file ảnh
-        const imagePath = path.join('uploads/plates/', vehicle.plateImage.fileName);
-        if (fs.existsSync(imagePath)) {
-            fs.unlinkSync(imagePath);
+        const vehicleInfoDoc = await VehicleInfo.findOne({ userCode: userCode });
+        if (!vehicleInfoDoc) {
+            return { EC: -1, EM: 'Không tìm thấy thông tin phương tiện', DT: null };
         }
 
-        await VehicleInfo.findByIdAndDelete(vehicleId);
+        const vehicleIndex = vehicleInfoDoc.vehicles.findIndex(v => v._id.toString() === vehicleId);
+        if (vehicleIndex === -1) {
+            return { EC: -1, EM: 'Không tìm thấy xe trong hệ thống', DT: null };
+        }
 
-        return {
-            EC: 1,
-            EM: "Vehicle deleted successfully",
-            DT: null
-        };
+        const vehicle = vehicleInfoDoc.vehicles[vehicleIndex];
+
+        // Xóa ảnh nếu có
+        if (Array.isArray(vehicle.url)) {
+            vehicle.url.forEach(imgUrl => {
+                try {
+                    const imgPath = path.join(process.cwd(), imgUrl);
+                    if (fs.existsSync(imgPath)) fs.unlinkSync(imgPath);
+                } catch (e) {}
+            });
+        }
+
+        vehicleInfoDoc.vehicles.splice(vehicleIndex, 1);
+        await vehicleInfoDoc.save();
+
+        return { EC: 1, EM: 'Xóa phương tiện thành công', DT: null };
     } catch (error) {
-        console.log("Error in deleteVehicle service:", error);
-        return {
-            EC: -1,
-            EM: "Delete failed",
-            DT: null
-        };
+        console.log('Error in deleteVehicle service:', error);
+        return { EC: -1, EM: 'Lỗi khi xóa phương tiện', DT: null };
     }
 };
+
+const updateVehicle = async (userCode, vehicleId, updateData) => {
+    try {
+        if (!userCode || !vehicleId) {
+            return { EC: -1, EM: 'Thiếu thông tin cập nhật phương tiện', DT: null };
+        }
+
+        const vehicleInfoDoc = await VehicleInfo.findOne({ userCode: userCode });
+        if (!vehicleInfoDoc) {
+            return { EC: -1, EM: 'Không tìm thấy thông tin phương tiện', DT: null };
+        }
+
+        const vehicle = vehicleInfoDoc.vehicles.id(vehicleId);
+        if (!vehicle) {
+            return { EC: -1, EM: 'Không tìm thấy xe trong hệ thống', DT: null };
+        }
+
+        // Chỉ cho phép cập nhật một số trường (không cho đổi biển số)
+        const allowedFields = ['ownerName', 'color', 'brand', 'modelCode', 'capacity', 'engineNumber', 'chassisNumber', 'address', 'issuingAuthority'];
+        allowedFields.forEach(field => {
+            if (updateData[field] !== undefined) {
+                vehicle[field] = updateData[field];
+            }
+        });
+
+        await vehicleInfoDoc.save();
+        return { EC: 1, EM: 'Cập nhật phương tiện thành công', DT: vehicle };
+    } catch (error) {
+        console.log('Error in updateVehicle service:', error);
+        return { EC: -1, EM: 'Lỗi khi cập nhật phương tiện', DT: null };
+    }
+};
+
+
 
 const recognizePlateFromFile = async (plateImageFile, apiKey) => {
     try {
@@ -975,8 +984,9 @@ export default {
     recognizePlate,
     getUserVehicles,
     deleteVehicle,
+    updateVehicle,
     liveRecognition,
     upload,
     checkVehicleIn,
     checkVehicleOut
-};
+};

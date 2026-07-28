@@ -364,6 +364,20 @@ const listFaceUsers = async (req, res) => {
   }
 };
 
+const toggleEwalletSelf = async (req, res) => {
+  try {
+    let response = await userServices.toggleEwalletSelf(req.body);
+    return res.status(200).json(response);
+  } catch (error) {
+    console.log("Error at toggleEwalletSelf in userController: ", error);
+    return res.status(500).json({
+      EM: "Lỗi server khi thay đổi trạng thái ví",
+      EC: -1,
+      DT: null,
+    });
+  }
+};
+
 module.exports = {
   getUserInfomation,
   updateUserInfo,
@@ -381,4 +395,5 @@ module.exports = {
   recognizeFace,
   clearFaceDatabase,
   listFaceUsers,
+  toggleEwalletSelf,
 };

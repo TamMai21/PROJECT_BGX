@@ -17,9 +17,9 @@ const loginEmployee = (valueLogin, password, typeLogin) => {
     }
 }
 
-const getDataUser = (user) => {
+const getDataUser = (userCode) => {
     try {
-        return axios.get("/api/user/infomation", { user })
+        return axios.post("/api/user/infomation", { userCode })
     } catch (error) {
         console.log('Error at getDataUser in userServices: ', error)
     }
@@ -166,6 +166,31 @@ const handdleRegisterVehicle = (vehicleData) => {
     }
 }
 
+const toggleSelfEwalletStatus = (userCode, status) => {
+    try {
+        return axios.put('/api/user/toggleEwalletSelf', { userCode, status });
+    } catch (error) {
+        console.log('Error at toggleSelfEwalletStatus in userServices: ', error);
+    }
+};
+
+const deleteVehicle = (userCode, vehicleId) => {
+    try {
+        return axios.delete('/api/delete', { data: { userCode, vehicleId } });
+    } catch (error) {
+        console.log('Error at deleteVehicle in userServices: ', error);
+    }
+};
+
+const updateVehicle = (userCode, vehicleId, updateData) => {
+    try {
+        return axios.put('/api/update-vehicle', { userCode, vehicleId, updateData });
+    } catch (error) {
+        console.log('Error at updateVehicle in userServices: ', error);
+    }
+};
+
+
 export {
     loginUser,
     loginEmployee,
@@ -185,5 +210,8 @@ export {
     recognizeFace,
     clearFaceDatabase,
     getAllVehicles,
-    handdleRegisterVehicle
+    handdleRegisterVehicle,
+    toggleSelfEwalletStatus,
+    deleteVehicle,
+    updateVehicle,
 }

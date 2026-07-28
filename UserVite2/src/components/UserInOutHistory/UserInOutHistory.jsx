@@ -1,111 +1,106 @@
-
-import React, { useContext, useEffect, useState } from "react";
-import Footer from "../Footer/Footer";
+import React, { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
-import { Form, Button } from "react-bootstrap";
-import parkingBackgroundCartoon from "../../resource/img/parkingBackgroundCartoon.jpg";
+import { Button } from "react-bootstrap";
 import "./ViewHistory.css";
 import TicketsTable from "./TicketsTable";
 import Pagination from "../Employee/Employee_ManageTicket/Pagination";
-import { UserContext } from '../../context/UserContext';
 import { toast } from "react-toastify";
-import { findTicketInPeriodOfTime, getAllParkingLots, getAllTicketUser } from "../../services/userServices"
+import { findTicketInPeriodOfTime, getAllParkingLots, getAllTicketUser } from "../../services/userServices";
 import { useSelector } from "react-redux";
+
 const UserInOutHistory = (props) => {
+    const user = useSelector(state => state.user);
 
-    // const { user } = useContext(UserContext);
-    const user = useSelector(state => state.user)
-
-    const [parkingLotFilter, setParkingLotFilter] = useState(1)
-    const [parkingLot, setParkingLot] = useState({})
-    const [dateFromFilter, setDateFromFilter] = useState("")
-    const [dateToFilter, setDateToFilter] = useState("");
-    const [data, setData] = useState(null);
+    const [allTickets, setAllTickets] = useState([]);
     const [filteredTickets, setFilteredTickets] = useState([]);
+    const [parkingLotList, setParkingLotList] = useState([]);
+    const [parkingLotFilter, setParkingLotFilter] = useState("ALL");
+    const [dateFromFilter, setDateFromFilter] = useState("");
+    const [dateToFilter, setDateToFilter] = useState("");
     const [currentPage, setCurrentPage] = useState(1);
-    const [ticketsPerPage] = useState(5);
+    const [ticketsPerPage] = useState(6);
+    const [loading, setLoading] = useState(false);
 
-    // Thông tin về nhân viên và bãi giữ xe được giao
-    // const [employeeData, setEmployeeData] = useState(null);
-    // const handleGetInforEmployee = async () => {
-    //     try {
-    //         // In ra userCode
-    //         // console.log("User code:", user.userData.userData.userCode);
-    //         const response1 = await getEmployee(user.userData.userData.userCode);
-    //         setEmployeeData(response1);
-    //     } catch (error) {
-    //         console.error("Error fetching employee data 1:", error);
-    //     }
-    // };
-
-    // Lấy thông tất cả phiếu gửi
+    // 1. Fetch All User Tickets
     const fetchTickets = async () => {
+        setLoading(true);
         try {
-            let userCode = user.userData.userData.userCode;
             const response = await getAllTicketUser(user);
-            console.log("response ticket:", response);
-            response.DT.map((item, index) => {
-                // console.log('item', index, item.price);
-            })
-            // setData(response);
-            setFilteredTickets(response.DT)
-            //handleGetInforEmployee();
+            if (response && response.DT) {
+                setAllTickets(response.DT);
+                setFilteredTickets(response.DT);
+            }
         } catch (error) {
             console.error("Error at fetchTickets in ViewHistory:", error);
+        } finally {
+            setLoading(false);
         }
     };
 
+    // 2. Fetch Dynamic Parking Lots List from DB
     const fetchAllParkingLots = async () => {
-        let response = await getAllParkingLots()
-        if (response && +response.EC === 1) {
-            // console.log('pakinglot: ', response.DT);
-            setParkingLot(response.DT)
+        try {
+            let response = await getAllParkingLots();
+            if (response && +response.EC === 1) {
+                setParkingLotList(response.DT || []);
+            }
+        } catch (err) {
+            console.error("Error fetching parking lots:", err);
         }
-    }
-
-    // useEffect(() => {
-    //     if (data) {
-    //         let combinedTickets = data.DT.combinedTickets;
-    //         let mongoTickets = data.DT.mongoTickets;
-    //         let newFilteredTickets = [];
-
-    //         if (inArea && outArea) {
-    //             newFilteredTickets = [
-    //                 ...combinedTickets,
-    //                 ...mongoTickets,
-    //             ];
-    //         } else if (inArea) {
-    //             newFilteredTickets = [
-    //                 ...combinedTickets.filter(ticket => ticket.createdAt === ticket.updatedAt),
-    //                 ...mongoTickets.filter(ticket => ticket.createdAt === ticket.updatedAt),
-    //             ];
-    //         } else if (outArea) {
-    //             newFilteredTickets = [
-    //                 ...combinedTickets.filter(ticket => ticket.createdAt !== ticket.updatedAt),
-    //                 ...mongoTickets.filter(ticket => ticket.createdAt !== ticket.updatedAt),
-    //             ];
-    //         } else {
-    //             toast.warning("Không có phiếu gửi nào");
-    //         }
-
-    //         setFilteredTickets(newFilteredTickets);
-    //     }
-    // }, [inArea, outArea, data]);
+    };
 
     useEffect(() => {
-        // console.log('run here1');
         fetchTickets();
-        fetchAllParkingLots()
+        fetchAllParkingLots();
     }, []);
 
+    // 3. Dynamic Filtering (Auto update on selection change)
+    useEffect(() => {
+        let filtered = [...allTickets];
+
+        // Filter by Parking Lot ID if not "ALL"
+        if (parkingLotFilter && parkingLotFilter !== "ALL") {
+            filtered = filtered.filter(ticket => {
+                const id = ticket.parkingLotId 
+                    || ticket.ParkingLot?.parkingLotId 
+                    || ticket.ParkingLot?.id;
+                return String(id) === String(parkingLotFilter);
+            });
+        }
+
+        // Filter by Date From
+        if (dateFromFilter) {
+            const fromDate = new Date(dateFromFilter);
+            fromDate.setHours(0, 0, 0, 0);
+            filtered = filtered.filter(ticket => {
+                const ticketDate = new Date(ticket.createdAt || ticket.timeIn);
+                return ticketDate >= fromDate;
+            });
+        }
+
+        // Filter by Date To
+        if (dateToFilter) {
+            const toDate = new Date(dateToFilter);
+            toDate.setHours(23, 59, 59, 999);
+            filtered = filtered.filter(ticket => {
+                const ticketDate = new Date(ticket.createdAt || ticket.timeIn);
+                return ticketDate <= toDate;
+            });
+        }
+
+        setFilteredTickets(filtered);
+        setCurrentPage(1);
+    }, [allTickets, parkingLotFilter, dateFromFilter, dateToFilter]);
 
     const formattedTickets = filteredTickets.map(ticket => ({
-        id: ticket.id,
-        licensePlate: ticket.licensePlate || ticket.Vehicle.license_plate,
-        parkingLot: ticket.ParkingLot.description,
-        checkInTime: new Date(ticket.createdAt).toLocaleString(),
-        checkOutTime: new Date(ticket.updatedAt).getTime() === new Date(ticket.createdAt).getTime() ? "" : new Date(ticket.updatedAt).toLocaleString(),
-        price: ticket.price
+        id: ticket.id || ticket._id,
+        licensePlate: ticket.licensePlate || ticket.Vehicle?.license_plate || ticket.vehicle?.plate || "N/A",
+        parkingLot: ticket.ParkingLot?.description || ticket.parkingLotName || "Bãi đỗ chính",
+        checkInTime: ticket.createdAt ? new Date(ticket.createdAt).toLocaleString('vi-VN') : (ticket.timeIn ? new Date(ticket.timeIn).toLocaleString('vi-VN') : "-"),
+        checkOutTime: ticket.updatedAt && new Date(ticket.updatedAt).getTime() !== new Date(ticket.createdAt).getTime() 
+            ? new Date(ticket.updatedAt).toLocaleString('vi-VN') 
+            : (ticket.timeOut ? new Date(ticket.timeOut).toLocaleString('vi-VN') : "Đang trong bãi"),
+        price: ticket.price ? `${ticket.price.toLocaleString('vi-VN')} đ` : "Miễn phí"
     }));
 
     const indexOfLastTicket = currentPage * ticketsPerPage;
@@ -121,157 +116,154 @@ const UserInOutHistory = (props) => {
         }
     };
 
-
-    // const findTicketInOnePeriodOfTime = async (dateFromFilter, dateToFilter) => {
-    //     try {
-    //         let response = await findTicketInPeriodOfTime(dateFromFilter, dateToFilter)
-    //     } catch (error) {
-    //         console.error("Error at fetchTickets in ViewHistory:", error);
-    //     }
-    // };
-
-
-
     const handleSearch = async () => {
-
-
         if ((dateFromFilter && !dateToFilter) || (!dateFromFilter && dateToFilter)) {
-            toast.error("Hãy nhập đầy đủ ngày để lọc")
+            toast.error("Vui lòng chọn đầy đủ Từ ngày và Đến ngày để lọc");
             return;
         }
 
-        // console.log('DateFrom: ', dateFromFilter, "DateTo: ", dateToFilter, 'place to find: ', parkingLotFilter);
-        let response = await findTicketInPeriodOfTime({ dateFromFilter, dateToFilter, user, parkingLotFilter })
-        // console.log('response: ', response.DT);
-        setFilteredTickets(response.DT)
-        // if (licensePlate === "") {
-        //     toast.warning("Vui lòng nhập mã phiếu gửi");
-        //     return;
-        // } else if (inArea && outArea) {
-        //     findTicketByLicensePlate(licensePlate);
-        // } else if (inArea) {
-        //     findTicketByLicensePlateInArea(licensePlate);
-        // } else if (outArea) {
-        //     findTicketByLicensePlateOutArea(licensePlate);
-        // } else {
-        //     setData(null);
-        //     toast.warning("Không có phiếu gửi nào");
-        //     return;
-        // }
+        setLoading(true);
+        try {
+            let response = await findTicketInPeriodOfTime({ dateFromFilter, dateToFilter, user, parkingLotFilter });
+            if (response && response.DT) {
+                setFilteredTickets(response.DT);
+                setCurrentPage(1);
+            }
+        } catch (error) {
+            console.error("Error at findTicketInPeriodOfTime:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleReset = () => {
+        setParkingLotFilter("ALL");
+        setDateFromFilter("");
+        setDateToFilter("");
+        fetchTickets();
     };
 
     return (
-        <>
-            <div>
-                <Helmet>
-                    <title>Lịch sử ra vào</title>
-                </Helmet>
-                <main style={{ backgroundImage: `url(${parkingBackgroundCartoon})` }}>
-                    <div className="container my-5">
-                        <Form
-                            style={{
-                                borderStyle: "solid",
-                                backgroundColor: "rgba(255, 255, 255, 0.7)",
-                                backdropFilter: "blur(10px)",
-                                margin: "auto",
-                                padding: "2.5%",
-                            }}
-                        >
-                            <h3 className="mb-4">Lịch sử xe ra vào</h3>
-                            <section>
-                                <div className="container-xl">
-                                    <div className="table-responsive">
-                                        <div className="table-wrapper" style={{ minHeight: "50%" }}>
-                                            <div className="table-title">
-                                                <div className="row">
-                                                    <div className="col-4">
-                                                        <h2>
-                                                            Lịch sử ra vào<b> gần đây</b>
-                                                        </h2>
-                                                    </div>
-                                                    <div className="col-8">
-                                                        <div style={{ width: "100%", padding: "0% 1%" }}>
-                                                            <div className="form-group d-flex justify-content-evenly">
-                                                                <select
-                                                                    className='form-control form-select' onChange={(event) => { setParkingLotFilter(event.target.value) }}>
-                                                                    {parkingLot.length > 0 &&
-                                                                        parkingLot.map((item, index) => {
-                                                                            return (
-                                                                                <option key={`group-${index}`} value={item.parkingLotId}>{item.description} - {item.parkingLotName}</option>
-                                                                            )
-                                                                        })
-                                                                    }
-                                                                </select>
-                                                                <label style={{ padding: "1%" }}>Từ ngày</label>
-                                                                <input
-                                                                    type="date"
-                                                                    // name="findUserById"
-                                                                    // id="findUserById"
-                                                                    //value={licensePlate}
-                                                                    onChange={(e) =>
-                                                                        setDateFromFilter(e.target.value)
-                                                                    }
-                                                                    placeholder="Từ ngày"
-                                                                    style={{ padding: "1%" }}
-                                                                    max={new Date().toISOString().split("T")[0]}
-                                                                />
-                                                                <label style={{ padding: "1%" }}>Đến ngày</label>
-                                                                <input
-                                                                    type="date"
-                                                                    // name="findUserById"
-                                                                    // id="findUserById"
-                                                                    //value={licensePlate}
-                                                                    onChange={(e) =>
-                                                                        setDateToFilter(e.target.value)
-                                                                    }
-                                                                    placeholder="Đến ngày"
-                                                                    style={{ padding: "1%" }}
-                                                                    max={new Date().toISOString().split("T")[0]}
-                                                                />
-                                                                <Button
-                                                                    className="btn btn-primary"
-                                                                    type="button"
-                                                                    onClick={(e) => {
-                                                                        handleSearch();
-                                                                    }}
-                                                                    style={{ marginLeft: "0", padding: "2%" }}
-                                                                >
-                                                                    Lọc
-                                                                </Button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            {filteredTickets ? (
-                                                <TicketsTable data={currentTickets} />
-                                            ) : (
-                                                <p>Loading...</p>
-                                            )}
+        <div className="user-inout-history-page py-4">
+            <Helmet>
+                <title>SmartPark - Lịch Sử Xe Ra Vào</title>
+            </Helmet>
 
-                                            <div className="d-flex justify-content-between w-100">
-                                                <div className="hint-text">
-                                                    Hiển thị <b>{currentTickets.length}</b> của{" "}
-                                                    <b>{formattedTickets.length}</b> phiếu
-                                                </div>
-                                                <Pagination
-                                                    ticketsPerPage={ticketsPerPage}
-                                                    totalTickets={formattedTickets.length}
-                                                    paginate={paginate}
-                                                    currentPage={currentPage}
-                                                />
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </section>
-                        </Form>
+            <div className="container">
+                {/* Header Card */}
+                <div className="page-header-card mb-4 p-4 rounded-4 shadow-sm bg-white border d-flex justify-content-between align-items-center flex-wrap gap-3">
+                    <div>
+                        <h3 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+                            <i className="bi bi-clock-history text-primary"></i>
+                            Lịch sử xe ra vào của tôi
+                        </h3>
+                        <p className="text-muted mb-0 small">
+                            Theo dõi thời gian ra/vào bãi và chi phí dịch vụ gửi xe của cá nhân
+                        </p>
                     </div>
-                </main>
-                {/* <Footer /> */}
+                    <div className="d-flex align-items-center gap-2">
+                        <span className="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill fw-semibold">
+                            Hiển thị: {filteredTickets.length} / {allTickets.length} phiếu
+                        </span>
+                    </div>
+                </div>
+
+                {/* Main Filter & Table Card */}
+                <div className="card shadow-sm border-0 rounded-4 overflow-hidden">
+                    {/* Dynamic Filter Section */}
+                    <div className="card-header bg-white border-bottom p-3 p-md-4">
+                        <div className="row g-3 align-items-end">
+                            <div className="col-12 col-md-4">
+                                <label className="form-label text-secondary fw-semibold small mb-1">Khu vực bãi xe:</label>
+                                <select
+                                    className="form-select bg-light"
+                                    value={parkingLotFilter}
+                                    onChange={(e) => setParkingLotFilter(e.target.value)}
+                                >
+                                    <option value="ALL">-- Tất cả khu vực bãi xe --</option>
+                                    {parkingLotList && parkingLotList.length > 0 && (
+                                        parkingLotList.map((item, index) => (
+                                            <option key={index} value={item.parkingLotId}>
+                                                {item.description} - {item.parkingLotName}
+                                            </option>
+                                        ))
+                                    )}
+                                </select>
+                            </div>
+
+                            <div className="col-6 col-md-3">
+                                <label className="form-label text-secondary fw-semibold small mb-1">Từ ngày:</label>
+                                <input
+                                    type="date"
+                                    className="form-control bg-light"
+                                    value={dateFromFilter}
+                                    onChange={(e) => setDateFromFilter(e.target.value)}
+                                    max={new Date().toISOString().split("T")[0]}
+                                />
+                            </div>
+
+                            <div className="col-6 col-md-3">
+                                <label className="form-label text-secondary fw-semibold small mb-1">Đến ngày:</label>
+                                <input
+                                    type="date"
+                                    className="form-control bg-light"
+                                    value={dateToFilter}
+                                    onChange={(e) => setDateToFilter(e.target.value)}
+                                    max={new Date().toISOString().split("T")[0]}
+                                />
+                            </div>
+
+                            <div className="col-12 col-md-2 d-flex gap-2">
+                                <Button
+                                    variant="primary"
+                                    className="w-100 fw-semibold d-flex align-items-center justify-content-center gap-1"
+                                    onClick={handleSearch}
+                                >
+                                    <i className="bi bi-funnel-fill"></i>
+                                    Lọc
+                                </Button>
+                                {(parkingLotFilter !== "ALL" || dateFromFilter || dateToFilter) && (
+                                    <Button
+                                        variant="light"
+                                        className="border text-secondary"
+                                        onClick={handleReset}
+                                        title="Đặt lại bộ lọc"
+                                    >
+                                        <i className="bi bi-arrow-counterclockwise"></i>
+                                    </Button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Table Body */}
+                    <div className="card-body p-0">
+                        {loading ? (
+                            <div className="text-center py-5">
+                                <div className="spinner-border text-primary" role="status"></div>
+                                <div className="text-muted mt-2 small">Đang tải dữ liệu...</div>
+                            </div>
+                        ) : (
+                            <TicketsTable data={currentTickets} startIndex={indexOfFirstTicket} />
+                        )}
+                    </div>
+
+                    {/* Footer Pagination */}
+                    <div className="card-footer bg-white border-top p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                        <div className="text-muted small">
+                            Hiển thị <b>{currentTickets.length}</b> / <b>{formattedTickets.length}</b> phiếu
+                        </div>
+                        <Pagination
+                            ticketsPerPage={ticketsPerPage}
+                            totalTickets={formattedTickets.length}
+                            paginate={paginate}
+                            currentPage={currentPage}
+                        />
+                    </div>
+                </div>
             </div>
-        </>
+        </div>
     );
-}
+};
 
 export default UserInOutHistory;

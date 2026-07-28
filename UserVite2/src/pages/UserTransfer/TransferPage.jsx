@@ -1,6 +1,5 @@
 import React, { useState } from "react";
-import { Button, Form, Card, Modal } from "react-bootstrap";
-import { FaExchangeAlt } from "react-icons/fa";
+import { Button, Form, Card, Modal, InputGroup, Badge, Container, Row, Col } from "react-bootstrap";
 import { useSelector } from "react-redux";
 import { formatNumberBalance } from "../../utils/format";
 import {
@@ -9,143 +8,131 @@ import {
   checkPassword,
 } from "../../services/userServices";
 import { toast } from "react-toastify";
+import { useNavigate } from "react-router-dom";
+import { Helmet } from "react-helmet-async";
+import "./TransferPage.css";
 
 const TransferPage = () => {
   const [showModal, setShowModal] = useState(false);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const user = useSelector((state) => state.user);
+  const navigate = useNavigate();
+
   const [recipientId, setRecipientId] = useState("");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
+  const [loading, setLoading] = useState(false);
+
   const handleTransfer = (e) => {
     e.preventDefault();
-    console.log("Người gửi:", user?.userData?.userData?.userCode);
-    console.log("Chuyển tiền đến:", recipientId);
-    console.log("Số tiền:", amount);
-    console.log("Mô tả:", description);
 
-    // Kiểm tra xem người nhận có tồn tại không
-    if (!recipientId) {
+    if (!recipientId.trim()) {
       toast.error("Vui lòng nhập mã tài khoản người nhận.");
       return;
     }
-    if (recipientId === user?.userData?.userData?.userCode) {
-      toast.error("Không thể chuyển tiền cho chính mình.");
+
+    const currentSenderCode = user?.userData?.userCode 
+      || user?.userData?.userData?.userCode 
+      || user?.account?.userCode;
+
+    if (recipientId.trim() === currentSenderCode) {
+      toast.error("Không thể tự chuyển tiền cho chính mình.");
       return;
     }
 
-    const parsedAmount = parseInt(amount);
-
-    // Kiểm tra số tiền hợp lệ
+    const parsedAmount = parseInt(amount, 10);
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      toast.error("Số tiền phải là số hợp lệ và lớn hơn 0.");
+      toast.error("Số tiền chuyển phải là số hợp lệ lớn hơn 0.");
       return;
     }
 
-    // Kiểm tra số dư
-    if (parsedAmount > user?.userData?.userData?.balance) {
+    const currentBalance = user?.userData?.userData?.balance || user?.userData?.balance || 0;
+    if (parsedAmount > currentBalance) {
       toast.error("Số dư tài khoản không đủ để thực hiện giao dịch này.");
       return;
     }
 
-    // Kiểm tra người nhận có tồn tại không
-    checkAccountExist(recipientId)
+    setLoading(true);
+    checkAccountExist(recipientId.trim())
       .then((response) => {
-        console.log("Kết quả kiểm tra tài khoản:", response);
-
         const { EC, EM, DT } = response || {};
-
         if (EC !== 1 || DT !== true) {
           toast.error(EM || "Tài khoản người nhận không tồn tại.");
           return;
         }
-
-        // Nếu tài khoản tồn tại thì xử lý tiếp
-        // processTransfer(parsedAmount);
         setAmount(parsedAmount);
         setShowModal(true);
       })
       .catch((error) => {
         console.error("Lỗi khi kiểm tra tài khoản:", error);
         toast.error("Đã xảy ra lỗi khi kiểm tra tài khoản người nhận.");
+      })
+      .finally(() => {
+        setLoading(false);
       });
   };
 
   const processTransfer = (parsedAmount, password) => {
-    const senderId = user?.userData?.userData?.userCode;
-    console.log("account", senderId);
-    console.log("password", password);
+    const senderId = user?.userData?.userCode 
+      || user?.userData?.userData?.userCode 
+      || user?.account?.userCode;
+
+    setLoading(true);
     checkPassword({ userCode: senderId, password })
       .then((response) => {
-        console.log("Kết quả kiểm tra mật khẩu:", response);
         const { EC, EM } = response || {};
-
         if (EC !== 1) {
           toast.error(EM || "Mật khẩu không đúng.");
           return;
         }
 
-        // Nếu mật khẩu đúng thì tiếp tục chuyển tiền
         const data = {
           senderEwalletId: senderId,
-          receiverEwalletId: recipientId,
+          receiverEwalletId: recipientId.trim(),
           amount: parsedAmount,
-          description: description,
+          description: description || "Chuyển tiền ví SmartPark Pay",
           password: password,
         };
 
         transferMoney(data)
-          .then((response) => {
-            const { EM, EC } = response;
-
-            if (EC === 1) {
+          .then((res) => {
+            const { EM: resEM, EC: resEC } = res;
+            if (resEC === 1) {
               toast.success("Chuyển tiền thành công!");
 
               const notifications = [
                 {
-                  userId: recipientId, // Người nhận
+                  userId: recipientId.trim(),
                   title: "Bạn đã nhận được tiền!",
-                  message: `Bạn vừa nhận được ${parsedAmount} từ người dùng ${senderId}`,
+                  message: `Bạn vừa nhận được ${parsedAmount.toLocaleString('vi-VN')} VNĐ từ tài khoản ${senderId}`,
                   type: "transfer",
                 },
                 {
-                  userId: senderId, // Người gửi
+                  userId: senderId,
                   title: "Chuyển tiền thành công",
-                  message: `Bạn đã chuyển ${parsedAmount} đến người dùng ${recipientId}`,
+                  message: `Bạn đã chuyển thành công ${parsedAmount.toLocaleString('vi-VN')} VNĐ đến tài khoản ${recipientId.trim()}`,
                   type: "transfer",
                 },
               ];
 
-              // Gửi tất cả thông báo song song
               Promise.all(
                 notifications.map((noti) =>
                   fetch("http://localhost:3001/api/notifications", {
                     method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                    },
+                    headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(noti),
                   })
-                    .then((res) => {
-                      if (!res.ok)
-                        throw new Error("Network response was not ok");
-                      return res.json();
-                    })
-                    .then((data) => {
-                      console.log("✅ Notification sent:", data);
-                    })
-                    .catch((error) => {
-                      console.error("❌ Error sending notification:", error);
-                    })
                 )
               ).finally(() => {
-                window.location.reload();
+                setTimeout(() => {
+                  navigate("/user/ewalletInfo");
+                }, 1000);
               });
             } else {
-              toast.error("Chuyển tiền thất bại: " + EM);
+              toast.error("Chuyển tiền thất bại: " + resEM);
             }
           })
-
           .catch((error) => {
             console.error("Lỗi khi chuyển tiền:", error);
             toast.error("Đã xảy ra lỗi khi chuyển tiền.");
@@ -154,97 +141,177 @@ const TransferPage = () => {
       .catch((error) => {
         console.error("Lỗi khi kiểm tra mật khẩu:", error);
         toast.error("Đã xảy ra lỗi khi kiểm tra mật khẩu.");
+      })
+      .finally(() => {
+        setLoading(false);
       });
   };
 
+  const handleQuickAmount = (val) => {
+    setAmount(val);
+  };
+
+  const userBalance = user?.userData?.userData?.balance || user?.userData?.balance || 0;
+
   return (
-    <main>
-      <div className="container my-3">
-        <div className="container chucNangQL p-3">
-          <div className="row">
-            <div className="col-md-8 offset-md-2">
-              <Card
-                style={{
-                  border: "none",
-                  boxShadow: "0 2px 8px rgba(0,0,0,0.1)",
-                }}
-              >
-                <Card.Body>
-                  <h4 className="mb-4">Chuyển tiền</h4>
-                  <p className="text-muted">
-                    Số dư hiện tại:{" "}
-                    {formatNumberBalance(user?.userData?.userData?.balance)} VNĐ
-                  </p>
-                  <Form onSubmit={handleTransfer}>
-                    <Form.Group className="mb-3">
-                      <Form.Label>Mã tài khoản người nhận</Form.Label>
+    <div className="transfer-page py-4">
+      <Helmet>
+        <title>SmartPark - Chuyển Tiền Ví</title>
+      </Helmet>
+
+      <Container>
+        {/* Page Header */}
+        <div className="mb-4">
+          <button
+            className="btn btn-link text-decoration-none text-secondary p-0 mb-2 small fw-medium"
+            onClick={() => navigate("/user/ewalletInfo")}
+          >
+            &larr; Quay lại Ví điện tử
+          </button>
+          <h4 className="fw-bold text-dark mb-1">Chuyển tiền nội bộ SmartPark Pay</h4>
+          <p className="text-secondary small mb-0">
+            Chuyển tiền tức thì 24/7 giữa các tài khoản người dùng trong hệ thống
+          </p>
+        </div>
+
+        <Row className="justify-content-center">
+          <Col lg={7} md={9}>
+            <Card className="border-0 shadow-sm rounded-3">
+              <Card.Body className="p-4">
+                {/* Balance Info */}
+                <div className="d-flex justify-content-between align-items-center bg-light p-3 rounded-3 mb-4 border">
+                  <span className="text-secondary small fw-medium">Số dư ví khả dụng:</span>
+                  <span className="fw-bold text-primary fs-5">
+                    {formatNumberBalance(userBalance)} VNĐ
+                  </span>
+                </div>
+
+                <Form onSubmit={handleTransfer}>
+                  {/* Recipient Account Code */}
+                  <Form.Group className="mb-3">
+                    <Form.Label className="small text-secondary fw-semibold">Mã tài khoản người nhận *</Form.Label>
+                    <InputGroup>
+                      <InputGroup.Text className="bg-light text-secondary">
+                        <i className="bi bi-person-badge"></i>
+                      </InputGroup.Text>
                       <Form.Control
                         type="text"
-                        placeholder="Nhập mã tài khoản"
+                        placeholder="Nhập mã tài khoản (VD: SV123456)..."
                         value={recipientId}
                         onChange={(e) => setRecipientId(e.target.value)}
                         required
+                        className="fw-medium"
                       />
-                    </Form.Group>
+                    </InputGroup>
+                  </Form.Group>
 
-                    <Form.Group className="mb-3">
-                      <Form.Label>Số tiền</Form.Label>
+                  {/* Transfer Amount */}
+                  <Form.Group className="mb-3">
+                    <Form.Label className="small text-secondary fw-semibold">Số tiền chuyển (VNĐ) *</Form.Label>
+                    <InputGroup>
                       <Form.Control
                         type="number"
-                        placeholder="Nhập số tiền (VNĐ)"
+                        placeholder="Nhập số tiền..."
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
                         min="1000"
                         required
+                        className="fw-bold"
                       />
-                    </Form.Group>
+                      <InputGroup.Text className="bg-light text-secondary fw-semibold">VNĐ</InputGroup.Text>
+                    </InputGroup>
+                  </Form.Group>
 
-                    <Form.Group className="mb-3">
-                      <Form.Label>Mô tả</Form.Label>
-                      <Form.Control
-                        as="textarea"
-                        rows={2}
-                        placeholder="Nội dung chuyển tiền"
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                      />
-                    </Form.Group>
-
-                    <div className="text-end">
-                      <Button variant="dark" type="submit">
-                        <FaExchangeAlt className="me-2" />
-                        Xác nhận chuyển tiền
+                  {/* Quick Preset Buttons */}
+                  <div className="d-flex flex-wrap gap-2 mb-3">
+                    {["20000", "50000", "100000", "200000"].map((val) => (
+                      <Button
+                        key={val}
+                        variant={amount === val ? "primary" : "outline-secondary"}
+                        size="sm"
+                        className="rounded-2 px-3 fw-medium"
+                        onClick={() => handleQuickAmount(val)}
+                      >
+                        {parseInt(val, 10).toLocaleString("vi-VN")} đ
                       </Button>
-                    </div>
-                  </Form>
-                </Card.Body>
-              </Card>
-            </div>
-          </div>
-        </div>
-      </div>
+                    ))}
+                  </div>
 
-      <Modal show={showModal} onHide={() => setShowModal(false)}>
-        <Modal.Header closeButton>
-          <Modal.Title>Xác nhận chuyển tiền</Modal.Title>
+                  {/* Description */}
+                  <Form.Group className="mb-4">
+                    <Form.Label className="small text-secondary fw-semibold">Nội dung chuyển tiền</Form.Label>
+                    <Form.Control
+                      as="textarea"
+                      rows={2}
+                      placeholder="Nhập lời nhắn chuyển tiền (Không bắt buộc)..."
+                      value={description}
+                      onChange={(e) => setDescription(e.target.value)}
+                    />
+                  </Form.Group>
+
+                  {/* Submit Button */}
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    disabled={loading}
+                    className="w-100 py-2.5 fw-bold rounded-2 shadow-sm d-flex align-items-center justify-content-center gap-2"
+                  >
+                    {loading ? (
+                      <>
+                        <span className="spinner-border spinner-border-sm" role="status"></span>
+                        Đang xử lý...
+                      </>
+                    ) : (
+                      <>
+                        <i className="bi bi-send-fill"></i>
+                        Xác nhận thông tin chuyển tiền
+                      </>
+                    )}
+                  </Button>
+                </Form>
+              </Card.Body>
+            </Card>
+          </Col>
+        </Row>
+      </Container>
+
+      {/* Password Confirmation Modal */}
+      <Modal show={showModal} onHide={() => setShowModal(false)} centered className="modal-edit">
+        <Modal.Header closeButton className="bg-light">
+          <Modal.Title className="fw-bold fs-6 text-dark">
+            Xác nhận mật khẩu giao dịch
+          </Modal.Title>
         </Modal.Header>
-        <Modal.Body>
+        <Modal.Body className="p-4">
+          <div className="alert alert-info border-0 rounded-3 small mb-3">
+            Giao dịch chuyển <b>{parseInt(amount || "0", 10).toLocaleString("vi-VN")} VNĐ</b> đến tài khoản <b>{recipientId}</b>.
+          </div>
           <Form.Group>
-            <Form.Label>Nhập mật khẩu để xác nhận</Form.Label>
-            <Form.Control
-              type="password"
-              placeholder="Mật khẩu"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
+            <Form.Label className="small text-secondary fw-semibold">Nhập mật khẩu tài khoản của bạn</Form.Label>
+            <InputGroup>
+              <Form.Control
+                type={showPassword ? "text" : "password"}
+                placeholder="Mật khẩu của bạn..."
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+              <Button
+                variant="outline-secondary"
+                onClick={() => setShowPassword(!showPassword)}
+              >
+                <i className={`bi ${showPassword ? "bi-eye-slash-fill" : "bi-eye-fill"}`}></i>
+              </Button>
+            </InputGroup>
           </Form.Group>
         </Modal.Body>
         <Modal.Footer>
-          <Button variant="secondary" onClick={() => setShowModal(false)}>
+          <Button variant="secondary" className="rounded-2 px-3" onClick={() => setShowModal(false)}>
             Hủy
           </Button>
           <Button
             variant="primary"
+            className="rounded-2 px-4 fw-bold"
+            disabled={loading}
             onClick={() => {
               if (!password) {
                 toast.error("Vui lòng nhập mật khẩu.");
@@ -254,11 +321,11 @@ const TransferPage = () => {
               processTransfer(amount, password);
             }}
           >
-            Xác nhận
+            {loading ? "Đang xử lý..." : "Xác nhận chuyển"}
           </Button>
         </Modal.Footer>
       </Modal>
-    </main>
+    </div>
   );
 };
 

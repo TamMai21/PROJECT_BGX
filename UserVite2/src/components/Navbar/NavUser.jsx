@@ -1,137 +1,126 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useSelector } from 'react-redux';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { NavDropdown } from 'react-bootstrap';
 
 const NavUser = (props) => {
     const user = useSelector(state => state.user);
+    const location = useLocation();
+    const currentPath = location.pathname;
 
-    let [isUserOrEmp, setIsUserOrEmp] = useState('');
+    const userCode = props.userCode
+        || user?.userData?.userCode 
+        || user?.userData?.userData?.userCode 
+        || user?.account?.userCode 
+        || "";
 
-    isUserOrEmp = props.whoIsLogging ? props.whoIsLogging : user?.userData?.groupWithRoles?.name;
+    const groupName = props.whoIsLogging 
+        || user?.account?.groupWithRoles?.name 
+        || user?.userData?.groupWithRoles?.name 
+        || user?.userData?.Group?.name 
+        || user?.userData?.userData?.Group?.name 
+        || "";
 
-    if (isUserOrEmp)
-        return (
-            <>
-                {/* {console.log('check isUser: ', isUserOrEmp)} */}
-                {isUserOrEmp === "Client" ?
-                    <section className="option w-100 d-flex d-none d-lg-block">
-                        <div className="option w-100">
-                            <ul className="nav d-flex justify-content-evenly" style={{ paddingTop: '2%', paddingBottom: '2%' }}>
-                                <li className="nav-item" id="navigator">
-                                    <Link to="/" className="nav-link activated fw-semibold fs-5" id="lined" data-bs-placement="bottom" data-bs-toggle="tooltip" title="Trang chủ.">
-                                        <i className="bi bi-house me-2"></i>
-                                        Trang chủ
-                                    </Link>
-                                </li>
-                                <li className="nav-item" id="navigator">
-                                    <div className="dropdown">
-                                        <button type="button" className="btn btn-light hoverable dropdown-toggle fw-semibold fs-5" data-bs-toggle="dropdown" title="Tùy chọn">
-                                            <i className="bi bi-car-front me-2"></i>
-                                            Bãi giữ xe
-                                        </button>
-                                        <ul className="dropdown-menu">
-                                            <li>
-                                                <Link className="dropdown-item fw-medium" to="#">
-                                                    <i className="bi bi-search me-2 text-success"></i>
-                                                    Xem chỗ còn trống
-                                                </Link>
-                                            </li>
-                                            <li>
-                                                <Link className="dropdown-item fw-medium" to="#">
-                                                    <i className="bi bi-geo-alt me-2 text-warning"></i>
-                                                    Xem vị trí phương tiện
-                                                </Link>
-                                            </li>
-                                            <li>
-                                                <Link className="dropdown-item fw-medium" to="/user/historyInOut">
-                                                    <i className="bi bi-clock-history me-2 text-info"></i>
-                                                    Xem lịch sử ra vào
-                                                </Link>
-                                            </li>
-                                        </ul>
-                                    </div>
-                                </li>
-                                <li className="nav-item" id="navigator">
-                                    <div className="dropdown">
-                                        <button type="button" className="btn btn-light hoverable dropdown-toggle fw-semibold fs-5" data-bs-toggle="dropdown" title="Tùy chọn">
-                                            <i className="bi bi-wallet2 me-2"></i>
-                                            Ví điện tử
-                                        </button>
-                                        <ul className="dropdown-menu">
-                                            <li>
-                                                <Link className="dropdown-item fw-medium" to="/user/ewalletInfo">
-                                                    <i className="bi bi-info-circle me-2 text-primary"></i>
-                                                    Thông tin ví điện tử
-                                                </Link>
-                                            </li>
-                                        </ul>
-                                    </div>
-                                </li>
-                                <li className="nav-item" id="navigator">
-                                    <div className="dropdown">
-                                        <button type="button" className="btn btn-light hoverable dropdown-toggle fw-semibold fs-5" data-bs-toggle="dropdown" title="Tùy chọn">
-                                            <i className="bi bi-wallet2 me-2"></i>
-                                            Phương tiện đăng ký
-                                        </button>
-                                        <ul className="dropdown-menu">
-                                            <li>
-                                                <Link className="dropdown-item fw-medium" to="/user/vehicles">
-                                                    <i className="bi bi-info-circle me-2 text-primary"></i>
-                                                    Phương tiện của tôi
-                                                </Link>
-                                            </li>
-                                        </ul>
-                                    </div>
-                                </li>
-                            </ul>
-                        </div>
-                    </section>
-                    :
-                    <section className="option w-100 d-flex d-none d-lg-block">
-                        <div className="option w-100">
-                            <ul className="nav d-flex justify-content-evenly" style={{ paddingTop: '2%', paddingBottom: '2%' }}>
-                                <li className="nav-item" id="navigator">
-                                    <Link to="/" className="nav-link activated fw-semibold fs-5" id="lined" data-bs-placement="bottom" data-bs-toggle="tooltip" title="Trang chủ.">
-                                        <i className="bi bi-house me-2"></i>
-                                        Trang chủ
-                                    </Link>
-                                </li>
-                                <li className="nav-item" id="navigator">
-                                    <div className="dropdown">
-                                        <button type="button" className="btn btn-light hoverable dropdown-toggle fw-semibold fs-5" data-bs-toggle="dropdown" title="Tùy chọn">
-                                            <i className="bi bi-gear me-2"></i>
-                                            Quản lý bãi xe
-                                        </button>
-                                        <ul className="dropdown-menu">
-                                            <li>
-                                                <Link className="dropdown-item fw-medium" to="/employee/manage-vehicle/">
-                                                    <i className="bi bi-car-front me-2 text-danger"></i>
-                                                    Quản lý xe ra vào
-                                                </Link>
-                                            </li>
-                                            <li>
-                                                <Link className="dropdown-item fw-medium" to="/employee/view-history-vehicle">
-                                                    <i className="bi bi-clock-history me-2 text-warning"></i>
-                                                    Xem lịch sử xe ra vào
-                                                </Link>
-                                            </li>
-                                            <li>
-                                                <Link className="dropdown-item fw-medium" to="#">
-                                                    <i className="bi bi-pencil-square me-2 text-success"></i>
-                                                    Cập nhật khu giữ xe
-                                                </Link>
-                                            </li>
-                                        </ul>
-                                    </div>
-                                </li>
-                            </ul>
-                        </div>
-                    </section>
-                }
-            </>
-        );
-    else
-        return <></>;
+    const isEmployee = groupName === "Employee" 
+        || groupName === "Admin" 
+        || groupName === "NhanVien" 
+        || userCode.toUpperCase().startsWith("NV");
+
+    if (!user?.isAuthenticated && !groupName && !userCode) return null;
+
+    // Token for seamless cross-origin single sign-on (SSO) to localhost:3002
+    const jwtToken = user?.account?.access_token 
+        || user?.userData?.access_token 
+        || user?.token 
+        || localStorage.getItem('jwt') 
+        || "";
+    const tokenQuery = jwtToken ? `?token=${encodeURIComponent(jwtToken)}` : "";
+
+    // Active route checks
+    const isHomeActive = currentPath === '/';
+    const isParkingActive = currentPath.includes('/historyInOut') || currentPath.includes('/parking');
+    const isWalletActive = currentPath.includes('/ewallet');
+    const isVehiclesActive = currentPath.includes('/vehicles');
+    const isEmpManageActive = currentPath.includes('/employee/');
+
+    return (
+        <div className="sub-navbar-bar py-2">
+            <div className="container d-flex align-items-center justify-content-center gap-4 gap-md-5 flex-wrap">
+                <Link to="/" className={`nav-sub-item ${isHomeActive ? 'active' : ''}`}>
+                    <i className="bi bi-house me-1"></i>
+                    <span>Trang chủ</span>
+                </Link>
+
+                {!isEmployee ? (
+                    <>
+                        <NavDropdown
+                            title={
+                                <span className={`nav-sub-item-dropdown ${isParkingActive ? 'active' : ''}`}>
+                                    <i className="bi bi-car-front me-1"></i>
+                                    <span>Bãi giữ xe</span>
+                                </span>
+                            }
+                            id="user-parking-dropdown"
+                        >
+                            <NavDropdown.Item as={Link} to="/user/historyInOut" className={currentPath.includes('/historyInOut') ? 'active' : ''}>
+                                <i className="bi bi-clock-history me-2 text-info"></i>
+                                Xem lịch sử xe ra vào
+                            </NavDropdown.Item>
+                        </NavDropdown>
+
+                        <NavDropdown
+                            title={
+                                <span className={`nav-sub-item-dropdown ${isWalletActive ? 'active' : ''}`}>
+                                    <i className="bi bi-wallet2 me-1"></i>
+                                    <span>Ví điện tử</span>
+                                </span>
+                            }
+                            id="user-ewallet-dropdown"
+                        >
+                            <NavDropdown.Item as={Link} to="/user/ewalletInfo" className={currentPath.includes('/ewalletInfo') ? 'active' : ''}>
+                                <i className="bi bi-info-circle me-2 text-primary"></i>
+                                Thông tin & Nạp ví
+                            </NavDropdown.Item>
+                        </NavDropdown>
+
+                        <NavDropdown
+                            title={
+                                <span className={`nav-sub-item-dropdown ${isVehiclesActive ? 'active' : ''}`}>
+                                    <i className="bi bi-person-vcard me-1"></i>
+                                    <span>Phương tiện đăng ký</span>
+                                </span>
+                            }
+                            id="user-vehicles-dropdown"
+                        >
+                            <NavDropdown.Item as={Link} to="/user/vehicles" className={currentPath.includes('/vehicles') ? 'active' : ''}>
+                                <i className="bi bi-card-checklist me-2 text-primary"></i>
+                                Phương tiện của tôi
+                            </NavDropdown.Item>
+                        </NavDropdown>
+                    </>
+                ) : (
+                    <NavDropdown
+                        title={
+                            <span className={`nav-sub-item-dropdown ${isEmpManageActive ? 'active' : ''}`}>
+                                <i className="bi bi-gear me-1"></i>
+                                <span>Quản lý bãi xe</span>
+                            </span>
+                        }
+                        id="employee-parking-dropdown"
+                    >
+                        <NavDropdown.Item href={`http://localhost:3002/${tokenQuery}`} target="_blank" rel="noopener noreferrer">
+                            <i className="bi bi-car-front me-2 text-danger"></i>
+                            Quản lý xe ra vào (RFID & Auto)
+                        </NavDropdown.Item>
+                        <NavDropdown.Item href={`http://localhost:3002/history${tokenQuery}`} target="_blank" rel="noopener noreferrer">
+                            <i className="bi bi-clock-history me-2 text-warning"></i>
+                            Xem lịch sử xe ra vào
+                        </NavDropdown.Item>
+                    </NavDropdown>
+                )}
+            </div>
+        </div>
+    );
 };
 
 export default NavUser;

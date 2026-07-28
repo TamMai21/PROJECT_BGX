@@ -63,9 +63,12 @@ const initApiRoutes = (app) => {
   router.get("/user-vehicles", vehicleController.getUserVehicles);
   // Route xóa phương tiện
   router.delete("/delete", vehicleController.deleteVehicle);
+  // Route cập nhật phương tiện
+  router.put("/update-vehicle", vehicleController.updateVehicle);
   router.get("/user/getAllParkingLots", userController.getListParkingLots);
   router.get("/user/getAllTicketUser/", userController.getAllTicketUser);
   router.put("/user/updateUserBalance", userController.updateEwalletUser); // cập nhật số dư ví
+  router.put("/user/toggleEwalletSelf", userController.toggleEwalletSelf);
   router.post("/user/transferEwalletUser", userController.transferEwalletUser);
   //   Check tài khoản có tồn tại hay không
   router.post("/user/checkAccountExist", userController.checkAccountExist);
@@ -138,6 +141,12 @@ const initApiRoutes = (app) => {
   router.get("/admin/user/find/", adminController.findUserByUserCode);
   router.get("/admin/user/getAvatar/:fileName", adminController.getFaceImage);
   router.get("/admin/listparkinglot/read", adminController.getListParkingLots);
+  router.get("/admin/revenueStats", adminController.getRevenueStats);
+  router.get("/admin/ewallets", adminController.getListEWallets);
+  router.post("/admin/ewallet/recharge", adminController.adminRechargeEWallet);
+  router.put("/admin/ewallet/status", adminController.updateEWalletStatus);
+  router.get("/admin/registered-vehicles", adminController.getListRegisteredVehicles);
+  router.put("/admin/vehicle/status", adminController.updateVehicleStatus);
   router.put("/admin/updateAdminInfo", adminController.updateAdminInfo);
   router.put("/admin/updateUserInfo", adminController.updateUserInfo);
   router.post(

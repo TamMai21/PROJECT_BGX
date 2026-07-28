@@ -1,681 +1,344 @@
 import React, { useEffect, useState } from "react";
-import { getAllVehicles } from "../../services/userServices";
+import { getAllVehicles, getAllTicketUser, deleteVehicle, updateVehicle } from "../../services/userServices";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
+import { Modal, Button, Badge, Form } from "react-bootstrap";
 import "./UserVehicleInfo.css";
-import { getAllTicketUser } from "../../services/userServices";
+
+const SERVER_API_URL = 'http://localhost:1014';
+const getImageUrl = (url) => {
+  if (!url) return '';
+  if (url.startsWith('http')) return url;
+  return `${SERVER_API_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
+const EDITABLE_FIELDS = [
+  { label: 'Hãng xe', field: 'brand' },
+  { label: 'Mã Model', field: 'modelCode' },
+  { label: 'Màu sơn', field: 'color' },
+  { label: 'Dung tích (cc)', field: 'capacity', type: 'number' },
+  { label: 'Chủ phương tiện', field: 'ownerName' },
+  { label: 'Số máy', field: 'engineNumber' },
+  { label: 'Số khung', field: 'chassisNumber' },
+  { label: 'Cơ quan cấp', field: 'issuingAuthority' },
+];
 
 function UserVehicleInfo() {
   const [selectedVehicle, setSelectedVehicle] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [tickets, setTickets] = useState([]);
-
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString("vi-VN", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-  };
+  const [data, setData] = useState([]);
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [editData, setEditData] = useState({});
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const navigate = useNavigate();
   const user = useSelector((state) => state.user);
-  const [data, setData] = useState([]);
-  {
-    console.log("Tickets in UserVehicleInfo: ", tickets);
-    console.log("Vehicle selectedVehicle: ", selectedVehicle);
-  }
+
+  const userCode = user?.userData?.userCode
+    || user?.userData?.userData?.userCode
+    || user?.account?.userCode
+    || "";
+
+  const formatDate = (dateString) => {
+    if (!dateString) return "N/A";
+    return new Date(dateString).toLocaleDateString("vi-VN", {
+      year: "numeric", month: "2-digit", day: "2-digit",
+    });
+  };
 
   const handleGetVehicles = async () => {
     try {
       setIsLoading(true);
-      console.log("user in handleGetVehicles: ", user);
-      const response = await getAllVehicles(user.userData.userCode);
-      console.log("data vehicles: ", response.DT);
-      setData(response.DT[0].vehicles);
-    } catch (error) {
-      console.log("khi lấy danh sách phương tiện: ", error);
+      if (!userCode) { setIsLoading(false); return; }
+      const response = await getAllVehicles(userCode);
+      if (response && response.EC === 1 && response.DT) {
+        if (Array.isArray(response.DT)) {
+          setData(response.DT.length > 0 && response.DT[0]?.vehicles ? response.DT[0].vehicles : response.DT);
+        } else if (response.DT.vehicles && Array.isArray(response.DT.vehicles)) {
+          setData(response.DT.vehicles);
+        } else {
+          setData([]);
+        }
+      } else {
+        setData([]);
+      }
+    } catch {
       toast.error("Lỗi khi lấy danh sách phương tiện");
+      setData([]);
     } finally {
       setIsLoading(false);
     }
   };
 
-  useEffect(() => {
-    handleGetVehicles();
-  }, []);
+  useEffect(() => { handleGetVehicles(); }, []);
 
-  const fetchTickets = async () => {
+  const openModal = (vehicle) => {
+    setSelectedVehicle(vehicle);
+    setIsEditMode(false);
+  };
+
+  const closeModal = () => {
+    setSelectedVehicle(null);
+    setIsEditMode(false);
+    setEditData({});
+  };
+
+  const enterEditMode = () => {
+    setEditData({
+      ownerName: selectedVehicle.ownerName || '',
+      brand: selectedVehicle.brand || '',
+      modelCode: selectedVehicle.modelCode || '',
+      color: selectedVehicle.color || '',
+      capacity: selectedVehicle.capacity || '',
+      engineNumber: selectedVehicle.engineNumber || '',
+      chassisNumber: selectedVehicle.chassisNumber || '',
+      address: selectedVehicle.address || '',
+      issuingAuthority: selectedVehicle.issuingAuthority || '',
+    });
+    setIsEditMode(true);
+  };
+
+  const handleDeleteVehicle = async () => {
+    if (!window.confirm(`Xóa phương tiện biển số "${selectedVehicle.licensePlate}"? Không thể hoàn tác!`)) return;
+    setIsDeleting(true);
     try {
-      console.log("user in fetchTickets:", user);
-
-      const response = await getAllTicketUser(user);
-      console.log("response ticket:", response);
-
-      if (response?.EC === 1 && response.DT.length > 0) {
-        setTickets(response.DT[0].detailInOut || []);
+      const res = await deleteVehicle(userCode, selectedVehicle._id);
+      const result = res?.data || res;
+      if (result?.EC === 1) {
+        toast.success("Đã xóa phương tiện thành công!");
+        closeModal();
+        await handleGetVehicles();
       } else {
-        setTickets([]);
+        toast.error(result?.EM || "Xóa thất bại");
       }
-    } catch (error) {
-      console.error("Error at fetchTickets in ViewHistory:", error);
+    } catch {
+      toast.error("Lỗi kết nối khi xóa phương tiện");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
-  useEffect(() => {
-    fetchTickets();
-  }, []);
-
-  const VehicleCard = ({ vehicle, onClick }) => (
-    <div
-      className="group bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden cursor-pointer 
-                 transition-all duration-300 hover:shadow-xl hover:scale-[1.02] hover:border-blue-200"
-      onClick={() => onClick(vehicle)}
-    >
-      {/* Header với brand và status */}
-      <div className="bg-gradient-to-r from-blue-50 to-purple-50 p-4 border-b border-gray-100">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div
-              className="w-12 h-12 bg-gradient-to-br from-blue-500 to-purple-600 rounded-xl 
-                            flex items-center justify-center text-white font-bold text-lg shadow-lg"
-            >
-              {vehicle.brand.charAt(0)}
-            </div>
-            <div>
-              <h3 className="font-bold text-xl text-gray-800 group-hover:text-blue-600 transition-colors">
-                {vehicle.brand}
-              </h3>
-              <p className="text-sm text-gray-500 font-medium">
-                Model: {vehicle.modelCode}
-              </p>
-            </div>
-          </div>
-          <span
-            className={`px-3 py-1 rounded-full text-xs font-medium shadow-sm ${vehicle.status === "active"
-                ? "bg-green-100 text-green-800 border border-green-200"
-                : "bg-red-100 text-red-800 border border-red-200"
-              }`}
-          >
-            {vehicle.status === "active" ? "Hoạt động" : "Không hoạt động"}
-          </span>
-        </div>
-      </div>
-
-      {/* Body với thông tin chính */}
-      <div className="p-4">
-        {/* License plate - prominent */}
-        <div className="bg-gray-50 rounded-lg p-3 mb-4">
-          <div className="text-center">
-            <p className="text-xs text-gray-500 font-medium mb-1">
-              BIỂN SỐ ĐĂNG KÝ
-            </p>
-            <p className="text-2xl font-bold text-gray-800 tracking-wider">
-              {vehicle.licensePlate}
-            </p>
-          </div>
-        </div>
-
-        {/* Key information grid */}
-        <div className="grid grid-cols-2 gap-4 text-sm">
-          <div className="space-y-1">
-            <p className="text-gray-500 font-medium">Chủ sở hữu</p>
-            <p
-              className="text-gray-800 font-semibold truncate"
-              title={vehicle.ownerName}
-            >
-              {vehicle.ownerName}
-            </p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-gray-500 font-medium">Dung tích</p>
-            <p className="text-gray-800 font-semibold">{vehicle.capacity} cc</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-gray-500 font-medium">Màu sắc</p>
-            <p className="text-gray-800 font-semibold">{vehicle.color}</p>
-          </div>
-          <div className="space-y-1">
-            <p className="text-gray-500 font-medium">Đăng ký</p>
-            <p className="text-gray-800 font-semibold">
-              {formatDate(vehicle.registrationDate)}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Footer với action hint */}
-      <div className="px-4 pb-4">
-        <div className="flex items-center justify-center text-blue-500 text-sm font-medium opacity-0 group-hover:opacity-100 transition-all duration-300">
-          <span>Nhấp để xem chi tiết</span>
-          <svg
-            className="w-4 h-4 ml-1 transform group-hover:translate-x-1 transition-transform"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M9 5l7 7-7 7"
-            />
-          </svg>
-        </div>
-      </div>
-    </div>
-  );
-
-  const LoadingCard = () => (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 animate-pulse">
-      <div className="flex items-center space-x-3 mb-4">
-        <div className="w-12 h-12 bg-gray-200 rounded-xl"></div>
-        <div className="flex-1">
-          <div className="h-5 bg-gray-200 rounded-lg mb-2"></div>
-          <div className="h-4 bg-gray-200 rounded-lg w-2/3"></div>
-        </div>
-      </div>
-      <div className="space-y-3">
-        <div className="h-4 bg-gray-200 rounded-lg"></div>
-        <div className="h-4 bg-gray-200 rounded-lg w-3/4"></div>
-      </div>
-    </div>
-  );
-
-  const InfoRow = ({ label, value }) => (
-    <div className="flex justify-between items-start">
-      <span className="text-gray-600 font-medium">{label}:</span>
-      <span className="text-gray-800 text-right ml-4 font-medium">{value}</span>
-    </div>
-  );
+  const handleSaveEdit = async () => {
+    setIsSaving(true);
+    try {
+      const res = await updateVehicle(userCode, selectedVehicle._id, editData);
+      const result = res?.data || res;
+      if (result?.EC === 1) {
+        toast.success("Cập nhật thông tin xe thành công!");
+        closeModal();
+        await handleGetVehicles();
+      } else {
+        toast.error(result?.EM || "Cập nhật thất bại");
+      }
+    } catch {
+      toast.error("Lỗi kết nối khi cập nhật");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 via-white to-blue-50">
-      <div className="container mx-auto px-4 py-8">
+    <div className="user-vehicle-page py-4">
+      <div className="container">
         {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h1 className="text-4xl font-bold text-gray-800 mb-2">
-                Danh sách phương tiện
-              </h1>
-              <p className="text-gray-600">
-                Quản lý và theo dõi các phương tiện của bạn
-              </p>
-            </div>
-            <button
-              className="group bg-gradient-to-r from-green-500 to-emerald-600 text-white px-6 py-3 
-                         rounded-xl font-medium shadow-lg hover:shadow-xl transform hover:scale-105 
-                         transition-all duration-300 flex items-center space-x-2"
-              onClick={() => navigate("/user/register-vehicle")}
-            >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 4v16m8-8H4"
-                />
-              </svg>
-              <span>Thêm phương tiện</span>
-            </button>
+        <div className="page-header-card mb-4 p-4 rounded-4 shadow-sm bg-white border d-flex justify-content-between align-items-center flex-wrap gap-3">
+          <div>
+            <h3 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
+              <i className="bi bi-person-vcard text-primary"></i>
+              Danh sách phương tiện đăng ký
+            </h3>
+            <p className="text-muted mb-0 small">Quản lý, đăng ký và theo dõi thông tin các phương tiện ra vào bãi đỗ</p>
           </div>
+          <Button variant="success" className="rounded-3 px-4 py-2 fw-semibold d-flex align-items-center gap-2 shadow-sm" onClick={() => navigate("/user/register-vehicle")}>
+            <i className="bi bi-plus-circle fs-5"></i> Thêm phương tiện mới
+          </Button>
         </div>
 
         {/* Content */}
         {isLoading ? (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {[...Array(6)].map((_, i) => (
-              <LoadingCard key={i} />
-            ))}
+          <div className="text-center py-5">
+            <div className="spinner-border text-primary" role="status"></div>
+            <div className="text-muted mt-2 small">Đang tải danh sách phương tiện...</div>
           </div>
-        ) : data && data?.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="w-24 h-24 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <svg
-                className="w-12 h-12 text-gray-400"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.5}
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                />
-              </svg>
+        ) : !data || data.length === 0 ? (
+          <div className="card shadow-sm border-0 rounded-4 p-5 text-center my-4 bg-white">
+            <div className="empty-icon-circle mx-auto mb-3">
+              <i className="bi bi-car-front text-primary display-4"></i>
             </div>
-            <h3 className="text-xl font-semibold text-gray-700 mb-2">
-              Chưa có phương tiện nào
-            </h3>
-            <p className="text-gray-500 mb-6">
-              Bắt đầu bằng cách đăng ký phương tiện đầu tiên của bạn
-            </p>
-            <button
-              className="bg-blue-500 text-white px-6 py-3 rounded-xl font-medium hover:bg-blue-600 
-                         transition-colors duration-300"
-              onClick={() => navigate("/user/register-vehicle")}
-            >
-              Đăng ký ngay
-            </button>
+            <h4 className="fw-bold text-dark mb-2">Chưa có phương tiện nào</h4>
+            <p className="text-muted mb-4 mx-auto" style={{ maxWidth: "460px" }}>Bạn chưa đăng ký phương tiện nào. Hãy đăng ký ngay để gửi xe tiện lợi!</p>
+            <Button variant="primary" size="lg" className="rounded-3 px-4 fw-bold shadow-sm mx-auto" onClick={() => navigate("/user/register-vehicle")}>
+              <i className="bi bi-plus-lg me-2"></i> Đăng ký phương tiện ngay
+            </Button>
           </div>
         ) : (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {data.map((vehicle) => (
-              <VehicleCard
-                key={vehicle._id}
-                vehicle={vehicle}
-                onClick={setSelectedVehicle}
-              />
-            ))}
+          <div className="row g-4">
+            {data.map((vehicle, index) => {
+              const brandInitial = vehicle.brand ? vehicle.brand.charAt(0).toUpperCase() : "V";
+              const isActive = vehicle.status === "active" || !vehicle.status;
+              return (
+                <div key={vehicle._id || index} className="col-12 col-md-6 col-lg-4">
+                  <div className="card vehicle-card h-100 shadow-sm border-0 rounded-4 overflow-hidden cursor-pointer" onClick={() => openModal(vehicle)}>
+                    <div className="card-header border-0 bg-light p-3 d-flex align-items-center justify-content-between">
+                      <div className="d-flex align-items-center gap-3">
+                        <div className="vehicle-brand-badge"><span>{brandInitial}</span></div>
+                        <div>
+                          <h5 className="fw-bold mb-0 text-dark">{vehicle.brand || "Xe máy / Ô tô"}</h5>
+                          <span className="text-muted small">Mã model: {vehicle.modelCode || "N/A"}</span>
+                        </div>
+                      </div>
+                      <Badge bg={isActive ? "success" : "secondary"} className="px-3 py-2 rounded-pill fw-semibold">
+                        {isActive ? "Hoạt động" : "Tạm dừng"}
+                      </Badge>
+                    </div>
+                    <div className="card-body p-4">
+                      <div className="license-plate-banner text-center p-3 rounded-3 mb-3">
+                        <span className="plate-title d-block text-muted small fw-semibold mb-1">BIỂN SỐ ĐĂNG KÝ</span>
+                        <span className="plate-number font-monospace fw-bold fs-3 text-dark">{vehicle.licensePlate}</span>
+                      </div>
+                      <div className="row g-2">
+                        <div className="col-6"><span className="text-muted d-block small">Chủ sở hữu:</span><span className="fw-bold text-dark">{vehicle.ownerName || "Cá nhân"}</span></div>
+                        <div className="col-6 text-end"><span className="text-muted d-block small">Dung tích:</span><span className="fw-bold text-dark">{vehicle.capacity ? `${vehicle.capacity} cc` : "N/A"}</span></div>
+                        <div className="col-6 mt-2"><span className="text-muted d-block small">Màu sắc:</span><span className="fw-bold text-dark">{vehicle.color || "N/A"}</span></div>
+                        <div className="col-6 text-end mt-2"><span className="text-muted d-block small">Ngày đăng ký:</span><span className="fw-bold text-dark">{formatDate(vehicle.registrationDate || vehicle.createdAt)}</span></div>
+                      </div>
+                    </div>
+                    <div className="card-footer bg-white border-0 text-center pb-3 pt-0">
+                      <span className="text-primary fw-semibold small">Xem chi tiết phương tiện <i className="bi bi-chevron-right ms-1"></i></span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {/* Modal */}
+        {/* Modal Chi tiết + Chỉnh sửa inline */}
         {selectedVehicle && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-3xl max-w-6xl w-full max-h-[95vh] flex flex-col shadow-2xl">
-              {/* Modal Header */}
-              <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white p-6 rounded-t-3xl flex-shrink-0">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-4">
-                    <div className="w-16 h-16 bg-white bg-opacity-20 rounded-2xl flex items-center justify-center text-2xl font-bold">
-                      {selectedVehicle.brand.charAt(0)}
-                    </div>
-                    <div>
-                      <h2 className="text-3xl font-bold mb-1">
-                        {selectedVehicle.brand}
-                      </h2>
-                      <p className="text-blue-100 text-lg">
-                        {selectedVehicle.licensePlate}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    className="w-12 h-12 bg-white bg-opacity-20 rounded-full flex items-center justify-center 
-                               hover:bg-opacity-30 transition-all duration-300 hover:scale-110"
-                    onClick={() => setSelectedVehicle(null)}
-                  >
-                    <svg
-                      className="w-6 h-6"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M6 18L18 6M6 6l12 12"
-                      />
-                    </svg>
-                  </button>
+          <Modal show={!!selectedVehicle} onHide={closeModal} centered dialogClassName="modal-vehicle-wide">
+            <Modal.Header closeButton className="bg-light py-2">
+              <Modal.Title className="fw-bold text-dark d-flex align-items-center gap-2">
+                <i className={`bi ${isEditMode ? 'bi-pencil-square text-warning' : 'bi-car-front-fill text-primary'}`}></i>
+                {isEditMode ? `Chỉnh sửa — ${selectedVehicle.licensePlate}` : `Chi tiết phương tiện ${selectedVehicle.brand}`}
+              </Modal.Title>
+            </Modal.Header>
+
+            <Modal.Body className="p-4">
+              {isEditMode && (
+                <div className="alert alert-warning rounded-3 py-2 px-3 mb-3 small">
+                  <i className="bi bi-exclamation-triangle-fill me-2"></i>
+                  <strong>Biển số xe không thể thay đổi.</strong> Liên hệ Admin nếu cần sửa biển số.
                 </div>
-              </div>
+              )}
 
-              {/* Modal Content */}
-              <div className="flex-1 overflow-y-auto">
-                <div className="p-6">
-                  {/* Quick Info Cards */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-                    <div className="bg-blue-50 rounded-xl p-4 text-center">
-                      <div className="text-2xl font-bold text-blue-600">
-                        {selectedVehicle.licensePlate}
-                      </div>
-                      <div className="text-sm text-blue-500 font-medium">
-                        Biển số
-                      </div>
-                    </div>
-                    <div className="bg-purple-50 rounded-xl p-4 text-center">
-                      <div className="text-2xl font-bold text-purple-600">
-                        {selectedVehicle.capacity} cc
-                      </div>
-                      <div className="text-sm text-purple-500 font-medium">
-                        Dung tích
-                      </div>
-                    </div>
-                    <div className="bg-green-50 rounded-xl p-4 text-center">
-                      <div
-                        className={`text-2xl font-bold ${selectedVehicle.status === "active"
-                            ? "text-green-600"
-                            : "text-red-600"
-                          }`}
-                      >
-                        {selectedVehicle.status === "active"
-                          ? "Hoạt động"
-                          : "Tạm dừng"}
-                      </div>
-                      <div
-                        className={`text-sm font-medium ${selectedVehicle.status === "active"
-                            ? "text-green-500"
-                            : "text-red-500"
-                          }`}
-                      >
-                        Trạng thái
-                      </div>
-                    </div>
+              <div className="row g-4">
+                {/* Cột trái: Biển số + Thông tin */}
+                <div className="col-12 col-lg-7">
+                  {/* Biển số — luôn chỉ xem */}
+                  <div className="text-center p-3 bg-light rounded-4 border mb-3">
+                    <div className="text-muted small fw-semibold mb-1">BIỂN SỐ XE ĐĂNG KÝ</div>
+                    <div className="fw-bold text-primary font-monospace" style={{ fontSize: '2rem', letterSpacing: '2px' }}>{selectedVehicle.licensePlate}</div>
+                    <Badge bg="success" className="mt-2 px-3 py-1 rounded-pill">Đã xác minh hệ thống</Badge>
                   </div>
 
-                  <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-                    {/* Left Column - Personal & Technical Info */}
-                    <div className="space-y-6">
-                      {/* Owner Information */}
-                      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-                        <div className="bg-gradient-to-r from-blue-500 to-blue-600 text-white p-4">
-                          <h3 className="text-lg font-semibold flex items-center">
-                            <svg
-                              className="w-5 h-5 mr-2"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
-                              />
-                            </svg>
-                            Thông tin chủ sở hữu
-                          </h3>
-                        </div>
-                        <div className="p-4 space-y-3">
-                          <InfoRow
-                            label="Họ và tên"
-                            value={selectedVehicle.ownerName}
-                          />
-                          <InfoRow
-                            label="Địa chỉ"
-                            value={selectedVehicle.address}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Vehicle Technical Info */}
-                      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-                        <div className="bg-gradient-to-r from-purple-500 to-purple-600 text-white p-4">
-                          <h3 className="text-lg font-semibold flex items-center">
-                            <svg
-                              className="w-5 h-5 mr-2"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
-                              />
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                              />
-                            </svg>
-                            Thông số kỹ thuật
-                          </h3>
-                        </div>
-                        <div className="p-4 space-y-3">
-                          <InfoRow
-                            label="Nhãn hiệu"
-                            value={selectedVehicle.brand}
-                          />
-                          <InfoRow
-                            label="Số loại"
-                            value={selectedVehicle.modelCode}
-                          />
-                          <InfoRow
-                            label="Màu sơn"
-                            value={selectedVehicle.color}
-                          />
-                          <InfoRow
-                            label="Dung tích xi-lanh"
-                            value={`${selectedVehicle.capacity} cc`}
-                          />
-                          <InfoRow
-                            label="Số máy"
-                            value={selectedVehicle.engineNumber}
-                          />
-                          <InfoRow
-                            label="Số khung"
-                            value={selectedVehicle.chassisNumber}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Lịch sử ra vào của biển số đó*/}
-                      {/* Lịch sử ra vào của biển số đó */}
-                      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-                        {/* Header */}
-                        <div className="bg-gradient-to-r from-purple-500 to-purple-600 text-white p-4">
-                          <h3 className="text-lg font-semibold flex items-center">
-                            <svg
-                              className="w-5 h-5 mr-2"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M3 7h18M3 12h18M3 17h18"
-                              />
-                            </svg>
-                            Lịch sử ra vào
-                          </h3>
-                        </div>
-
-                        {/* Nội dung */}
-                        <div className="p-4">
-                          <div className="max-h-64 overflow-y-auto">
-                            {tickets.length > 0 ? (
-                              <>
-                                <table className="min-w-full border border-gray-200 rounded-lg overflow-hidden">
-                                  <thead className="bg-gray-100">
-                                    <tr>
-                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">
-                                        Biển số
-                                      </th>
-                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">
-                                        Loại xe
-                                      </th>
-                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">
-                                        Thời gian vào
-                                      </th>
-                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">
-                                        Thời gian ra
-                                      </th>
-                                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">
-                                        Vị trí bãi
-                                      </th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="bg-white divide-y divide-gray-200">
-                                    {tickets
-                                      .filter(
-                                        (ticket) =>
-                                          ticket.vehicle.plate ===
-                                          selectedVehicle?.licensePlate
-                                      )
-                                      .map((ticket, index) => (
-                                        <tr
-                                          key={index}
-                                          className="hover:bg-gray-50"
-                                        >
-                                          <td className="px-3 py-2 text-sm text-gray-700">
-                                            {ticket.vehicle.plate}
-                                          </td>
-                                          <td className="px-3 py-2 text-sm text-gray-700">
-                                            {ticket.vehicle.type}
-                                          </td>
-                                          <td className="px-3 py-2 text-sm text-gray-500">
-                                            {new Date(
-                                              ticket.timeIn
-                                            ).toLocaleString("vi-VN")}
-                                          </td>
-                                          <td className="px-3 py-2 text-sm text-gray-500">
-                                            {ticket.timeOut
-                                              ? new Date(
-                                                ticket.timeOut
-                                              ).toLocaleString("vi-VN")
-                                              : "Chưa ra"}
-                                          </td>
-                                          <td className="px-3 py-2 text-sm text-gray-500">
-                                            {ticket.stationary
-                                              ? ticket.stationary
-                                              : "Không có"}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                  </tbody>
-                                </table>
-
-                                {/* Thêm phần hiển thị vị trí hiện tại */}
-                                <div className="mt-4 p-3 border rounded-lg bg-gray-50">
-                                  <p className="text-sm text-gray-700">
-                                    Xe hiện tại đang ở bãi:{" "}
-                                    <span className="font-semibold text-blue-600">
-                                      {tickets.find(
-                                        (ticket) =>
-                                          ticket.vehicle.plate ===
-                                          selectedVehicle?.licensePlate &&
-                                          !ticket.timeOut
-                                      )?.stationary || "Không có"}
-                                    </span>
-                                  </p>
-                                </div>
-                              </>
-                            ) : (
-                              <p className="text-gray-500">
-                                Không có lịch sử vé nào.
-                              </p>
-                            )}
+                  {/* Thông tin — xem hoặc edit */}
+                  <div className="row g-2">
+                    {EDITABLE_FIELDS.map(({ label, field, type }) => (
+                      <div key={field} className="col-6">
+                        {isEditMode ? (
+                          <Form.Group>
+                            <Form.Label className="text-muted mb-1" style={{ fontSize: '11px' }}>{label}</Form.Label>
+                            <Form.Control
+                              type={type || 'text'}
+                              size="sm"
+                              value={editData[field] || ''}
+                              onChange={(e) => setEditData(prev => ({ ...prev, [field]: e.target.value }))}
+                              className="rounded-2"
+                            />
+                          </Form.Group>
+                        ) : (
+                          <div className="p-2 border rounded-3 bg-white h-100">
+                            <span className="text-muted d-block" style={{ fontSize: '11px' }}>{label}</span>
+                            <span className="fw-semibold text-dark" style={{ fontSize: '14px' }}>
+                              {field === 'capacity' && selectedVehicle[field] ? `${selectedVehicle[field]} cc`
+                                : (selectedVehicle[field] || 'N/A')}
+                            </span>
                           </div>
-                        </div>
+                        )}
                       </div>
-                    </div>
-
-                    {/* Right Column - Registration & Images */}
-                    <div className="space-y-6">
-                      {/* Registration Information */}
-                      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-                        <div className="bg-gradient-to-r from-green-500 to-green-600 text-white p-4">
-                          <h3 className="text-lg font-semibold flex items-center">
-                            <svg
-                              className="w-5 h-5 mr-2"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-                              />
-                            </svg>
-                            Thông tin đăng ký
-                          </h3>
-                        </div>
-                        <div className="p-4 space-y-3">
-                          <InfoRow
-                            label="Biển kiểm soát"
-                            value={selectedVehicle.licensePlate}
-                          />
-                          <InfoRow
-                            label="Ngày đăng ký lần đầu"
-                            value={formatDate(
-                              selectedVehicle.firstRegistrationDate
-                            )}
-                          />
-                          <InfoRow
-                            label="Ngày đăng ký hiện tại"
-                            value={formatDate(selectedVehicle.registrationDate)}
-                          />
-                          <InfoRow
-                            label="Cơ quan cấp"
-                            value={selectedVehicle.issuingAuthority}
-                          />
-                          <InfoRow
-                            label="Ngày cấp đăng ký"
-                            value={formatDate(selectedVehicle.issuedDate)}
-                          />
-                        </div>
-                      </div>
-
-                      {/* Registration Images */}
-                      <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-                        <div className="bg-gradient-to-r from-orange-500 to-orange-600 text-white p-4">
-                          <h3 className="text-lg font-semibold flex items-center">
-                            <svg
-                              className="w-5 h-5 mr-2"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-                              />
-                            </svg>
-                            Hình ảnh đăng ký ({selectedVehicle.url.length})
-                          </h3>
-                        </div>
-                        <div className="p-4">
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {selectedVehicle.url.map((image, index) => (
-                              <div
-                                key={index}
-                                className="group relative overflow-hidden rounded-xl bg-gray-50"
-                              >
-                                <img
-                                  src={image}
-                                  alt={`Đăng ký ${index + 1}`}
-                                  className="w-full h-32 object-cover transition-all duration-300 group-hover:scale-110"
-                                />
-                                <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all duration-300 flex items-center justify-center">
-                                  <div className="text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <svg
-                                      className="w-8 h-8"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      viewBox="0 0 24 24"
-                                    >
-                                      <path
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        strokeWidth={2}
-                                        d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                                      />
-                                    </svg>
-                                  </div>
-                                </div>
-                                <div className="absolute bottom-2 left-2 bg-black bg-opacity-50 text-white text-xs px-2 py-1 rounded">
-                                  Ảnh {index + 1}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                    ))}
+                    {/* Ngày đăng ký — chỉ xem */}
+                    <div className="col-6">
+                      <div className="p-2 border rounded-3 bg-white h-100">
+                        <span className="text-muted d-block" style={{ fontSize: '11px' }}>Ngày đăng ký</span>
+                        <span className="fw-semibold text-dark" style={{ fontSize: '14px' }}>
+                          {formatDate(selectedVehicle.registrationDate || selectedVehicle.createdAt)}
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
+
+                {/* Cột phải: Hình ảnh */}
+                <div className="col-12 col-lg-5">
+                  <h6 className="fw-bold text-dark mb-3">
+                    <i className="bi bi-images me-2 text-primary"></i>
+                    Hình Ảnh Cà Vẹt &amp; Biển Số
+                  </h6>
+                  {Array.isArray(selectedVehicle.url) && selectedVehicle.url.length > 0 ? (
+                    <div className="d-flex flex-column gap-2">
+                      {selectedVehicle.url.map((imgUrl, idx) => (
+                        <div key={idx} className="rounded-3 border overflow-hidden" style={{ height: '130px', background: '#f8f9fa' }}>
+                          <img
+                            src={getImageUrl(imgUrl)}
+                            alt={`Cà vẹt ${idx + 1}`}
+                            className="w-100 h-100"
+                            style={{ objectFit: 'cover' }}
+                            onError={(e) => {
+                              e.target.style.display = 'none';
+                              e.target.parentElement.innerHTML = `<div class='d-flex flex-column align-items-center justify-content-center h-100 text-muted small'><i class='bi bi-image fs-2 mb-1'></i>Không tải được ảnh</div>`;
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-light rounded-3 text-center text-muted border d-flex flex-column align-items-center justify-content-center" style={{ minHeight: '200px' }}>
+                      <i className="bi bi-image fs-2 mb-2"></i>
+                      <span>Xe này chưa có ảnh cà vẹt</span>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          </div>
+            </Modal.Body>
+
+            <Modal.Footer className="d-flex justify-content-end gap-2 border-top py-2">
+              {isEditMode ? (
+                <>
+                  <Button size="sm" variant="outline-secondary" className="rounded-3 px-3" onClick={() => setIsEditMode(false)}>
+                    Hủy
+                  </Button>
+                  <Button size="sm" variant="success" className="rounded-3 px-3 fw-semibold" onClick={handleSaveEdit} disabled={isSaving}>
+                    {isSaving ? <><span className="spinner-border spinner-border-sm me-1"></span>Đang lưu...</> : <><i className="bi bi-check-lg me-1"></i>Lưu thay đổi</>}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button size="sm" variant="outline-danger" className="rounded-3 px-3" onClick={handleDeleteVehicle} disabled={isDeleting}>
+                    <i className="bi bi-trash3 me-1"></i>{isDeleting ? 'Đang xóa...' : 'Xóa xe'}
+                  </Button>
+                  <Button size="sm" variant="outline-secondary" className="rounded-3 px-3" onClick={closeModal}>
+                    Đóng
+                  </Button>
+                  <Button size="sm" variant="primary" className="rounded-3 px-3 fw-semibold" onClick={enterEditMode}>
+                    <i className="bi bi-pencil-fill me-1"></i>Chỉnh sửa
+                  </Button>
+                </>
+              )}
+            </Modal.Footer>
+          </Modal>
         )}
       </div>
     </div>

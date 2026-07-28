@@ -96,8 +96,8 @@ const getUserVehicles = async (req, res) => {
 const deleteVehicle = async (req, res) => {
     console.log('Run deleteVehicle');
     try {
-        console.log('req.body: ', req.body);
-        let response = await vehicleServices.deleteVehicle(req.body.vehicleId);
+        const { userCode, vehicleId } = req.body;
+        let response = await vehicleServices.deleteVehicle(userCode, vehicleId);
         return res.status(200).json({
             EC: response.EC,
             EM: response.EM,
@@ -107,6 +107,26 @@ const deleteVehicle = async (req, res) => {
         console.log("Error at deleteVehicle in vehicleController: ", error);
         return res.status(500).json({
             EM: "Error at deleteVehicle in vehicleController",
+            EC: -1,
+            DT: null,
+        });
+    }
+};
+
+const updateVehicle = async (req, res) => {
+    console.log('Run updateVehicle');
+    try {
+        const { userCode, vehicleId, updateData } = req.body;
+        let response = await vehicleServices.updateVehicle(userCode, vehicleId, updateData);
+        return res.status(200).json({
+            EC: response.EC,
+            EM: response.EM,
+            DT: response.DT,
+        });
+    } catch (error) {
+        console.log("Error at updateVehicle in vehicleController: ", error);
+        return res.status(500).json({
+            EM: "Error at updateVehicle in vehicleController",
             EC: -1,
             DT: null,
         });
@@ -145,5 +165,6 @@ module.exports = {
     recognizePlate,
     getUserVehicles,
     deleteVehicle,
+    updateVehicle,
     liveRecognition
-};
+};

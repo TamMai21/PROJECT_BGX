@@ -175,7 +175,7 @@ const Footer = (props) => {
               <img src={logo5} alt="Mastercard" />
             </div>
             <div className="copyright">
-              <p>© 2025 Bãi Đỗ Xe SmartPark. All rights reserved.</p>
+              <p>© 2025 Bãi Đỗ Xe IUH Parking. All rights reserved.</p>
             </div>
           </div>
         </div>

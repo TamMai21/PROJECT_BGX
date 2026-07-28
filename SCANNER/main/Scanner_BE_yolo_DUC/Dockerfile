@@ -16,8 +16,12 @@ RUN apt-get update && apt-get install -y \
 # Copy requirements.txt trước để tận dụng cache
 COPY requirement.txt .
 
-# Cài đặt Python packages từ requirements.txt
+# Cài đặt PyTorch bản CPU nhẹ (tránh tải bản CUDA >2.5GB gây treo Docker)
+RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+# Cài đặt các Python packages khác
 RUN pip install --no-cache-dir -r requirement.txt
+
 
 # Copy toàn bộ source code
 COPY . .

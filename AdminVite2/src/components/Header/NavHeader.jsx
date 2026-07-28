@@ -1,139 +1,144 @@
-import React, { useEffect, useState } from "react";
-import { NavLink, useLocation, Link, useNavigate } from "react-router-dom";
-import { Container, NavDropdown, Navbar, Nav, Button } from "react-bootstrap";
-import { FaFacebookF, FaInstagram, FaSearch } from "react-icons/fa";
+import React, { useState } from "react";
+import { NavLink, Link, useNavigate } from "react-router-dom";
+import { NavDropdown, Button } from "react-bootstrap";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "react-toastify";
 
-import logoIUH from "../../resource/img/logo.png";
+import logoIUH from "../../resource/img/Logo_IUH.png";
 import { logoutUser } from "../../services/userServices";
 import { logout } from "../../redux/slice/userSlice";
 import NavAdmin from "../NavBar/NavAdmin";
+import "./Nav.scss";
 
 const NavHeader = () => {
-  const admin = useSelector((state) => state.admin);
-  const user = useSelector((state) => state.user);
+  const admin = useSelector((state) => state.admin || state.user);
   const dispatch = useDispatch();
-  const location = useLocation();
   const navigate = useNavigate();
 
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
 
-  const notifications = []; // Placeholder: fetch from API
-  const userCode = user?.userData?.code || "default";
+  const notifications = [];
 
   const handleLogout = async () => {
-    const data = await logoutUser();
-    localStorage.removeItem("jwt");
-    dispatch(logout());
-    if (data?.EC === 1) {
-      toast.success(data.EM);
+    try {
+      const data = await logoutUser();
+      localStorage.removeItem("jwt");
+      dispatch(logout());
+      toast.success(data?.EM || "Đã đăng xuất tài khoản quản trị");
       navigate("/admin/login");
-    } else {
-      toast.error(data.EM || "Đăng xuất thất bại");
+    } catch (err) {
+      localStorage.removeItem("jwt");
+      dispatch(logout());
+      navigate("/admin/login");
     }
   };
 
-  // Nếu đang ở / hoặc admin đã đăng nhập, hiển thị navbar
-  if (admin?.isAuthenticated === true || location.pathname === "/") {
-    return (
-      <>
-        {/* TOPBAR */}
-        <div className="topbar d-flex justify-content-between align-items-center px-4 py-2 bg-dark text-light">
-          <small>Mon–Thu: <strong>9:00 AM – 5:30 PM</strong></small>
-          <div className="text-center d-none d-md-block">
-            <small>
-              Visit our showroom at 12 Nguyễn Văn Bảo —&nbsp;
-              <Link to="/contact" className="text-light text-decoration-underline">
-                Contact Us
-              </Link>
-            </small>
-          </div>
-          <div className="d-flex gap-3 align-items-center">
-            <span style={{ fontSize: '0.85rem' }}>
-              <i className="fa fa-phone me-2" /> 0283.8940 390 - ext 838
-            </span>
-            <span style={{ fontSize: '0.85rem' }}>
-              <i className="fa fa-envelope me-2" />
-              <a href="mailto:csm@iuh.edu.vn" className="text-light">csm@iuh.edu.vn</a>
-            </span>
-            <a href="https://facebook.com" target="_blank" rel="noreferrer" className="text-light"><FaFacebookF /></a>
-            <a href="https://instagram.com" target="_blank" rel="noreferrer" className="text-light"><FaInstagram /></a>
-          </div>
+  const adminName = admin?.adminData?.fullName || admin?.userData?.fullName || "Quản trị viên";
+  const initialLetter = adminName ? adminName.charAt(0).toUpperCase() : "A";
+
+  return (
+    <>
+      {/* TOPBAR */}
+      <div className="topbar px-3 px-md-4 py-2 d-flex justify-content-between align-items-center text-white small">
+        <div className="d-flex align-items-center gap-2">
+          <i className="bi bi-building"></i>
+          <span className="fw-medium">Trường Đại học Công nghiệp TP.HCM - Bãi Đỗ Xe Thông Minh IUH Parking</span>
         </div>
+        <div className="d-none d-md-flex align-items-center gap-4">
+          <span><i className="bi bi-telephone me-1"></i> 0283.8940 390 - ext 838</span>
+          <span><i className="bi bi-envelope me-1"></i> csm@iuh.edu.vn</span>
+        </div>
+      </div>
 
-        {/* MAIN NAVBAR */}
-        <div className="main-navbar d-flex justify-content-between align-items-center px-4 py-3 bg-white">
-          <img src={logoIUH} alt="Logo" style={{ width: "100px" }} />
+      {/* MAIN NAVBAR */}
+      <div className="main-header-navbar px-3 px-md-4 py-2 bg-white border-bottom shadow-sm d-flex justify-content-between align-items-center">
+        <Link to="/" className="d-flex align-items-center gap-3 text-decoration-none">
+          <img src={logoIUH} alt="IUH Logo" style={{ height: "48px", objectFit: "contain" }} />
+          <div className="brand-text">
+            <h5 className="fw-bold mb-0 text-primary tracking-wide">IUH Parking</h5>
+            <span className="text-secondary small fw-semibold">ĐẠI HỌC CÔNG NGHIỆP TP.HCM</span>
+          </div>
+        </Link>
 
-          <div className="d-flex gap-4 align-items-center">
-            <NavLink to="/" className="text-dark fw-semibold text-decoration-none">Trang chủ</NavLink>
-            <NavLink to="/about" className="text-dark fw-semibold text-decoration-none">Giới thiệu</NavLink>
-            <NavDropdown title={<span className="fw-semibold text-dark"><i className="fa fa-language me-1" />Ngôn ngữ</span>} id="lang-dropdown">
-              <NavDropdown.Item>Tiếng Việt</NavDropdown.Item>
-              <NavDropdown.Item>English</NavDropdown.Item>
-            </NavDropdown>
-            <FaSearch style={{ cursor: "pointer" }} />
-
-            {/* Thông báo */}
-            <div className="position-relative">
-              <button className="btn p-0" onClick={() => setShowNotifications(!showNotifications)}>
-                <i className="fa fa-bell" />
-                {unreadCount > 0 && (
-                  <span className="badge bg-danger rounded-pill position-absolute top-0 start-100 translate-middle" style={{ fontSize: "0.6rem" }}>
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
-              {showNotifications && (
-                <div className="position-absolute bg-white border p-2" style={{ right: 0, width: 300, zIndex: 1000, boxShadow: "0 2px 8px rgba(0,0,0,0.15)" }}>
-                  <div className="d-flex justify-content-between mb-2">
-                    <strong>Thông báo</strong>
-                    <Button variant="link" size="sm" onClick={async () => {
-                      try {
-                        await fetch(`http://localhost:3001/api/notifications/mark-all-read/${userCode}`, { method: "PUT" });
-                        setUnreadCount(0);
-                      } catch (e) { console.error(e); }
-                    }}>Đánh dấu đã đọc</Button>
-                  </div>
-                  {notifications.length === 0 ? (
-                    <p className="text-center text-muted">Không có thông báo mới.</p>
-                  ) : (
-                    notifications.map((noti, idx) => (
-                      <div key={idx} className="border-bottom pb-2 mb-2">
-                        <strong>{noti.title || "Thông báo mới"}</strong>
-                        <p className="mb-0">{noti.message || noti.content}</p>
-                        <small>{new Date(noti.timestamp).toLocaleString()}</small>
-                      </div>
-                    ))
-                  )}
-                </div>
+        <div className="d-flex align-items-center gap-3">
+          {/* Notification Bell */}
+          <div className="position-relative">
+            <button
+              className="btn btn-light rounded-circle p-2 d-flex align-items-center justify-content-center border"
+              style={{ width: "40px", height: "40px" }}
+              onClick={() => setShowNotifications(!showNotifications)}
+            >
+              <i className="bi bi-bell fs-5 text-secondary"></i>
+              {unreadCount > 0 && (
+                <span className="badge bg-danger rounded-circle position-absolute top-0 start-100 translate-middle">
+                  {unreadCount}
+                </span>
               )}
-            </div>
+            </button>
 
-            {/* Người dùng */}
-            {admin?.isAuthenticated ? (
-              <NavDropdown title={<span style={{ fontSize: '18px' }}>Xin chào <strong className="text-primary">Quản trị viên</strong></span>} id="user-dropdown">
-                <NavDropdown.Item as={NavLink} to="/admin/infomation">Thông tin cá nhân</NavDropdown.Item>
-                <NavDropdown.Divider />
-                <NavDropdown.Item onClick={handleLogout}>
-                  <Button variant="danger" className="w-100">ĐĂNG XUẤT</Button>
-                </NavDropdown.Item>
-              </NavDropdown>
-            ) : (
-              <Button as={Link} to="/admin/login" variant="primary">Đăng nhập</Button>
+            {showNotifications && (
+              <div
+                className="position-absolute bg-white border rounded-3 p-3 shadow-lg"
+                style={{ right: 0, top: "50px", width: "320px", zIndex: 1050 }}
+              >
+                <div className="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                  <span className="fw-bold text-dark">Thông báo hệ thống</span>
+                  <Button variant="link" size="sm" className="p-0 text-decoration-none" onClick={() => setUnreadCount(0)}>
+                    Đã đọc
+                  </Button>
+                </div>
+                {notifications.length === 0 ? (
+                  <p className="text-center text-muted small my-3">Không có thông báo mới.</p>
+                ) : (
+                  notifications.map((noti, idx) => (
+                    <div key={idx} className="border-bottom pb-2 mb-2 small">
+                      <strong className="d-block">{noti.title || "Thông báo"}</strong>
+                      <p className="mb-0 text-muted">{noti.message}</p>
+                    </div>
+                  ))
+                )}
+              </div>
             )}
           </div>
+
+          {/* User Account / Login */}
+          {admin?.isAuthenticated ? (
+            <div className="d-flex align-items-center gap-2">
+              <div className="user-avatar-badge rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold shadow-sm">
+                <span>{initialLetter}</span>
+              </div>
+
+              <NavDropdown
+                title={
+                  <span className="fw-bold text-dark small ms-1">
+                    {adminName}
+                  </span>
+                }
+                id="admin-user-dropdown"
+                align="end"
+              >
+                <NavDropdown.Item as={NavLink} to="/admin/infomation" className="py-2">
+                  <i className="bi bi-person me-2"></i> Thông tin quản trị
+                </NavDropdown.Item>
+                <NavDropdown.Divider />
+                <NavDropdown.Item onClick={handleLogout} className="text-danger py-2">
+                  <i className="bi bi-box-arrow-right me-2"></i> Đăng xuất
+                </NavDropdown.Item>
+              </NavDropdown>
+            </div>
+          ) : (
+            <Link to="/admin/login" className="btn btn-primary rounded-3 px-4 fw-bold">
+              Đăng nhập
+            </Link>
+          )}
         </div>
+      </div>
 
-        {/* NAV CHO ADMIN */}
-        {admin?.isAuthenticated && <NavAdmin />}
-      </>
-    );
-  }
-
-  return null; // Ẩn nếu không ở trang chủ hoặc chưa đăng nhập
+      {/* Sub-Navbar for Admin pages when authenticated */}
+      {admin?.isAuthenticated && <NavAdmin />}
+    </>
+  );
 };
 
 export default NavHeader;

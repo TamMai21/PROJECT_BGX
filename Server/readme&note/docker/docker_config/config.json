@@ -18,7 +18,10 @@
     "database": "DatabaseParking2",
     "host": "mariadb-server",
     "port": 3306,
-    "dialect": "mariadb"
+    "dialect": "mariadb",
+    "define": {
+      "freezeTableName": true
+    }
   },
   "production": {
     "username": "admin",
@@ -26,6 +29,10 @@
     "database": "DatabaseParking2",
     "host": "mariadb-server",
     "port": 3306,
-    "dialect": "mariadb"
+    "dialect": "mariadb",
+    "logging": false,
+    "define": {
+      "freezeTableName": true
+    }
   }
 }

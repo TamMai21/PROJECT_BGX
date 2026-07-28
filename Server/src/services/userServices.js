@@ -29,7 +29,14 @@ const getUserDetail = async (userCode) => {
     });
 
     if (user) {
-      userDetail = await UserDetail.findOne({ userCode: user.userCode });
+      const isEmp = user.userCode && user.userCode.toUpperCase().startsWith("NV");
+      userDetail = isEmp
+        ? await EmployeeDetail.findOne({ userCode: user.userCode })
+        : await UserDetail.findOne({ userCode: user.userCode });
+
+      if (!userDetail) {
+        userDetail = (await UserDetail.findOne({ userCode: user.userCode })) || (await EmployeeDetail.findOne({ userCode: user.userCode }));
+      }
     }
 
     if (userDetail) {
@@ -816,6 +823,37 @@ const deductAmount = async ({ userCode, amount }) => {
 
 
 
+const toggleEwalletSelf = async (data) => {
+  try {
+    const { userCode, status } = data || {};
+    if (!userCode) {
+      return { EM: "Mã người dùng không hợp lệ", EC: 0, DT: null };
+    }
+
+    const targetStatus = status === 'Locked' ? 'Locked' : 'Active';
+
+    // Join User → UserAccount → Ewallet (correct relationship)
+    let user = await db.User.findOne({
+      where: { userCode: userCode },
+      include: [{ model: db.UserAccount, include: [{ model: db.Ewallet }] }]
+    });
+
+    if (user && user.UserAccount && user.UserAccount.Ewallet) {
+      await user.UserAccount.Ewallet.update({ status: targetStatus, lastTransactionDate: new Date() });
+      return {
+        EM: `Đã ${targetStatus === 'Locked' ? 'tạm khóa' : 'mở khóa'} ví thành công`,
+        EC: 1,
+        DT: { userCode, status: targetStatus }
+      };
+    }
+
+    return { EM: "Không tìm thấy ví điện tử của tài khoản này", EC: -1, DT: null };
+  } catch (error) {
+    console.log("Error at toggleEwalletSelf in userServices: ", error);
+    return { EM: "Lỗi khi thay đổi trạng thái ví", EC: -1, DT: null };
+  }
+};
+
 module.exports = {
   getUserDetail,
   updateUserInfo,
@@ -830,4 +868,5 @@ module.exports = {
   checkAccountExist,
   checkPassword,
   deductAmount,
+  toggleEwalletSelf,
 };

@@ -1,301 +1,131 @@
-import React, { useContext, useEffect, useState } from 'react';
-import { Form, Button, Row, Col, Image } from 'react-bootstrap';
-import faceAvatar from '../../resource/img/faceAvatar.png'
-import parkingBackgroundCartoon from '../../resource/img/parkingBackground.jpg'
-import { FaEye, FaEyeSlash } from "react-icons/fa";
-import Footer from '../../components/Footer/Footer';
-import { AdminContext } from '../../context/AdminContext';
+import React, { useEffect, useState } from 'react';
+import { Form, Button, Row, Col, Image, Card, Container } from 'react-bootstrap';
+import faceAvatar from '../../resource/img/faceAvatar.png';
 import ModalEditInfo from '../../components/ModalEditInfo/ModalEditInfo';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
+import { Helmet } from 'react-helmet-async';
 
-const AdminInfo = (props) => {
-
-    const admin = useSelector(state => state.admin)
-    const dispatch = useDispatch()
-
-    const [data, setData] = useState([])
-    const [showPassword, setShowPassword] = useState(false);
-    //Khai bao thuoc tinh
-    const [adminName, setAdminName] = useState('');
-    const [password, setPassword] = useState('');
-    const [name, setName] = useState('');
-    const [email, setEmail] = useState('');
-    const [phoneNumber, setPhoneNumber] = useState('');
-    const [gender, setGender] = useState('');
-    const [dateOfBirth, setDateOfBirth] = useState('');
-    const [address, setAddress] = useState('');
-    const [role, setRole] = useState('')
-
-    const [isShowUpdateModal, setIsShowUpdateModal] = useState(false)
-
-    const togglePasswordVisibility = () => {
-        setShowPassword(!showPassword);
-    };
-
-    const handleToEditPage = () => {
-        setIsShowUpdateModal(true)
-    }
-
-    const closeEditModal = () => {
-        setIsShowUpdateModal(false)
-    }
-
-    const convertToDateInputFormat = (dateString) => {
-        // Chuyển đổi chuỗi ISO 8601 sang đối tượng Date
-        const date = new Date(dateString);
-
-        // Lấy các thành phần của ngày
-        const year = date.getFullYear();
-        const month = String(date.getMonth() + 1).padStart(2, '0'); // Tháng bắt đầu từ 0
-        const day = String(date.getDate()).padStart(2, '0');
-
-        // Kết hợp thành định dạng YYYY-MM-DD
-        return `${year}-${month}-${day}`;
-    }
+const AdminInfo = () => {
+    const admin = useSelector(state => state.admin);
+    const [data, setData] = useState({});
+    const [isShowUpdateModal, setIsShowUpdateModal] = useState(false);
 
     useEffect(() => {
-        console.log('check admin in adminInfo from adminContext: ', admin);
-        // setData(admin.userData.userData ? admin.userData.userData : admin.adminData)
-        setData(admin.adminData)
-    }, [admin])
+        if (admin && admin.adminData) {
+            setData(admin.adminData);
+        } else if (admin && admin.userData && admin.userData.userData) {
+            setData(admin.userData.userData);
+        } else {
+            setData({});
+        }
+    }, [admin]);
+
+    const convertToDateInputFormat = (dateString) => {
+        if (!dateString) return '';
+        try {
+            const date = new Date(dateString);
+            if (isNaN(date.getTime())) return dateString;
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        } catch {
+            return '';
+        }
+    };
 
     return (
-        <>
-            <main style={{ backgroundImage: `url(${parkingBackgroundCartoon})` }} >
-                <div className="container my-5" >
-                    <Form style={{
-                        borderStyle: "solid",
-                        backgroundColor: 'rgba(255, 255, 255, 0.7)', // Set a semi-transparent white background
-                        backdropFilter: 'blur(10px)', // Apply a blur effect
-                        margin: 'auto',
-                        padding: '2.5%',
-                    }}>
-                        <h3 className="mb-4">Thông tin cá nhân</h3>
-                        <div className="row" style={{}}>
-                            <div className="col-6">
-                                <Form.Group as={Row} className="mb-3" controlId="formEmployeeId">
-                                    <Form.Label column sm={3}>Mã quản trị viên:</Form.Label>
-                                    <Col sm={9}>
-                                        <Form.Control
-                                            style={{
-                                                border: '2px solid ', // Tăng độ đậm của viền
-                                                borderRadius: '0.375rem',
-                                                padding: '0.375rem 0.75rem',
-                                                fontSize: '1rem',
-                                                backgroundColor: '#f8f9fa',
-                                                color: "black",
-                                            }}
-                                            type="text"
-                                            plaintext
-                                            readOnly
-                                            value={data.adminCode}
-                                            onChange={(e) => setAdminName(e.target.value)}
-                                        />
-                                    </Col>
-                                </Form.Group>
-                                <Form.Group as={Row} className="mb-3" controlId="formFullName">
-                                    <Form.Label column sm={3}>Họ tên:</Form.Label>
-                                    <Col sm={9}>
-                                        <Form.Control
-                                            style={{
-                                                border: '2px solid ', // Tăng độ đậm của viền
-                                                borderRadius: '0.375rem',
-                                                padding: '0.375rem 0.75rem',
-                                                fontSize: '1rem',
-                                                backgroundColor: '#f8f9fa',
-                                                color: "black",
-                                            }}
-                                            type="text"
-                                            plaintext
-                                            readOnly
-                                            value={data.name}
-                                            onChange={(e) => setName(e.target.value)}
-                                        />
-                                    </Col>
-                                </Form.Group>
-                                <Form.Group as={Row} className="mb-3" controlId="formPhone">
-                                    <Form.Label column sm={3}>Số điện thoại:</Form.Label>
-                                    <Col sm={9}>
-                                        <Form.Control
-                                            style={{
-                                                border: '2px solid ', // Tăng độ đậm của viền
-                                                borderRadius: '0.375rem',
-                                                padding: '0.375rem 0.75rem',
-                                                fontSize: '1rem',
-                                                backgroundColor: '#f8f9fa',
-                                                color: "black",
-                                            }}
-                                            type="tel"
-                                            plaintext
-                                            readOnly
-                                            value={data.phoneNumber}
-                                            onChange={(e) => setPhoneNumber(e.target.value)}
-                                        />
-                                    </Col>
-                                </Form.Group>
-                                <Form.Group as={Row} className="mb-3" controlId="formEmail">
-                                    <Form.Label column sm={3}>Email:</Form.Label>
-                                    <Col sm={9}>
-                                        <Form.Control
-                                            style={{
-                                                border: '2px solid ', // Tăng độ đậm của viền
-                                                borderRadius: '0.375rem',
-                                                padding: '0.375rem 0.75rem',
-                                                fontSize: '1rem',
-                                                backgroundColor: '#f8f9fa',
-                                                color: "black",
-                                            }}
-                                            type="text"
-                                            plaintext
-                                            readOnly
-                                            value={data.email}
-                                            onChange={(e) => setEmail(e.target.value)}
-                                        />
-                                    </Col>
-                                </Form.Group>
-                                <Form.Group as={Row} className="mb-3" controlId="formPosition" style={{ marginTop: '20%' }}>
-                                    <Form.Label column sm={3}></Form.Label>
-                                    <Col sm={9}>
-                                        <div className="d-flex align-items-center">
-                                            <Button
-                                                variant="outline-primary"
-                                                size="sm"
-                                                onClick={() => handleToEditPage()}
-                                                style={{
-                                                    border: '2px solid ',
-                                                    borderRadius: '0.375rem',
-                                                    padding: '0.375rem 0.75rem',
-                                                    fontSize: '1rem',
-                                                    backgroundColor: 'bla',
-                                                    borderColor: "black",
-                                                    color: "black",
-                                                    width: '50%',
-                                                    margin: 'auto'
-                                                }}
-                                            >
-                                                Chỉnh sửa
-                                            </Button>
-                                        </div>
-                                    </Col>
-                                </Form.Group>
+        <div className="admin-info-page bg-light py-5 min-vh-100">
+            <Helmet>
+                <title>Thông Tin Cá Nhân - SmartPark Admin</title>
+            </Helmet>
 
+            <Container>
+                <Card className="border-0 shadow-sm rounded-4 overflow-hidden max-width-900 mx-auto">
+                    <Card.Header className="bg-primary text-white p-4">
+                        <div className="d-flex align-items-center gap-3">
+                            <div className="rounded-circle bg-white text-primary d-flex align-items-center justify-content-center fw-bold fs-3 shadow-sm" style={{ width: '60px', height: '60px' }}>
+                                {(data?.name || 'A').charAt(0).toUpperCase()}
                             </div>
-
-                            <div className="col-6">
-                                <Form.Group as={Row} className="mb-3" controlId="formGender">
-                                    <Form.Label column sm={3}>Giới tính:</Form.Label>
-                                    <Col sm={9}>
-                                        <Form.Control
-                                            style={{
-                                                border: '2px solid',
-                                                borderRadius: '0.375rem',
-                                                padding: '0.375rem 0.75rem',
-                                                fontSize: '1rem',
-                                                backgroundColor: '#f8f9fa',
-                                                color: "black",
-                                            }}
-                                            type="text"
-                                            plaintext
-                                            readOnly
-                                            value={data.gender === true ? 'Nam' : 'Nữ'}
-                                            onChange={(e) => setGender(e.target.value)}
-                                        >
-
-                                        </Form.Control>
-                                    </Col>
-                                </Form.Group>
-
-                                <Form.Group as={Row} className="mb-3" controlId="formBirthDate">
-                                    <Form.Label column sm={3}>Ngày sinh:</Form.Label>
-                                    <Col sm={9}>
-                                        <Form.Control
-                                            style={{
-                                                border: '2px solid ', // Tăng độ đậm của viền
-                                                borderRadius: '0.375rem',
-                                                padding: '0.375rem 0.75rem',
-                                                fontSize: '1rem',
-                                                backgroundColor: '#f8f9fa',
-                                                color: "black",
-                                            }}
-                                            type="date"
-                                            plaintext
-                                            readOnly
-                                            value={convertToDateInputFormat(data.dateOfBirth)}
-                                            onChange={(e) => setDateOfBirth(e.target.value)}
-                                        />
-                                    </Col>
-                                </Form.Group>
-
-                                <Form.Group as={Row} className="mb-3" controlId="formAddress">
-                                    <Form.Label column sm={3}>Địa chỉ:</Form.Label>
-                                    <Col sm={9}>
-                                        <Form.Control
-                                            style={{
-                                                border: '2px solid ', // Tăng độ đậm của viền
-                                                borderRadius: '0.375rem',
-                                                padding: '0.375rem 0.75rem',
-                                                fontSize: '1rem',
-                                                backgroundColor: '#f8f9fa',
-                                                color: "black",
-                                            }}
-                                            type="text"
-                                            plaintext
-                                            readOnly
-                                            value={data.address}
-                                            onChange={(e) => setAddress(e.target.value)}
-                                        />
-                                    </Col>
-                                </Form.Group>
-
-                                <Form.Group as={Row} className="mb-3" controlId="formPosition">
-                                    <Form.Label column sm={3}>Chức vụ:</Form.Label>
-                                    <Col sm={9}>
-                                        <Form.Control
-                                            style={{
-                                                border: '2px solid ', // Tăng độ đậm của viền
-                                                borderRadius: '0.375rem',
-                                                padding: '0.375rem 0.75rem',
-                                                fontSize: '1rem',
-                                                backgroundColor: '#f8f9fa',
-                                                color: "black",
-                                            }}
-                                            type="text"
-                                            plaintext
-                                            value={data.role}
-                                            readOnly
-                                            onChange={(e) => setRole(e.target.value)}
-                                        />
-                                    </Col>
-                                </Form.Group>
-                                <Form.Group as={Row} className="mb-3" controlId="formImage">
-                                    <Form.Label column sm={3}>Ảnh đại diện:</Form.Label>
-                                    <Col sm={9}>
-                                        <div style={{
-                                            width: '50%',
-                                            height: '240px', // Tăng chiều cao của div
-                                            border: 'solid', // Thêm đường viền
-                                            overflow: 'hidden', // Ẩn phần nội dung vượt quá kích thước div
-                                            position: 'relative', // Để có thể định vị nội dung bên trong
-                                            color: "black",
-                                        }}>
-                                            {/* Nội dung ảnh hoặc các thành phần khác */}
-                                            <Image src={faceAvatar} style={{ width: '100%', height: 'auto' }} alt="image" />
-                                        </div>
-                                    </Col>
-                                </Form.Group>
+                            <div>
+                                <h4 className="fw-bold mb-1 text-white">{data?.name || 'Quản trị viên'}</h4>
+                                <p className="mb-0 text-white-50 small">Mã hệ thống: <span className="font-monospace fw-bold text-white">{data?.adminCode || 'N/A'}</span></p>
                             </div>
                         </div>
-                    </Form>
-                </div>
-            </main>
+                    </Card.Header>
+
+                    <Card.Body className="p-4 bg-white">
+                        <h6 className="fw-bold text-dark mb-4 border-bottom pb-2">
+                            <i className="bi bi-person-lines-fill text-primary me-2"></i> Chi Tiết Hồ Sơ Quản Trị Viên
+                        </h6>
+
+                        <Row className="g-3">
+                            <Col md={6}>
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small text-secondary fw-semibold">Mã quản trị viên</Form.Label>
+                                    <Form.Control type="text" className="bg-light font-monospace fw-bold" value={data?.adminCode || ''} readOnly />
+                                </Form.Group>
+
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small text-secondary fw-semibold">Họ và tên</Form.Label>
+                                    <Form.Control type="text" className="bg-light fw-semibold" value={data?.name || ''} readOnly />
+                                </Form.Group>
+
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small text-secondary fw-semibold">Số điện thoại</Form.Label>
+                                    <Form.Control type="text" className="bg-light" value={data?.phoneNumber || 'Chưa cập nhật'} readOnly />
+                                </Form.Group>
+
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small text-secondary fw-semibold">Email liên hệ</Form.Label>
+                                    <Form.Control type="text" className="bg-light" value={data?.email || 'Chưa cập nhật'} readOnly />
+                                </Form.Group>
+                            </Col>
+
+                            <Col md={6}>
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small text-secondary fw-semibold">Giới tính</Form.Label>
+                                    <Form.Control type="text" className="bg-light" value={data?.gender === true ? 'Nam' : 'Nữ'} readOnly />
+                                </Form.Group>
+
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small text-secondary fw-semibold">Ngày sinh</Form.Label>
+                                    <Form.Control type="text" className="bg-light" value={data?.dateOfBirth ? convertToDateInputFormat(data.dateOfBirth) : 'Chưa cập nhật'} readOnly />
+                                </Form.Group>
+
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small text-secondary fw-semibold">Địa chỉ</Form.Label>
+                                    <Form.Control type="text" className="bg-light" value={data?.address || 'TP. Hồ Chí Minh'} readOnly />
+                                </Form.Group>
+
+                                <Form.Group className="mb-3">
+                                    <Form.Label className="small text-secondary fw-semibold">Chức vụ</Form.Label>
+                                    <Form.Control type="text" className="bg-light fw-bold text-success" value={data?.role || 'Quản trị viên'} readOnly />
+                                </Form.Group>
+                            </Col>
+                        </Row>
+
+                        <div className="d-flex justify-content-end mt-4 pt-3 border-top">
+                            <Button
+                                variant="primary"
+                                className="rounded-3 px-4 py-2 fw-semibold d-flex align-items-center gap-2 shadow-sm"
+                                onClick={() => setIsShowUpdateModal(true)}
+                            >
+                                <i className="bi bi-pencil-square"></i>
+                                <span>Chỉnh sửa thông tin</span>
+                            </Button>
+                        </div>
+                    </Card.Body>
+                </Card>
+            </Container>
+
             <ModalEditInfo
                 isShow={isShowUpdateModal}
-                onClose={closeEditModal}
+                onClose={() => setIsShowUpdateModal(false)}
                 dataModalFromParent={data}
             />
-            {/* <Footer/> */}
-        </>
+        </div>
     );
-}
+};
 
 export default AdminInfo;

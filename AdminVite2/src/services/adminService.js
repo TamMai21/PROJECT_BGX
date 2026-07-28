@@ -146,6 +146,54 @@ const deleteListUsers = (data) => {
     }
 }
 
+const fetchRevenueStats = () => {
+    try {
+        return axios.get('/api/admin/revenueStats');
+    } catch (error) {
+        console.log('Error at fetchRevenueStats in adminServices: ', error);
+    }
+};
+
+const fetchListEWallets = () => {
+    try {
+        return axios.get('/api/admin/ewallets');
+    } catch (error) {
+        console.log('Error at fetchListEWallets in adminServices: ', error);
+    }
+};
+
+const rechargeUserEWallet = (data) => {
+    try {
+        return axios.post('/api/admin/ewallet/recharge', data);
+    } catch (error) {
+        console.log('Error at rechargeUserEWallet in adminServices: ', error);
+    }
+};
+
+const fetchListRegisteredVehicles = () => {
+    try {
+        return axios.get('/api/admin/registered-vehicles');
+    } catch (error) {
+        console.log('Error at fetchListRegisteredVehicles in adminServices: ', error);
+    }
+};
+
+const updateVehicleStatus = (data) => {
+    try {
+        return axios.put('/api/admin/vehicle/status', data);
+    } catch (error) {
+        console.log('Error at updateVehicleStatus in adminServices: ', error);
+    }
+};
+
+const updateEWalletStatus = (data) => {
+    try {
+        return axios.put('/api/admin/ewallet/status', data);
+    } catch (error) {
+        console.log('Error at updateEWalletStatus in adminServices: ', error);
+    }
+};
+
 export {
     loginAdmin,
     updateAdminInfo,
@@ -162,5 +210,11 @@ export {
     addListEmployees,
     deleteUser,
     deleteListUsers,
-    fetchAvatarUser
+    fetchAvatarUser,
+    fetchRevenueStats,
+    fetchListEWallets,
+    rechargeUserEWallet,
+    fetchListRegisteredVehicles,
+    updateVehicleStatus,
+    updateEWalletStatus
 }

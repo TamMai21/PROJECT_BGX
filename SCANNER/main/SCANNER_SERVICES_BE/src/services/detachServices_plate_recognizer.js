@@ -48,39 +48,29 @@ const recognizePlate = async (req, res) => {
         // console.log('data 1: ', data);
 
         let response = await recognizePlateExecutor(data);
-        let dataDetached = response?.DT?.results
+        let dataDetached = response?.DT?.results || [];
         console.log('response after detach: ', dataDetached, '.\n Response: ', response);
 
         // userInfo
-        // Thay đổi từ params sang truyền userCode vào URL
-        let userInfo = await axios.post('http://localhost:1014/api/user/infomation', {
-            userCode: data?.uid  // Gửi userCode trong body
-        }, {
-            headers: {
-                Origin: 'http://localhost:8385',
-                'Content-Type': 'application/json',
-                Authorization: req.headers.authorization
-            }
-        });
-
-        // console.log('userInfo found: ', userInfo?.data?.DT || "Khách vãng lai");
-
-
-        // if (response.EC === -1) {
-        //     return res.status(400).json({
-        //         EM: response.EM,
-        //         EC: response.EC,
-        //         DT: {
-        //             ...response.DT,
-        //             uid,
-        //             mode
-        //         }
-        //     });
-        // }
+        let userInfo = null;
+        try {
+            const resUser = await axios.post('http://localhost:1014/api/user/infomation', {
+                userCode: data?.uid
+            }, {
+                headers: {
+                    Origin: 'http://localhost:8385',
+                    'Content-Type': 'application/json',
+                    Authorization: req.headers.authorization
+                }
+            });
+            userInfo = resUser?.data?.DT;
+        } catch (err) {
+            console.log('Chưa lấy được thông tin người dùng từ Server 1014:', err.message);
+        }
 
         /// luu vao redis
         const resultKey = `result:${uid}`;
-        const resultData = {    //data chuan bi de luu neu chua ton tai bien so trong reids
+        const resultData = {
             uid,
             mode,
             frontImagePath: data.frontImagePath,
@@ -95,59 +85,61 @@ const recognizePlate = async (req, res) => {
         // data tra ve cho FE de load len UI
         const dataVehicleAndPeople = {
             vehicleInfo: dataDetached,
-            userInfo: userInfo?.data?.DT || "Khách vãng lai",
+            userInfo: userInfo || "Khách vãng lai",
             timeIn: null,
             timeOut: null
         }
-
 
         // IN
         if (data?.mode === "IN") {          // VÀO
             if (!existingResult) {   // xe VÀO Nếu chưa tồn tại mới lưu ( xe VÀO )
                 console.log('data mới');
                 // đẩy ảnh để ghi nhớ khuôn mặt
-                responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath)
-                console.log('is responseSaveFaceImage success? : ', responseSaveFaceImage.success);
-
-                if (responseSaveFaceImage.EC !== 1) {
-                    return res.status(200).json({
-                        EM: responseSaveFaceImage.message,
-                        EC: -1,
-                        DT: {
-                            // dataVehicleAndPeople
-                        }
-                    });
+                try {
+                    if (data.frontImagePath) {
+                        responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath);
+                    }
+                } catch (err) {
+                    console.log('Bỏ qua lưu khuôn mặt AWS:', err.message);
+                    responseSaveFaceImage = { success: false, EC: 1, message: err.message };
                 }
-                await redis.set(resultKey, JSON.stringify(resultData), 'EX', 300);  //lưu sau khi detach mặt
-                // console.log('responseSaveFaceImage: ', responseSaveFaceImage);
+
+                await redis.set(resultKey, JSON.stringify(resultData), 'EX', 300);
 
                 // goi su kien tru tien o day
-                const responseDeduct = await axios.post('http://localhost:1014/api/user/deductEwallet', {
-                    userCode: data?.uid,
-                    amount: 4000
-                }, {
-                    headers: {
-                        Origin: 'http://localhost:8385',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
-                });
-                console.log('response tru tien: ', responseDeduct?.status);
-                // dataVehicleAndPeople.userInfo = responseDeduct?.data?.DT || "Khách vãng lai"
-                dataVehicleAndPeople.timeIn = response?.DT?.rawResponse?.timestamp || null
-                dataVehicleAndPeople.type = 'IN'
-                dataVehicleAndPeople.stationId = req.body.stationCode
+                try {
+                    await axios.post('http://localhost:1014/api/user/deductEwallet', {
+                        userCode: data?.uid,
+                        amount: 4000
+                    }, {
+                        headers: {
+                            Origin: 'http://localhost:8385',
+                            'Content-Type': 'application/json',
+                            Authorization: req.headers.authorization
+                        }
+                    });
+                } catch (err) {
+                    console.log('Chưa trừ tiền ví điện tử:', err.message);
+                }
 
-                const responseChangeCapacity = await axios.post('http://localhost:1014/api/parking-lot/change-slot', {
-                    parkingLotId: dataVehicleAndPeople.stationId,
-                    type: 'IN'
-                }, {
-                    headers: {
-                        Origin: 'http://localhost:8385',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
-                });
+                dataVehicleAndPeople.timeIn = response?.DT?.rawResponse?.timestamp || new Date().toISOString();
+                dataVehicleAndPeople.type = 'IN';
+                dataVehicleAndPeople.stationId = req.body.stationCode;
+
+                try {
+                    await axios.post('http://localhost:1014/api/parking-lot/change-slot', {
+                        parkingLotId: dataVehicleAndPeople.stationId,
+                        type: 'IN'
+                    }, {
+                        headers: {
+                            Origin: 'http://localhost:8385',
+                            'Content-Type': 'application/json',
+                            Authorization: req.headers.authorization
+                        }
+                    });
+                } catch (err) {
+                    console.log('Chưa cập nhật slot bãi xe:', err.message);
+                }
 
                 // KHÁCH VÃNG LAI
                 if (responseDeduct.status !== 200) {
@@ -227,27 +219,34 @@ const recognizePlate = async (req, res) => {
                     // let responseRecognizeFace = recognizeFaceExecutor(dataFace)
                     // xóa db trong redis vì đã ra
                     await redis.del(resultKey);
-                    // LƯU LỊCH SỬ RA
-                    const responseSaveHistory = await axios.post('http://localhost:1014/api/employee/handleSaveInOutHistory/', {
-                        userData: dataVehicleAndPeople
-                    }, {
-                        headers: {
-                            Origin: 'http://localhost:8385',
-                            'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
-                        }
-                    });
+                    try {
+                        await axios.post('http://localhost:1014/api/employee/handleSaveInOutHistory/', {
+                            userData: dataVehicleAndPeople
+                        }, {
+                            headers: {
+                                Origin: 'http://localhost:8385',
+                                'Content-Type': 'application/json',
+                                Authorization: req.headers.authorization
+                            }
+                        });
+                    } catch (err) {
+                        console.log('Chưa lưu lịch sử xe ra (Server 1014):', err.message);
+                    }
 
-                    const responseChangeCapacity = await axios.post('http://localhost:1014/api/parking-lot/change-slot', {
-                        parkingLotId: dataVehicleAndPeople.stationId,
-                        type: 'OUT'
-                    }, {
-                        headers: {
-                            Origin: 'http://localhost:8385',
-                            'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
-                        }
-                    });
+                    try {
+                        await axios.post('http://localhost:1014/api/parking-lot/change-slot', {
+                            parkingLotId: dataVehicleAndPeople.stationId,
+                            type: 'OUT'
+                        }, {
+                            headers: {
+                                Origin: 'http://localhost:8385',
+                                'Content-Type': 'application/json',
+                                Authorization: req.headers.authorization
+                            }
+                        });
+                    } catch (err) {
+                        console.log('Chưa giảm slot bãi xe (Server 1014):', err.message);
+                    }
 
                     return res.status(200).json({
                         EM: "Cho phép xe ra!",
@@ -304,15 +303,15 @@ const recognizePlate = async (req, res) => {
                 }
             });
         } else {
-            return res.status(400).json({
-                EM: response.EM,
-                EC: response.EC,
+            return res.status(200).json({
+                EM: response?.EM || "Không thể nhận diện biển số!",
+                EC: response?.EC || -1,
                 DT: {
-                    ...response.DT,
+                    ...response?.DT,
                     uid,
                     mode,
-                    isSavingFaceSuccess: responseSaveFaceImage?.success || null,// có lưu ảnh khuôn mặt thành công ko (dành cho trg hợp vào)
-                    isTheSamePerson: responseRecognizeFace?.success || null     // có nhận diện là cùng 1 người ko (dành cho trường hợp ra)
+                    isSavingFaceSuccess: responseSaveFaceImage?.success || null,
+                    isTheSamePerson: responseRecognizeFace?.success || null
                 }
             });
         }

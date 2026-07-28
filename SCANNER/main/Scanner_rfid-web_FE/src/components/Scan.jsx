@@ -579,102 +579,94 @@ const Scan = () => {
 
               <div className="row mt-3">
                 <div className="form-group">
-                  <div className="card p-3">
-                    <div className=" flex flex-col">
-                      <div className="bg-blue-300 w-full h-10">
-                      </div>
-
+                  <div className="card p-3 shadow-sm border-0">
+                    <div className="d-flex flex-column gap-3">
                       {/* Giao diện nhận diện từ 2 camera */}
-                      <div className="p-4 bg-gray">
-                        <h5 className="text-xl font-semibold mb-4 flex items-center">
+                      <div className="p-3 bg-light rounded">
+                        <h5 className="fw-bold mb-3 d-flex align-items-center text-primary">
                           <svg
                             xmlns="http://www.w3.org/2000/svg"
-                            width="25"
-                            height="25"
-                            fill="blue"
-                            className="bi bi-window mr-2"
+                            width="22"
+                            height="22"
+                            fill="currentColor"
+                            className="bi bi-window me-2"
                             viewBox="0 0 16 16"
                           >
                             <path d="M2.5 4a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1m2-.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0m1 .5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1" />
                             <path d="M2 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm13 2v2H1V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1M2 14a1 1 0 0 1-1-1V6h14v7a1 1 0 0 1-1 1z" />
                           </svg>
-                          Nhận diện
+                          Nhận diện phương tiện
                         </h5>
 
-                        <div className="grid grid-cols-2 gap-8">
-                          {/* CAM 1: Nhận diện biển số */}
-                          <div>
-                            <div className="row">
-                              <div className="col-md-6">
-                                <p className="text-black font-medium mb-2">
-                                  CAMERA TRƯỚC (Nhận diện khuôn mặt)
-                                </p>
-                                <video
-                                  ref={frontCameraRefs[0]}
-                                  autoPlay
-                                  muted
-                                  playsInline
-                                  className="bg-gray-300"
-                                  style={{
-                                    width: "100%",
-                                    height: "240px",
-                                    objectFit: "cover",
-                                  }}
-                                />
-                              </div>
-                              <div className="col-md-6">
-                                <p className="text-black font-medium mt-3">
-                                  Khuôn mặt đã phát hiện:
-                                </p>
-                                <img
-                                  ref={(el) => (frontImages.current[0] = el)}
-                                  src={defaultImage}
-                                  alt="Plate"
-                                  style={{
-                                    width: "100%",
-                                    height: "240px",
-                                    objectFit: "cover",
-                                  }}
-                                />
+                        <div className="row g-3">
+                          {/* CAM 1: Nhận diện khuôn mặt */}
+                          <div className="col-12 col-xl-6">
+                            <div className="border rounded p-2 bg-white h-100">
+                              <h6 className="fw-bold text-dark mb-2">
+                                CAMERA TRƯỚC (Khuôn mặt)
+                              </h6>
+                              <div className="row g-2">
+                                <div className="col-6">
+                                  <video
+                                    ref={frontCameraRefs[0]}
+                                    autoPlay
+                                    muted
+                                    playsInline
+                                    className="bg-dark rounded w-100"
+                                    style={{
+                                      height: "180px",
+                                      objectFit: "cover",
+                                    }}
+                                  />
+                                </div>
+                                <div className="col-6">
+                                  <img
+                                    ref={(el) => (frontImages.current[0] = el)}
+                                    src={defaultImage}
+                                    alt="Face"
+                                    className="rounded w-100 border"
+                                    style={{
+                                      height: "180px",
+                                      objectFit: "cover",
+                                    }}
+                                  />
+                                </div>
                               </div>
                             </div>
                           </div>
 
-                          {/* CAM 2: Nhận diện khuôn mặt */}
-                          <div>
-                            <div className="row">
-                              <div className="col-md-6">
-                                <p className="text-black font-medium mb-2">
-                                  CAMERA SAU (Nhận diện biển số)
-                                </p>
-                                <video
-                                  ref={backCameraRefs[0]}
-                                  autoPlay
-                                  muted
-                                  playsInline
-                                  className="bg-gray-300"
-                                  style={{
-                                    width: "100%",
-                                    height: "240px",
-                                    objectFit: "cover",
-                                  }}
-                                />
-                              </div>
-                              <div className="col-md-6">
-                                {" "}
-                                <p className="text-black font-medium mt-3">
-                                  Biển số đã phát hiện:
-                                </p>
-                                <img
-                                  ref={(el) => (backImages.current[0] = el)}
-                                  src={defaultImage}
-                                  alt="Face"
-                                  style={{
-                                    width: "100%",
-                                    height: "240px",
-                                    objectFit: "cover",
-                                  }}
-                                />
+                          {/* CAM 2: Nhận diện biển số */}
+                          <div className="col-12 col-xl-6">
+                            <div className="border rounded p-2 bg-white h-100">
+                              <h6 className="fw-bold text-dark mb-2">
+                                CAMERA SAU (Biển số)
+                              </h6>
+                              <div className="row g-2">
+                                <div className="col-6">
+                                  <video
+                                    ref={backCameraRefs[0]}
+                                    autoPlay
+                                    muted
+                                    playsInline
+                                    className="bg-dark rounded w-100"
+                                    style={{
+                                      height: "180px",
+                                      objectFit: "cover",
+                                    }}
+                                  />
+                                </div>
+                                <div className="col-6">
+                                  <img
+                                    ref={(el) => (backImages.current[0] = el)}
+                                    src={defaultImage}
+                                    alt="Plate"
+                                    className="rounded w-100 border"
+                                    style={{
+                                      height: "180px",
+                                      objectFit: "cover",
+                                    }}
+                                  />
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -682,20 +674,15 @@ const Scan = () => {
                       </div>
 
                       {/* Chọn thiết bị và nút chụp */}
-                      <div className="h-16 bg-gray-200 w-full flex justify-around items-center px-4">
-                        <div className="flex items-center space-x-2 w-50">
-                          <label
-                            className="font-medium text-black"
-                            style={{ marginRight: "15%", width: "20%" }}
-                          >
-                            Camera trước:
+                      <div className="p-3 bg-light rounded d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ minWidth: "200px" }}>
+                          <label className="fw-semibold text-dark mb-0 text-nowrap">
+                            Cam trước:
                           </label>
                           <select
                             value={selectedDeviceId1}
-                            onChange={(e) =>
-                              setSelectedDeviceId1(e.target.value)
-                            }
-                            className="p-2 border border-gray-300 rounded"
+                            onChange={(e) => setSelectedDeviceId1(e.target.value)}
+                            className="form-select form-select-sm"
                           >
                             {devices.map((device, index) => (
                               <option
@@ -708,19 +695,14 @@ const Scan = () => {
                           </select>
                         </div>
 
-                        <div className="flex items-center space-x-2 w-50">
-                          <label
-                            className="font-medium text-black"
-                            style={{ marginRight: "15%", width: "20%" }}
-                          >
-                            Camera sau:
+                        <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ minWidth: "200px" }}>
+                          <label className="fw-semibold text-dark mb-0 text-nowrap">
+                            Cam sau:
                           </label>
                           <select
                             value={selectedDeviceId2}
-                            onChange={(e) =>
-                              setSelectedDeviceId2(e.target.value)
-                            }
-                            className="p-2 border border-gray-300 rounded"
+                            onChange={(e) => setSelectedDeviceId2(e.target.value)}
+                            className="form-select form-select-sm"
                           >
                             {devices.map((device, index) => (
                               <option
@@ -735,33 +717,47 @@ const Scan = () => {
 
                         <button
                           onClick={handleCapture}
-                          className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
+                          className="btn btn-primary fw-bold px-4"
                         >
                           CHỤP
                         </button>
                       </div>
 
-                      {/* RFID Section */}
-                      <Card>
-                        <Card.Header>RFID Reader</Card.Header>
+                      {/* RFID Reader Card */}
+                      <Card className="border shadow-sm">
+                        <Card.Header className="bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
+                          <span><i className="bi bi-broadcast me-2"></i>Trạng thái RFID Reader</span>
+                          <span className={`badge ${uid ? 'bg-success' : 'bg-warning text-dark'}`}>
+                            {uid ? 'Đã nhận thẻ' : 'Chờ quẹt thẻ...'}
+                          </span>
+                        </Card.Header>
                         <Card.Body>
-                          <Card.Text>
-                            <strong>Current UID:</strong> {uid || "No UID Read"}
-                          </Card.Text>
-                          <Card.Text>
-                            <strong>Mode:</strong> {mode || "Unknown"}
-                          </Card.Text>
+                          <div className="row text-center">
+                            <div className="col-6 border-end">
+                              <small className="text-muted d-block">Mã Thẻ (UID)</small>
+                              <span className="fs-5 fw-bold text-dark">{uid || "---"}</span>
+                            </div>
+                            <div className="col-6">
+                              <small className="text-muted d-block">Chế độ (Mode)</small>
+                              <span className={`fs-5 fw-bold ${mode === 'IN' ? 'text-success' : mode === 'OUT' ? 'text-danger' : 'text-secondary'}`}>
+                                {mode || "---"}
+                              </span>
+                            </div>
+                          </div>
                         </Card.Body>
-                        <ListGroup variant="flush">
-                          <ListGroup.Item>
-                            <strong>Logs:</strong>
-                          </ListGroup.Item>
-                          {logs.map((log, index) => (
-                            <ListGroup.Item key={index}>
-                              UID: {log.uid}, Mode: {log.mode}
+                        {logs.length > 0 && (
+                          <ListGroup variant="flush" style={{ maxHeight: "120px", overflowY: "auto" }}>
+                            <ListGroup.Item className="bg-light fw-bold py-1">
+                              Lịch sử quẹt thẻ vừa nhận:
                             </ListGroup.Item>
-                          ))}
-                        </ListGroup>
+                            {logs.slice(-5).reverse().map((log, index) => (
+                              <ListGroup.Item key={index} className="py-1 small">
+                                <span className="badge bg-secondary me-2">{log.mode}</span>
+                                UID: <strong className="text-primary">{log.uid}</strong>
+                              </ListGroup.Item>
+                            ))}
+                          </ListGroup>
+                        )}
                       </Card>
                     </div>
                   </div>

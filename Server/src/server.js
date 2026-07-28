@@ -1,4 +1,5 @@
 import express from "express";
+import path from "path";
 import initApiRoutes from "./routes/apiRoute";
 import bodyParser from "body-parser"
 import connection from './config/connectDB'
@@ -18,6 +19,8 @@ configCors(app)
 app.use(bodyParser.json({ limit: "10mb" }))
 app.use(bodyParser.urlencoded({ limit: "10mb", extended: true }))
 
+// Serve static files from uploads directory (vehicle images, user images, etc.)
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')))
 
 //config cookie parser
 app.use(cookieParser())
