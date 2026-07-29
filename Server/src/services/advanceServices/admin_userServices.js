@@ -1276,6 +1276,37 @@ const getRevenueStats = async () => {
             });
         }
 
+        // Process Active Packages Sales
+        let usersWithPackage = await UserDetail.find({ "activePackage.packageId": { $exists: true, $ne: null } });
+        if (usersWithPackage && usersWithPackage.length > 0) {
+            usersWithPackage.forEach(u => {
+                const pkg = u.activePackage;
+                if (pkg && pkg.packageId) {
+                    let pkgPrice = 350000;
+                    if (pkg.packageId.includes('premium')) pkgPrice = 900000;
+                    if (pkg.packageId.includes('vip')) pkgPrice = 1500000;
+                    if (pkg.packageId.includes('lecturer')) pkgPrice = 500000;
+
+                    const plate = (u.vehicles && u.vehicles.length > 0 && (u.vehicles[0].licensePlate || u.vehicles[0].plate))
+                        ? (u.vehicles[0].licensePlate || u.vehicles[0].plate)
+                        : 'Đăng ký gói';
+
+                    transactions.push({
+                        id: `PKG-${String(idCounter++).padStart(5, '0')}`,
+                        userCode: u.userCode || 'Thành viên',
+                        licensePlate: plate,
+                        vehicleType: 'Gói đỗ xe tháng',
+                        parkingLotName: 'Toàn trường',
+                        timeIn: pkg.registeredAt || new Date(),
+                        timeOut: pkg.registeredAt || new Date(),
+                        price: pkgPrice,
+                        paymentMethod: 'Ví IUH Parking Pay',
+                        status: pkg.status === 'CANCELLED' ? 'Đã hủy' : 'Đã thanh toán'
+                    });
+                }
+            });
+        }
+
         // Sort descending by timeOut
         transactions.sort((a, b) => new Date(b.timeOut || b.timeIn) - new Date(a.timeOut || a.timeIn));
 

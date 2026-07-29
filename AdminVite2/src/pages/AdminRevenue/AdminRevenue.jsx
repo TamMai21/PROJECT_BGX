@@ -98,9 +98,10 @@ const AdminRevenue = () => {
         const totalCount = filteredTransactions.length;
         const motorRevenue = filteredTransactions.filter(t => isMotorbike(t.vehicleType)).reduce((sum, t) => sum + (t.price || 0), 0);
         const carRevenue = filteredTransactions.filter(t => isCar(t.vehicleType)).reduce((sum, t) => sum + (t.price || 0), 0);
+        const packageRevenue = filteredTransactions.filter(t => t.id && t.id.startsWith('PKG-')).reduce((sum, t) => sum + (t.price || 0), 0);
         const avgPrice = totalCount > 0 ? Math.round(totalRevenue / totalCount) : 0;
 
-        return { totalRevenue, totalCount, motorRevenue, carRevenue, avgPrice };
+        return { totalRevenue, totalCount, motorRevenue, carRevenue, packageRevenue, avgPrice };
     }, [filteredTransactions]);
 
     // Chart daily aggregated data
@@ -230,55 +231,68 @@ const AdminRevenue = () => {
 
 
                 {/* Metric KPI Cards */}
-                <Row className="g-3 mb-4">
-                    <Col lg={3} sm={6}>
-                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card primary-accent">
+                <Row className="g-3 mb-4 row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-xl-5">
+                    <Col>
+                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card primary-accent h-100">
                             <div className="d-flex align-items-center justify-content-between">
                                 <div>
                                     <span className="text-secondary small fw-semibold">Tổng doanh thu</span>
-                                    <h4 className="fw-bold text-primary mb-0 mt-1">{formatCurrency(metrics.totalRevenue)}</h4>
+                                    <h5 className="fw-bold text-primary mb-0 mt-1">{formatCurrency(metrics.totalRevenue)}</h5>
                                 </div>
-                                <div className="metric-icon rounded-circle bg-primary bg-opacity-10 text-primary p-3">
+                                <div className="metric-icon rounded-circle bg-primary bg-opacity-10 text-primary p-2 px-3">
                                     <i className="bi bi-wallet2 fs-4"></i>
                                 </div>
                             </div>
                         </Card>
                     </Col>
-                    <Col lg={3} sm={6}>
-                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card success-accent">
-                            <div className="d-flex align-items-center justify-content-between">
-                                <div>
-                                    <span className="text-secondary small fw-semibold">Lượt gửi xe hoàn tất</span>
-                                    <h4 className="fw-bold text-success mb-0 mt-1">{metrics.totalCount} lượt</h4>
-                                </div>
-                                <div className="metric-icon rounded-circle bg-success bg-opacity-10 text-success p-3">
-                                    <i className="bi bi-check-circle-fill fs-4"></i>
-                                </div>
-                            </div>
-                        </Card>
-                    </Col>
-                    <Col lg={3} sm={6}>
-                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card warning-accent">
+                    <Col>
+                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card warning-accent h-100">
                             <div className="d-flex align-items-center justify-content-between">
                                 <div>
                                     <span className="text-secondary small fw-semibold">Doanh thu Xe máy</span>
-                                    <h4 className="fw-bold text-warning mb-0 mt-1">{formatCurrency(metrics.motorRevenue)}</h4>
+                                    <h5 className="fw-bold text-warning mb-0 mt-1">{formatCurrency(metrics.motorRevenue)}</h5>
                                 </div>
-                                <div className="metric-icon rounded-circle bg-warning bg-opacity-10 text-warning p-3">
+                                <div className="metric-icon rounded-circle bg-warning bg-opacity-10 text-warning p-2 px-3">
                                     <i className="bi bi-bicycle fs-4"></i>
                                 </div>
                             </div>
                         </Card>
                     </Col>
-                    <Col lg={3} sm={6}>
-                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card info-accent">
+                    <Col>
+                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card info-accent h-100">
                             <div className="d-flex align-items-center justify-content-between">
                                 <div>
                                     <span className="text-secondary small fw-semibold">Doanh thu Ô tô</span>
-                                    <h4 className="fw-bold text-info mb-0 mt-1">{formatCurrency(metrics.carRevenue)}</h4>
+                                    <h5 className="fw-bold text-info mb-0 mt-1">{formatCurrency(metrics.carRevenue)}</h5>
                                 </div>
-                                <div className="metric-icon rounded-circle bg-info bg-opacity-10 text-info p-3">
+                                <div className="metric-icon rounded-circle bg-info bg-opacity-10 text-info p-2 px-3">
                                     <i className="bi bi-car-front-fill fs-4"></i>
+                                </div>
+                            </div>
+                        </Card>
+                    </Col>
+                    <Col>
+                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card success-accent h-100">
+                            <div className="d-flex align-items-center justify-content-between">
+                                <div>
+                                    <span className="text-secondary small fw-semibold">Doanh thu Gói thành viên</span>
+                                    <h5 className="fw-bold text-success mb-0 mt-1">{formatCurrency(metrics.packageRevenue)}</h5>
+                                </div>
+                                <div className="metric-icon rounded-circle bg-success bg-opacity-10 text-success p-2 px-3">
+                                    <i className="bi bi-card-checklist fs-4"></i>
+                                </div>
+                            </div>
+                        </Card>
+                    </Col>
+                    <Col>
+                        <Card className="border-0 shadow-sm rounded-4 p-3 bg-white metric-card dark-accent h-100">
+                            <div className="d-flex align-items-center justify-content-between">
+                                <div>
+                                    <span className="text-secondary small fw-semibold">Lượt gửi xe & Gói</span>
+                                    <h5 className="fw-bold text-dark mb-0 mt-1">{metrics.totalCount} lượt</h5>
+                                </div>
+                                <div className="metric-icon rounded-circle bg-secondary bg-opacity-10 text-dark p-2 px-3">
+                                    <i className="bi bi-check-circle-fill fs-4"></i>
                                 </div>
                             </div>
                         </Card>
@@ -395,110 +409,145 @@ const AdminRevenue = () => {
                     )}
                 </Card>
 
-                {/* Revenue Detailed Transactions Table */}
-                <Card className="border-0 shadow-sm rounded-4 p-4 bg-white">
-                    <div className="d-flex justify-content-between align-items-center mb-3">
-                        <h5 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
-                            <i className="bi bi-receipt text-primary"></i>
-                            Chi Tiết Các Lượt Xe & Thanh Toán ({filteredTransactions.length})
-                        </h5>
-                    </div>
+                {/* Revenue Detailed Transactions Tables */}
+                {(() => {
+                    const parkingList = filteredTransactions.filter(t => !t.id.startsWith('PKG-'));
+                    const packageList = filteredTransactions.filter(t => t.id.startsWith('PKG-'));
 
-                    {loading ? (
-                        <div className="text-center py-5">
-                            <Spinner animation="border" variant="primary" />
-                            <p className="mt-2 text-muted">Đang tải chi tiết giao dịch doanh thu...</p>
-                        </div>
-                    ) : paginatedTransactions.length > 0 ? (
+                    return (
                         <>
-                            <div className="table-responsive">
-                                <Table hover className="modern-table align-middle mb-0">
-                                    <thead className="bg-light">
-                                        <tr>
-                                            <th>STT</th>
-                                            <th>Mã Giao Dịch</th>
-                                            <th>Mã Người Dùng</th>
-                                            <th>Biển Số Xe</th>
-                                            <th>Loại Xe</th>
-                                            <th>Khu Bãi Đỗ</th>
-                                            <th>Thời Gian Vào</th>
-                                            <th>Thời Gian Ra</th>
-                                            <th>Giá Vé</th>
-                                            <th>Phương Thức</th>
-                                            <th>Trạng Thái</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {paginatedTransactions.map((item, index) => (
-                                            <tr key={`txn-${index}`}>
-                                                <td>{(currentPage - 1) * pageSize + index + 1}</td>
-                                                <td><span className="fw-bold font-monospace text-primary">{item.id}</span></td>
-                                                <td><span className="fw-medium">{item.userCode}</span></td>
-                                                <td>
-                                                    <span className="badge bg-dark-subtle text-dark font-monospace px-2 py-1 fs-6">
-                                                        {item.licensePlate}
-                                                    </span>
-                                                </td>
-                                                <td>
-                                                    <span className="fw-medium text-dark">
-                                                        {isMotorbike(item.vehicleType) ? 'Xe máy' : (isCar(item.vehicleType) ? 'Ô tô' : item.vehicleType)}
-                                                    </span>
-                                                </td>
-                                                <td><span className="badge bg-light text-primary border px-2 py-1">Khu {item.parkingLotName}</span></td>
-                                                <td className="small text-secondary">{formatDate(item.timeIn)}</td>
-                                                <td className="small text-secondary">{formatDate(item.timeOut)}</td>
-                                                <td><span className="fw-bold text-success">{formatCurrency(item.price)}</span></td>
-                                                <td className="small">{item.paymentMethod}</td>
-                                                <td>
-                                                    <Badge bg="success-subtle" className="text-success border border-success-subtle px-2 py-1">
-                                                        {item.status}
-                                                    </Badge>
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </Table>
-                            </div>
-
-                            {/* Pagination Controls */}
-                            {totalPages > 1 && (
-                                <div className="d-flex justify-content-between align-items-center mt-3 no-print">
-                                    <span className="small text-muted">
-                                        Hiển thị {(currentPage - 1) * pageSize + 1} - {Math.min(currentPage * pageSize, filteredTransactions.length)} trên tổng số {filteredTransactions.length} giao dịch
-                                    </span>
-                                    <div className="d-flex gap-1">
-                                        <Button 
-                                            variant="light" 
-                                            size="sm" 
-                                            disabled={currentPage === 1}
-                                            onClick={() => setCurrentPage(p => p - 1)}
-                                            className="border px-3 rounded-2"
-                                        >
-                                            &lt; Trước
-                                        </Button>
-                                        <span className="px-3 py-1 bg-light border rounded-2 small fw-bold">
-                                            {currentPage} / {totalPages}
-                                        </span>
-                                        <Button 
-                                            variant="light" 
-                                            size="sm" 
-                                            disabled={currentPage === totalPages}
-                                            onClick={() => setCurrentPage(p => p + 1)}
-                                            className="border px-3 rounded-2"
-                                        >
-                                            Sau &gt;
-                                        </Button>
-                                    </div>
+                            {/* Table 1: Package Subscriptions (ON TOP) */}
+                            <Card className="border-0 shadow-sm rounded-4 p-4 bg-white mb-4">
+                                <div className="d-flex justify-content-between align-items-center mb-3">
+                                    <h5 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                        <i className="bi bi-card-checklist text-success"></i>
+                                        1. Chi Tiết Doanh Thu Đăng Ký & Gia Hạn Gói Thành Viên ({packageList.length})
+                                    </h5>
                                 </div>
-                            )}
+
+                                {loading ? (
+                                    <div className="text-center py-4">
+                                        <Spinner animation="border" variant="success" size="sm" />
+                                        <span className="ms-2 text-muted">Đang tải gói thành viên...</span>
+                                    </div>
+                                ) : packageList.length > 0 ? (
+                                    <div className="table-responsive">
+                                        <Table hover className="modern-table align-middle mb-0">
+                                            <thead className="bg-light">
+                                                <tr>
+                                                    <th>STT</th>
+                                                    <th>Mã Đơn Gói</th>
+                                                    <th>Mã Người Dùng</th>
+                                                    <th>Tên Gói Dịch Vụ</th>
+                                                    <th>Loại Gói</th>
+                                                    <th>Phạm Vi Sử Dụng</th>
+                                                    <th>Thời Gian Đăng Ký</th>
+                                                    <th>Giá Gói</th>
+                                                    <th>Phương Thức</th>
+                                                    <th>Trạng Thái Gói</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {packageList.map((item, index) => (
+                                                    <tr key={`pkg-txn-${index}`}>
+                                                        <td>{index + 1}</td>
+                                                        <td><span className="fw-bold font-monospace text-success">{item.id}</span></td>
+                                                        <td><span className="fw-medium">{item.userCode}</span></td>
+                                                        <td>
+                                                            <span className="badge bg-success-subtle text-success fw-bold px-2 py-1">
+                                                                {item.parkingLotName || 'Gói đỗ xe thành viên'}
+                                                            </span>
+                                                        </td>
+                                                        <td><span className="fw-semibold text-dark">{item.vehicleType}</span></td>
+                                                        <td><span className="badge bg-info-subtle text-info border border-info-subtle px-2 py-1">{item.licensePlate === 'Thành viên gói' ? 'Toàn trường' : item.licensePlate}</span></td>
+                                                        <td className="small text-secondary">{formatDate(item.timeIn)}</td>
+                                                        <td><span className="fw-bold text-success fs-6">{formatCurrency(item.price)}</span></td>
+                                                        <td className="small">{item.paymentMethod}</td>
+                                                        <td>
+                                                            <Badge bg={item.status === 'Đã hủy' ? 'danger-subtle' : 'success-subtle'} className={`${item.status === 'Đã hủy' ? 'text-danger border-danger-subtle' : 'text-success border-success-subtle'} border px-2 py-1`}>
+                                                                {item.status}
+                                                            </Badge>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </Table>
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-4 text-muted small">Chưa có giao dịch mua gói đỗ xe nào</div>
+                                )}
+                            </Card>
+
+                            {/* Table 2: Parking Tickets */}
+                            <Card className="border-0 shadow-sm rounded-4 p-4 bg-white">
+                                <div className="d-flex justify-content-between align-items-center mb-3">
+                                    <h5 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                        <i className="bi bi-p-square-fill text-primary"></i>
+                                        2. Chi Tiết Lượt Xe & Thanh Toán Theo Lượt ({parkingList.length})
+                                    </h5>
+                                </div>
+
+                                {loading ? (
+                                    <div className="text-center py-4">
+                                        <Spinner animation="border" variant="primary" size="sm" />
+                                        <span className="ms-2 text-muted">Đang tải lượt xe...</span>
+                                    </div>
+                                ) : parkingList.length > 0 ? (
+                                    <div className="table-responsive">
+                                        <Table hover className="modern-table align-middle mb-0">
+                                            <thead className="bg-light">
+                                                <tr>
+                                                    <th>STT</th>
+                                                    <th>Mã Giao Dịch</th>
+                                                    <th>Mã Người Dùng</th>
+                                                    <th>Biển Số Xe</th>
+                                                    <th>Loại Xe</th>
+                                                    <th>Khu Bãi Đỗ</th>
+                                                    <th>Thời Gian Vào</th>
+                                                    <th>Thời Gian Ra</th>
+                                                    <th>Giá Vé</th>
+                                                    <th>Phương Thức</th>
+                                                    <th>Trạng Thái</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {parkingList.map((item, index) => (
+                                                    <tr key={`p-txn-${index}`}>
+                                                        <td>{index + 1}</td>
+                                                        <td><span className="fw-bold font-monospace text-primary">{item.id}</span></td>
+                                                        <td><span className="fw-medium">{item.userCode}</span></td>
+                                                        <td>
+                                                            <span className="badge bg-dark-subtle text-dark font-monospace px-2 py-1 fs-6">
+                                                                {item.licensePlate}
+                                                            </span>
+                                                        </td>
+                                                        <td>
+                                                            <span className="fw-medium text-dark">
+                                                                {isMotorbike(item.vehicleType) ? 'Xe máy' : (isCar(item.vehicleType) ? 'Ô tô' : item.vehicleType)}
+                                                            </span>
+                                                        </td>
+                                                        <td><span className="badge bg-light text-primary border px-2 py-1">Khu {item.parkingLotName}</span></td>
+                                                        <td className="small text-secondary">{formatDate(item.timeIn)}</td>
+                                                        <td className="small text-secondary">{formatDate(item.timeOut)}</td>
+                                                        <td><span className="fw-bold text-success">{formatCurrency(item.price)}</span></td>
+                                                        <td className="small">{item.paymentMethod}</td>
+                                                        <td>
+                                                            <Badge bg="success-subtle" className="text-success border border-success-subtle px-2 py-1">
+                                                                {item.status}
+                                                            </Badge>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </Table>
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-4 text-muted small">Không có lượt xe gửi theo lượt nào</div>
+                                )}
+                            </Card>
                         </>
-                    ) : (
-                        <div className="text-center py-5 text-muted">
-                            <i className="bi bi-inbox fs-1 d-block mb-2 text-secondary"></i>
-                            Không có dữ liệu giao dịch thỏa điều kiện lọc
-                        </div>
-                    )}
-                </Card>
+                    );
+                })()}
 
                 {/* Printable Signature Footer */}
                 <div className="print-only-footer mt-5 pt-4 text-end">

@@ -203,6 +203,23 @@ const AdminHomepage = () => {
                     </Col>
                 </Row>
 
+                {/* Revenue Chart - Shown First for Admin Visibility */}
+                <Row className="g-4 mb-4">
+                    <Col lg={12}>
+                        <Card className="border-0 shadow-sm rounded-4 bg-white">
+                            <Card.Header className="bg-white border-bottom py-3">
+                                <h6 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                                    <i className="bi bi-graph-up-arrow text-success"></i>
+                                    Biểu đồ tổng doanh thu bãi xe
+                                </h6>
+                            </Card.Header>
+                            <Card.Body className="p-4">
+                                <RevenueChart />
+                            </Card.Body>
+                        </Card>
+                    </Col>
+                </Row>
+
                 {/* Realtime Parking Lot Capacity Cards */}
                 <Row className="g-4 mb-4">
                     <Col lg={8}>
@@ -250,16 +267,6 @@ const AdminHomepage = () => {
                                         })}
                                     </Row>
                                 )}
-                            </Card.Body>
-                        </Card>
-
-                        {/* Revenue Chart Component */}
-                        <Card className="border-0 shadow-sm rounded-4 bg-white">
-                            <Card.Header className="bg-white border-bottom py-3">
-                                <h6 className="fw-bold text-dark mb-0">Biểu đồ doanh thu vé gửi xe</h6>
-                            </Card.Header>
-                            <Card.Body className="p-4">
-                                <RevenueChart />
                             </Card.Body>
                         </Card>
                     </Col>

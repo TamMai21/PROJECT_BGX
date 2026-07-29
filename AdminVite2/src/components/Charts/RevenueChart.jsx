@@ -60,8 +60,8 @@ const RevenueChart = ({ ticketsData = [] }) => {
             <div className="chart-info mb-3">
                 <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div>
-                        <h6 className="mb-1 text-dark fw-bold">Doanh Thu Vé Gửi Xe Thực Tế (7 Ngày)</h6>
-                        <p className="text-muted small mb-0">Cập nhật tự động từ các lượt xe hoàn tất thanh toán</p>
+                        <h6 className="mb-1 text-dark fw-bold">Tổng Doanh Thu Thực Tế (7 Ngày)</h6>
+                        <p className="text-muted small mb-0">Cập nhật tự động từ lượt xe & đăng ký gói thành viên</p>
                     </div>
                     <div className="d-flex align-items-center gap-3">
                         <div className="text-end">
