@@ -52,6 +52,7 @@ const ProfileScreen = ({ navigation }) => {
         {
             title: 'Thanh toán',
             items: [
+                { id: 'membership', title: 'Gói giữ xe', icon: 'card-membership', color: '#7B1FA2', screen: 'Membership' },
                 { id: 'payment', title: 'Phương thức thanh toán', icon: 'credit-card', color: '#F44336', screen: 'PaymentMethods' },
             ]
         },
@@ -103,7 +104,7 @@ const ProfileScreen = ({ navigation }) => {
     );
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
             <FullScreenLoader visible={loading} message="Đang đăng xuất..." />
             <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
             
@@ -114,7 +115,8 @@ const ProfileScreen = ({ navigation }) => {
                 </TouchableOpacity>
             </View>
 
-            <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+            <View style={styles.container}>
+                <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
                 {/* Profile Card */}
                 <View style={styles.profileCard}>
                     <View style={styles.profileHeader}>
@@ -203,16 +205,20 @@ const ProfileScreen = ({ navigation }) => {
                     <Text style={styles.logoutText}>Đăng xuất</Text>
                 </TouchableOpacity>
 
-                {/* Version */}
                 <View style={styles.versionContainer}>
                     <Text style={styles.versionText}>Phiên bản 1.0.0</Text>
                 </View>
             </ScrollView>
-        </SafeAreaView>
+        </View>
+    </SafeAreaView>
     );
 };
 
 const styles = StyleSheet.create({
+    safeArea: {
+        flex: 1,
+        backgroundColor: '#1565C0',
+    },
     container: {
         flex: 1,
         backgroundColor: '#F8F9FA',
@@ -222,8 +228,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingTop: 40,
-        paddingBottom: 20,
+        paddingVertical: 14,
         paddingHorizontal: 16,
     },
     headerTitle: {

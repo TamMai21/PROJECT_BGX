@@ -79,7 +79,7 @@ const TransactionDetailScreen = ({ route, navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
@@ -91,7 +91,8 @@ const TransactionDetailScreen = ({ route, navigation }) => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.content}>
+      <View style={styles.container}>
+        <ScrollView style={styles.content}>
         <View style={styles.amountSection}>
           <View style={[styles.iconContainer, { backgroundColor: getCategoryColor(transaction.category) }]}>
             {getCategoryIcon(transaction.category)}
@@ -173,11 +174,16 @@ const TransactionDetailScreen = ({ route, navigation }) => {
           <Text style={styles.supportButtonText}>Liên hệ hỗ trợ</Text>
         </TouchableOpacity>
       </ScrollView>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F5F5F5',
@@ -187,8 +193,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {

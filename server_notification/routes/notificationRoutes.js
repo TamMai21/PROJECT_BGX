@@ -25,6 +25,13 @@ const { userSockets } = require("../socket");
 //   }
 // });
 // routes/notificationRoutes.js
+const recentPosts = new Map();
+
+const stripEmoji = (str) => {
+  if (!str) return "";
+  return str.replace(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]|🌟|⏰|🎉|❌/gu, "").trim();
+};
+
 router.post("/", async (req, res) => {
   const {
     userId,
@@ -37,15 +44,36 @@ router.post("/", async (req, res) => {
   } = req.body;
 
   try {
-    const newNoti = new Notification({ userId, title, message, type });
+    const cleanTitle = stripEmoji(title);
+    const cleanMessage = stripEmoji(message);
+
+    // Synchronous in-memory deduping (blocks concurrent race conditions instantly)
+    const dedupKey = `${userId}_${type || cleanTitle}_${cleanMessage}`;
+    const now = Date.now();
+    const lastTime = recentPosts.get(dedupKey) || 0;
+
+    if (now - lastTime < 5000) {
+      console.log('⚠️ In-memory blocked duplicate notification within 5s window:', cleanTitle);
+      return res.status(200).json({ message: "Duplicate blocked" });
+    }
+    recentPosts.set(dedupKey, now);
+
+    // Cleanup old keys periodically
+    if (recentPosts.size > 1000) {
+      for (const [k, t] of recentPosts.entries()) {
+        if (now - t > 10000) recentPosts.delete(k);
+      }
+    }
+
+    const newNoti = new Notification({ userId, title: cleanTitle, message: cleanMessage, type });
     await newNoti.save();
 
     // Gửi thêm thông báo cho mirrorUserId nếu có
     if (mirrorUserId) {
       const mirrorNoti = new Notification({
         userId: mirrorUserId,
-        title: mirrorTitle || title,
-        message: mirrorMessage || message,
+        title: stripEmoji(mirrorTitle || title),
+        message: stripEmoji(mirrorMessage || message),
         type,
       });
       await mirrorNoti.save();
@@ -63,9 +91,7 @@ router.post("/", async (req, res) => {
       io.to(socketId).emit("new_notification", newNoti);
     }
 
-    res
-      .status(201)
-      .json({ message: "Thông báo đã gửi cho cả hai bên (nếu có)", newNoti });
+    res.status(201).json(newNoti);
   } catch (error) {
     console.error("❌ Error creating notification:", error);
     res.status(500).json({ error: "Lỗi tạo thông báo" });

@@ -111,7 +111,7 @@ const WithdrawScreen = ({ navigation }) => {
     };
 
     return (
-        <SafeAreaView style={styles.container} edges={['top']}>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
             <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
             
             {/* Header */}
@@ -126,7 +126,8 @@ const WithdrawScreen = ({ navigation }) => {
                 <View style={{ width: 40 }} />
             </View>
 
-            <ScrollView 
+            <View style={styles.container}>
+                <ScrollView 
                 style={styles.content}
                 showsVerticalScrollIndicator={false}
             >
@@ -274,11 +275,16 @@ const WithdrawScreen = ({ navigation }) => {
                     <Text style={styles.withdrawButtonText}>Xác nhận rút tiền</Text>
                 </TouchableOpacity>
             </View>
+            </View>
         </SafeAreaView>
     );
 };
 
 const styles = StyleSheet.create({
+    safeArea: {
+        flex: 1,
+        backgroundColor: '#1565C0',
+    },
     container: {
         flex: 1,
         backgroundColor: '#F8F9FD',
@@ -288,8 +294,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingTop: 40,
-        paddingBottom: 20,
+        paddingVertical: 14,
         paddingHorizontal: 20,
     },
     backButton: {

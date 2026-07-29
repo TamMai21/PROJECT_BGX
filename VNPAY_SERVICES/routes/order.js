@@ -217,18 +217,21 @@ router.get("/vnpay_return_gateway", function (req, res) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Kết quả thanh toán VNPAY</title>
   <style>
-    body { font-family: -apple-system, sans-serif; text-align: center; padding: 40px 20px; background: #f8fafc; color: #1e293b; }
-    .card { background: white; border-radius: 16px; padding: 30px; max-width: 400px; margin: 0 auto; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
-    .icon { font-size: 48px; margin-bottom: 16px; }
-    h2 { font-size: 20px; margin-bottom: 8px; color: ${isSuccess ? '#16a34a' : '#dc2626'}; }
-    p { font-size: 14px; color: #64748b; margin-bottom: 20px; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: center; padding: 40px 20px; background: #f8fafc; color: #1e293b; }
+    .card { background: white; border-radius: 16px; padding: 32px 24px; max-width: 420px; margin: 40px auto; box-shadow: 0 10px 25px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }
+    .icon { font-size: 52px; margin-bottom: 16px; }
+    h2 { font-size: 22px; margin-bottom: 12px; color: ${isSuccess ? '#16a34a' : '#dc2626'}; font-weight: 700; }
+    p { font-size: 14px; color: #64748b; margin-bottom: 24px; line-height: 1.5; }
+    .btn { display: inline-block; padding: 12px 28px; background: #1565c0; color: white; border-radius: 10px; text-decoration: none; font-weight: 600; font-size: 15px; transition: background 0.2s ease; }
+    .btn:hover { background: #0d47a1; }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="icon">${isSuccess ? '✅' : '❌'}</div>
     <h2>${isSuccess ? 'Thanh toán thành công!' : 'Giao dịch bị hủy'}</h2>
-    <p>${isSuccess ? 'Hệ thống đang hoàn tất cập nhật số dư ví...' : 'Bạn đã hủy quá trình thanh toán VNPAY.'}</p>
+    <p>${isSuccess ? 'Hệ thống đang chuyển bạn về trang ví điện tử để cập nhật số dư...' : 'Bạn đã hủy giao dịch thanh toán qua VNPAY.'}</p>
+    <a href="http://localhost:3000/user/ewalletFund?code=${code}&amount=${rawAmount}&vnp_TxnRef=${txnRef}" class="btn">Quay về ví điện tử</a>
   </div>
   <script>
     setTimeout(function() {
@@ -239,8 +242,10 @@ router.get("/vnpay_return_gateway", function (req, res) {
           amount: ${amount},
           txnRef: "${txnRef}"
         }));
+      } else {
+        window.location.href = "http://localhost:3000/user/ewalletFund?code=${code}&amount=${rawAmount}&vnp_TxnRef=${txnRef}";
       }
-    }, 400);
+    }, 1500);
   </script>
 </body>
 </html>

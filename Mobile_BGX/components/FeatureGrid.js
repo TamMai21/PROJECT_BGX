@@ -85,8 +85,8 @@ const FeatureGrid = ({ onFeaturePress }) => {
 
 const styles = StyleSheet.create({
   featuresContainer: {
-    marginTop: 24,
-    marginBottom: 24,
+    marginTop: 4,
+    marginBottom: 20,
   },
   sectionTitle: {
     fontSize: 20,

@@ -41,6 +41,7 @@ const NavUser = (props) => {
     const isParkingActive = currentPath.includes('/historyInOut') || currentPath.includes('/parking');
     const isWalletActive = currentPath.includes('/ewallet');
     const isVehiclesActive = currentPath.includes('/vehicles');
+    const isPackagesActive = currentPath.includes('/parking-packages');
     const isEmpManageActive = currentPath.includes('/employee/');
 
     return (
@@ -97,6 +98,14 @@ const NavUser = (props) => {
                                 Phương tiện của tôi
                             </NavDropdown.Item>
                         </NavDropdown>
+
+                        <Link
+                            to="/user/parking-packages"
+                            className={`nav-sub-item ${isPackagesActive ? 'active' : ''}`}
+                        >
+                            <i className="bi bi-ticket-perforated me-1"></i>
+                            <span>Gói giữ xe</span>
+                        </Link>
                     </>
                 ) : (
                     <NavDropdown

@@ -115,6 +115,19 @@ const NavAdmin = () => {
                         <i className="bi bi-graph-up-arrow"></i>
                         <span>Thống kê doanh thu</span>
                     </NavLink>
+
+                    {/* Membership Manage */}
+                    <NavLink
+                        to="/admin/membership-manage"
+                        className={({ isActive }) =>
+                            `admin-nav-item btn btn-sm rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2 ${
+                                isActive ? "btn-primary text-white shadow-sm" : "btn-light text-secondary"
+                            }`
+                        }
+                    >
+                        <i className="bi bi-shield-lock-fill text-warning"></i>
+                        <span>Quản lý Gói Thành Viên</span>
+                    </NavLink>
                 </Nav>
             </Container>
         </div>

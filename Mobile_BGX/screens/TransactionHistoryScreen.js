@@ -172,7 +172,7 @@ const TransactionHistoryScreen = ({ navigation }) => {
   });
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
@@ -182,7 +182,8 @@ const TransactionHistoryScreen = ({ navigation }) => {
         <View style={{ width: 24 }} />
       </View>
 
-      {/* Bộ lọc */}
+      <View style={styles.container}>
+        {/* Bộ lọc */}
       <View style={styles.filterContainer}>
         {['all', 'income', 'expense'].map((filter) => (
           <TouchableOpacity
@@ -279,11 +280,16 @@ const TransactionHistoryScreen = ({ navigation }) => {
           )}
         />
       )}
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: { 
     flex: 1, 
     backgroundColor: '#F5F5F5' 
@@ -293,8 +299,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: { 

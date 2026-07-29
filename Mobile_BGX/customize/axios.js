@@ -7,7 +7,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { API_URL } from '@env';
 
 const instance = axios.create({
-  baseURL: API_URL || 'http://192.168.1.40:1014',
+  baseURL: API_URL || 'http://192.168.0.105:1014',
 });
 
 

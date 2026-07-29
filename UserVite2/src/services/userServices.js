@@ -199,6 +199,14 @@ const getTransactionHistory = (ewalletId) => {
     }
 };
 
+const registerPackage = (data) => {
+    try {
+        return axios.post('/api/user/package/register', data);
+    } catch (error) {
+        console.log('Error at registerPackage in userServices: ', error);
+    }
+};
+
 export {
     loginUser,
     loginEmployee,
@@ -223,4 +231,5 @@ export {
     deleteVehicle,
     updateVehicle,
     getTransactionHistory,
+    registerPackage,
 }

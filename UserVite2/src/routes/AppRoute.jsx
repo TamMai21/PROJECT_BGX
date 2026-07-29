@@ -24,6 +24,7 @@ import UserRegisterVehicle from '../pages/RegisterVehicle/UserRegisterVehicle';
 import UserVehicleInfo from '../pages/vehicleInfo/UserVehicleInfo';
 import AboutPage from '../pages/About/AboutPage';
 import NotFound from '../pages/NotFound/NotFound';
+import ParkingPackagePage from '../pages/ParkingPackage/ParkingPackagePage';
 
 const AppRoute = () => {
     return (
@@ -50,6 +51,7 @@ const AppRoute = () => {
             <Route path="/user/register-face2" element={<PrivateRoute><FaceRecognitionApp /></PrivateRoute>} />
             <Route path="/user/register-vehicle" element={<PrivateRoute><UserRegisterVehicle /></PrivateRoute>} />
             <Route path="/user/vehicles" element={<PrivateRoute><UserVehicleInfo /></PrivateRoute>} />
+            <Route path="/user/parking-packages" element={<PrivateRoute><ParkingPackagePage /></PrivateRoute>} />
 
             {/* Route 404 */}
             <Route path="*" element={<NotFound />} />

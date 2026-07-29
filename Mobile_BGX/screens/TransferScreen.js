@@ -156,7 +156,7 @@ const TransferScreen = ({ navigation }) => {
           { userId: senderId, title: "Chuyển tiền thành công", message: `Chuyển ${parsedAmount}đ đến ${recipientId}`, type: "transfer" },
         ];
 
-        const NOTIFY_API = NOTIFICATION_URL || 'http://192.168.1.40:3001/api/notifications';
+        const NOTIFY_API = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined') ? `${NOTIFICATION_URL}/api/notifications` : 'http://192.168.0.105:3001/api/notifications';
         await Promise.all(notifications.map(noti =>
           fetch(NOTIFY_API, {
             method: "POST",
@@ -184,7 +184,7 @@ const TransferScreen = ({ navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <FullScreenLoader visible={loading} message="Đang xử lý giao dịch..." />
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       
@@ -196,7 +196,8 @@ const TransferScreen = ({ navigation }) => {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={styles.container}>
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Balance Card */}
         <View style={styles.balanceCard}>
           <View style={styles.balanceIconContainer}>
@@ -375,11 +376,16 @@ const TransferScreen = ({ navigation }) => {
           </View>
         </View>
       </Modal>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
@@ -389,8 +395,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {

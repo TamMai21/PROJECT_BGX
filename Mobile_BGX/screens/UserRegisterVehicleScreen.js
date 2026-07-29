@@ -13,7 +13,7 @@ export default function UserRegisterVehicleScreen() {
   const [showModal, setShowModal] = useState(false);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       {/* Header với nút back */}
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       <View style={styles.header}>
@@ -23,6 +23,8 @@ export default function UserRegisterVehicleScreen() {
         <Text style={styles.headerTitle}>Đăng ký phương tiện</Text>
         <View style={{ width: 24 }} />
       </View>
+
+      <View style={styles.container}>
 
       <ScrollView 
         style={styles.scrollView}
@@ -187,11 +189,16 @@ export default function UserRegisterVehicleScreen() {
           </View>
         </View>
       </Modal>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
@@ -201,8 +208,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {

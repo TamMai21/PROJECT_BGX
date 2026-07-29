@@ -179,39 +179,40 @@
     border-top: 1px solid #f1f5f9;
     border-bottom: 1px solid #e2e8f0;
 
-    .nav-sub-item {
+    .dropdown {
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .dropdown-toggle {
+      padding: 0 !important;
+      margin: 0 !important;
+      border: none !important;
+      background: transparent !important;
+      display: inline-flex;
+      align-items: center;
+      line-height: normal;
+
+      &::after {
+        display: none !important;
+      }
+    }
+
+    .nav-sub-item,
+    .nav-sub-item-dropdown {
       text-decoration: none;
       font-weight: 600;
       font-size: 0.95rem;
       color: #475569;
-      padding: 0.5rem 1.25rem;
+      padding: 0.55rem 1.25rem;
       border-radius: 10px;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 0.5rem;
       transition: all 0.2s ease;
-
-      &:hover, &.active {
-        background: #eff6ff;
-        color: #2563eb;
-        font-weight: 700;
-
-        i {
-          color: #2563eb !important;
-        }
-      }
-    }
-
-    .nav-sub-item-dropdown {
-      font-weight: 600;
-      font-size: 0.95rem;
-      color: #475569;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.5rem 1.25rem;
-      border-radius: 10px;
-      transition: all 0.2s ease;
+      line-height: 1.2;
+      vertical-align: middle;
 
       &:hover, &.active {
         background: #eff6ff;

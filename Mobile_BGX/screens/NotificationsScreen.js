@@ -17,7 +17,7 @@ import { fetchUserAccount, setUnreadNotificationCount, decrementUnreadNotificati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FullScreenLoader from '../components/FullScreenLoader';
 
-const NOTIFY_SERVER = NOTIFICATION_URL || 'http://192.168.1.40:3001';
+const NOTIFY_SERVER = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined') ? NOTIFICATION_URL : 'http://192.168.0.105:3001';
 
 const NotificationsScreen = ({ navigation }) => {
   const user = useSelector(state => state.user);
@@ -46,6 +46,13 @@ const NotificationsScreen = ({ navigation }) => {
   const sortByCreatedAtDesc = (arr) =>
     [...arr].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
+  // Synchronize unread notifications count with Redux safely after render
+  useEffect(() => {
+    const count = notifications.filter(n => !n.isRead).length;
+    setUnreadCount(count);
+    dispatch(setUnreadNotificationCount(count));
+  }, [notifications, dispatch]);
+
   useEffect(() => {
     if (!userCode) return;
     getNotifications(userCode);
@@ -61,9 +68,6 @@ const NotificationsScreen = ({ navigation }) => {
       const sorted = sortByCreatedAtDesc(uniq);
 
       setNotifications(sorted);
-      const count = sorted.filter(item => !item.isRead).length;
-      setUnreadCount(count);
-      dispatch(setUnreadNotificationCount(count));
     } catch (error) {
       console.log('Thông báo chưa có hoặc không thể kết nối tới server thông báo:', error?.message);
       setNotifications([]);
@@ -94,14 +98,8 @@ const NotificationsScreen = ({ navigation }) => {
         setNotifications(prev => {
           const existed = prev.some(n => n._id === data._id);
           const merged = existed ? upsertById(prev, data) : [data, ...prev];
-          const count = merged.filter(n => !n.isRead).length;
-          if (!existed && !data.isRead) {
-            setUnreadCount(c => c + 1);
-            dispatch(setUnreadNotificationCount(count));
-          }
           return sortByCreatedAtDesc(merged);
         });
-        dispatch(fetchUserAccount());
       });
     } catch (err) {
       console.log('Socket connection failed:', err?.message);
@@ -126,12 +124,6 @@ const NotificationsScreen = ({ navigation }) => {
       setLoading(true);
       await axios.put(baseURL);
       setNotifications(prev => prev.map(it => it._id === _id ? { ...it, isRead: true } : it));
-      setUnreadCount(prev => {
-        const wasUnread = notifications.find(it => it._id === _id && !it.isRead);
-        const newCount = wasUnread ? Math.max(prev - 1, 0) : prev;
-        dispatch(setUnreadNotificationCount(newCount));
-        return newCount;
-      });
     } catch (error) {
       console.log('Lỗi khi đánh dấu đã đọc:', error?.message);
     } finally {
@@ -157,6 +149,8 @@ const NotificationsScreen = ({ navigation }) => {
   const getNotificationConfig = (type) => {
     const configs = {
       payment: { icon: 'payment', color: '#1565C0', bg: '#E3F2FD', label: 'Thanh toán' },
+      deposit: { icon: 'account-balance-wallet', color: '#2E7D32', bg: '#E8F5E9', label: 'Nạp tiền' },
+      membership: { icon: 'card-membership', color: '#7B1FA2', bg: '#F3E5F5', label: 'Gói đỗ xe' },
       reminder: { icon: 'access-time', color: '#FF9800', bg: '#FFF3E0', label: 'Nhắc nhở' },
       promotion: { icon: 'local-offer', color: '#E91E63', bg: '#FCE4EC', label: 'Khuyến mãi' },
       transfer: { icon: 'swap-horiz', color: '#4CAF50', bg: '#E8F5E9', label: 'Chuyển khoản' },
@@ -289,7 +283,7 @@ const NotificationsScreen = ({ navigation }) => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <FullScreenLoader visible={loading} message="Đang tải thông báo..." />
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       
@@ -297,30 +291,37 @@ const NotificationsScreen = ({ navigation }) => {
         <Text style={styles.headerTitle}>Thông báo</Text>
       </View>
 
-      <FlatList
-        data={notifications}
-        renderItem={renderItem}
-        keyExtractor={item => item._id.toString()}
-        ListHeaderComponent={renderHeader}
-        ListEmptyComponent={renderEmpty}
-        contentContainerStyle={notifications.length === 0 ? { flex: 1 } : { paddingBottom: 16 }}
-        showsVerticalScrollIndicator={false}
-      />
+      <View style={styles.container}>
+        <FlatList
+          data={notifications}
+          renderItem={renderItem}
+          keyExtractor={item => item._id.toString()}
+          ListHeaderComponent={renderHeader}
+          ListEmptyComponent={renderEmpty}
+          contentContainerStyle={notifications.length === 0 ? { flex: 1 } : { paddingBottom: 16 }}
+          showsVerticalScrollIndicator={false}
+        />
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
   },
   header: {
     backgroundColor: '#1565C0',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     elevation: 4,
     shadowColor: '#1565C0',
     shadowOffset: { width: 0, height: 2 },

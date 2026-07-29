@@ -2,13 +2,13 @@
 set -e
 
 echo "Waiting for MariaDB to be ready..."
-/wait-for-it.sh mariadb-server:3306 -t 60 --strict -- echo "MariaDB is ready"
+/wait-for-it.sh mariadb-server:3306 -t 10 || true
 
 echo "Waiting for Redis to be ready..."
-/wait-for-it.sh redis-server:6379 -t 30 --strict -- echo "Redis is ready"
+/wait-for-it.sh redis-server:6379 -t 5 || true
 
 echo "Waiting for MongoDB to be ready..."
-/wait-for-it.sh mongo-server:27017 -t 60 --strict -- echo "MongoDB is ready"
+/wait-for-it.sh mongo-server:27017 -t 10 || true
 
 echo "All databases are ready. Running migrations..."
 npx sequelize db:migrate --migrations-path src/migrations

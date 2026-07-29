@@ -82,7 +82,6 @@ const HomeStackNavigator = ({ studentInfo, walletInfo, promotions, announcements
           />
         )}
       </Stack.Screen>
-      <Stack.Screen name="Membership" component={MembershipScreen} />
       <Stack.Screen name="ParkingHistory" component={ParkingHistoryScreen} />
       <Stack.Screen name="Promotions" component={PromotionsScreen} />
       <Stack.Screen name="PromotionDetail" component={PromotionDetailScreen} />
@@ -107,9 +106,15 @@ const ProfileStackNavigator = () => {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       <Stack.Screen name="ProfileMain" component={ProfileScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
       <Stack.Screen name="AppSettings" component={AppSettingsScreen} />
       <Stack.Screen name="Help" component={HelpScreen} />
       <Stack.Screen name="About" component={AboutScreen} />
+      <Stack.Screen name="UserVehicles" component={UserVehicleInfoScreen} />
+      <Stack.Screen name="UserRegisterVehicle" component={UserRegisterVehicleScreen} />
+      <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} />
+      <Stack.Screen name="PaymentMethodDetail" component={PaymentMethodDetailScreen} />
+      <Stack.Screen name="AddPaymentMethod" component={AddPaymentMethodScreen} />
     </Stack.Navigator>
   );
 };
@@ -126,6 +131,8 @@ const ParkingLocationStackNavigator = () => {
 
 // Tab Navigator
 const TabNavigator = ({ promotions, announcements }) => {
+  const unreadCount = useSelector(state => state.user.unreadNotificationCount || 0);
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -190,7 +197,16 @@ const TabNavigator = ({ promotions, announcements }) => {
       <Tab.Screen
         name="Notifications"
         component={NotificationsScreen}
-        options={{ tabBarLabel: 'Thông báo' }}
+        options={{
+          tabBarLabel: 'Thông báo',
+          tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? '99+' : unreadCount) : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: '#E53935',
+            color: '#FFFFFF',
+            fontSize: 10,
+            fontWeight: 'bold',
+          }
+        }}
       />
 
       <Tab.Screen
@@ -263,6 +279,7 @@ const AppNavigator = ({ promotions, announcements }) => {
             <Stack.Screen name="TransactionDetail" component={TransactionDetailScreen} />
             <Stack.Screen name="ParkingMap" component={ParkingMapScreen} />
             <Stack.Screen name="ParkingHistoryDetail" component={ParkingHistoryDetailScreen} />
+            <Stack.Screen name="Membership" component={MembershipScreen} />
             <Stack.Screen name="UserRegisterVehicle" component={UserRegisterVehicleScreen} options={{ title:'Đăng ký phương tiện' }} />
             <Stack.Screen name="UserVehicles" component={UserVehicleInfoScreen} options={{ title: 'Phương tiện của tôi' }}
             />

@@ -13,35 +13,53 @@ import { MaterialIcons, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { useSelector } from 'react-redux';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+const PAYMENT_PACKAGES = {
+  parking: [
+    { id: 'parking-day', name: 'Gói ngày', price: 10000, description: 'Đỗ xe trong 24 giờ', icon: 'today' },
+    { id: 'parking-week', name: 'Gói tuần', price: 50000, description: 'Đỗ xe trong 7 ngày', icon: 'date-range' },
+    { id: 'parking-month', name: 'Gói tháng', price: 150000, description: 'Đỗ xe trong 30 ngày', icon: 'calendar-month' },
+  ],
+  membership: [
+    { id: 'student-basic', name: 'Gói tiết kiệm', price: 350000, description: 'Dành cho sinh viên', icon: 'workspace-premium' },
+    { id: 'student-premium', name: 'Gói nâng cấp', price: 900000, description: 'Nhiều ưu đãi hơn', icon: 'workspace-premium' },
+    { id: 'student-vip', name: 'Gói siêu cấp', price: 1500000, description: 'Tất cả ưu đãi', icon: 'workspace-premium' },
+  ],
+  general: [
+    { id: 'general-small', name: 'Thanh toán nhỏ', price: 50000, description: 'Dịch vụ nhỏ', icon: 'payments' },
+    { id: 'general-medium', name: 'Thanh toán vừa', price: 100000, description: 'Dịch vụ vừa', icon: 'payments' },
+    { id: 'general-large', name: 'Thanh toán lớn', price: 200000, description: 'Dịch vụ lớn', icon: 'payments' },
+  ]
+};
+
 const PaymentScreen = ({ navigation, route }) => {
   const user = useSelector(state => state.user);
   const userInfo = user.userData.userData || { balance: 0 };
   
-  const [amount, setAmount] = useState(route.params?.amount || '');
+  const initialType = route.params?.type || 'membership';
+  const [paymentType, setPaymentType] = useState(initialType);
   const [note, setNote] = useState(route.params?.description || '');
-  const [paymentType, setPaymentType] = useState(route.params?.type || 'general');
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(null);
-  const [selectedPackage, setSelectedPackage] = useState(null);
+
+  const paymentPackages = PAYMENT_PACKAGES;
+
+  const [selectedPackage, setSelectedPackage] = useState(() => {
+    const pkgId = route.params?.packageId;
+    if (pkgId && PAYMENT_PACKAGES[initialType]) {
+      return PAYMENT_PACKAGES[initialType].find(p => p.id === pkgId) || null;
+    }
+    return null;
+  });
+
+  const [amount, setAmount] = useState(() => {
+    const pkgId = route.params?.packageId;
+    if (pkgId && PAYMENT_PACKAGES[initialType]) {
+      const found = PAYMENT_PACKAGES[initialType].find(p => p.id === pkgId);
+      if (found) return found.price.toString();
+    }
+    return '';
+  });
 
   const walletBalance = userInfo.balance;
-
-  const paymentPackages = {
-    parking: [
-      { id: 'parking-day', name: 'Gói ngày', price: 10000, description: 'Đỗ xe trong 24 giờ', icon: 'today' },
-      { id: 'parking-week', name: 'Gói tuần', price: 50000, description: 'Đỗ xe trong 7 ngày', icon: 'date-range' },
-      { id: 'parking-month', name: 'Gói tháng', price: 150000, description: 'Đỗ xe trong 30 ngày', icon: 'calendar-month' },
-    ],
-    membership: [
-      { id: 'student-basic', name: 'Gói tiết kiệm', price: 350000, description: 'Dành cho sinh viên', icon: 'workspace-premium' },
-      { id: 'student-premium', name: 'Gói nâng cấp', price: 900000, description: 'Nhiều ưu đãi hơn', icon: 'workspace-premium' },
-      { id: 'student-vip', name: 'Gói siêu cấp', price: 1500000, description: 'Tất cả ưu đãi', icon: 'workspace-premium' },
-    ],
-    general: [
-      { id: 'general-small', name: 'Thanh toán nhỏ', price: 50000, description: 'Dịch vụ nhỏ', icon: 'payments' },
-      { id: 'general-medium', name: 'Thanh toán vừa', price: 100000, description: 'Dịch vụ vừa', icon: 'payments' },
-      { id: 'general-large', name: 'Thanh toán lớn', price: 200000, description: 'Dịch vụ lớn', icon: 'payments' },
-    ]
-  };
 
   const paymentMethods = [
     {
@@ -74,21 +92,27 @@ const PaymentScreen = ({ navigation, route }) => {
     if (selectedPackage) {
       setAmount(selectedPackage.price.toString());
       setNote(selectedPackage.description);
+    } else {
+      setAmount('');
     }
   }, [selectedPackage]);
 
   const formatCurrency = (value) => {
-    if (!value) return '0đ';
+    if (!value || parseInt(value) <= 0) return '0đ';
     return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + 'đ';
   };
 
   const handlePayment = () => {
+    if (!selectedPackage && (!amount || parseInt(amount) <= 0)) {
+      Alert.alert('Chưa chọn gói', 'Vui lòng chọn 1 gói dịch vụ trước khi thanh toán.');
+      return;
+    }
     if (!amount || parseInt(amount) < 1000) {
-      Alert.alert('Lỗi', 'Vui lòng nhập số tiền hợp lệ');
+      Alert.alert('Lỗi', 'Vui lòng chọn gói có số tiền hợp lệ.');
       return;
     }
     if (selectedPaymentMethod?.type === 'wallet' && parseInt(amount) > walletBalance) {
-      Alert.alert('Lỗi', 'Số dư không đủ');
+      Alert.alert('Lỗi', 'Số dư ví không đủ để thực hiện thanh toán.');
       return;
     }
     Alert.alert('Xác nhận', `Thanh toán ${formatCurrency(amount)}?`, [
@@ -96,8 +120,10 @@ const PaymentScreen = ({ navigation, route }) => {
       { text: 'Xác nhận', onPress: () => {
         navigation.navigate('PaymentSuccess', {
           amount: parseInt(amount),
-          description: note,
-          type: paymentType
+          description: note || selectedPackage?.description || route.params?.description,
+          packageId: selectedPackage?.id || route.params?.packageId,
+          packageName: selectedPackage?.name || route.params?.packageName,
+          type: route.params?.type || paymentType
         });
       }}
     ]);
@@ -156,7 +182,7 @@ const PaymentScreen = ({ navigation, route }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       
       <View style={styles.header}>
@@ -167,7 +193,8 @@ const PaymentScreen = ({ navigation, route }) => {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={styles.container}>
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         {/* Balance Card */}
         <View style={styles.balanceCard}>
           <View style={styles.balanceIconContainer}>
@@ -295,11 +322,16 @@ const PaymentScreen = ({ navigation, route }) => {
           <Text style={styles.payButtonText}>Xác Nhận Thanh Toán</Text>
         </TouchableOpacity>
       </View>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
@@ -309,8 +341,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {

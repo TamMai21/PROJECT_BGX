@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken'
 
 const nonSecurePath = ['/login', '/logout', '/admin/login', '/', '/stationary/login', '/emp/login', '/forgotPassword', '/verifyEmail', '/submitVerifyCode',
     '/admin/revenueStats', '/api/admin/revenueStats', '/admin/ewallets', '/api/admin/ewallets', '/admin/registered-vehicles', '/api/admin/registered-vehicles',
-    '/admin/ewallet/status', '/api/admin/ewallet/status', '/user/toggleEwalletSelf', '/api/user/toggleEwalletSelf'
+    '/admin/ewallet/status', '/api/admin/ewallet/status', '/user/toggleEwalletSelf', '/api/user/toggleEwalletSelf',
+    '/admin/package/cancel', '/api/admin/package/cancel', '/user/package/register', '/api/user/package/register'
 ]
 //    '/user/infomation' '/user/deductEwallet',
 const createJWT = (payload) => {

@@ -135,7 +135,7 @@ const EditProfileScreen = ({ navigation }) => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <FullScreenLoader visible={loading} message="Đang lưu thông tin..." />
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       
@@ -147,7 +147,8 @@ const EditProfileScreen = ({ navigation }) => {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView 
+      <View style={styles.container}>
+        <ScrollView 
         style={styles.content}
         showsVerticalScrollIndicator={false}
       >
@@ -310,11 +311,16 @@ const EditProfileScreen = ({ navigation }) => {
           <Text style={styles.saveButtonText}>Lưu Thay Đổi</Text>
         </TouchableOpacity>
       </View>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
@@ -324,8 +330,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {

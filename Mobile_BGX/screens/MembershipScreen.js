@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, StatusBar } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
+import { getUserAccount } from '../services/userServices';
 
 // Membership data from the JSON file
 const membershipData = {
@@ -14,7 +17,7 @@ const membershipData = {
                 {
                     "id": "student-basic",
                     "name": "GÓI TIẾT KIỆM",
-                    "isActive": true,
+                    "isActive": false,
                     "duration": 30,
                     "durationUnit": "ngày",
                     "price": 350000,
@@ -25,11 +28,12 @@ const membershipData = {
                         "Nhận được ưu đãi đặc biệt từ căn tin trường",
                         "Nhận thêm 20 điểm tích lũy SV-Points"
                     ],
+                    "badge": null,
                     "terms": [
-                        "Gói tiết kiệm có giá trị trong thời gian 30 ngày kể từ ngày thanh toán",
-                        "Chỉ áp dụng cho sinh viên có thẻ sinh viên hợp lệ",
-                        "Không áp dụng cùng lúc với các gói thành viên khác",
-                        "Chỉ áp dụng tại các bãi đỗ trong khuôn viên trường"
+                        "Thời hạn sử dụng 30 ngày kể từ ngày đăng ký",
+                        "Không hoàn tiền sau khi đăng ký",
+                        "Chỉ sử dụng cho 1 phương tiện đã đăng ký",
+                        "Ưu đãi căn tin áp dụng tại các gian hàng đối tác"
                     ],
                     "color": "#E3F2FD"
                 },
@@ -48,12 +52,12 @@ const membershipData = {
                         "Nhận được ưu đãi đặc biệt từ căn tin và thư viện trường",
                         "Nhận thêm 60 điểm tích lũy SV-Points"
                     ],
+                    "badge": "PHỔ BIẾN",
                     "terms": [
-                        "Gói nâng cấp có giá trị trong thời gian 90 ngày kể từ ngày thanh toán",
-                        "Chỉ áp dụng cho sinh viên có thẻ sinh viên hợp lệ",
-                        "Không áp dụng cùng lúc với các gói thành viên khác",
-                        "Chỉ áp dụng tại các bãi đỗ trong khuôn viên trường",
-                        "Có quyền ưu tiên đỗ xe tại các khu vực đông đúc vào giờ cao điểm"
+                        "Thời hạn sử dụng 90 ngày kể từ ngày đăng ký",
+                        "Không hoàn tiền sau khi đăng ký",
+                        "Chỉ sử dụng cho 1 phương tiện đã đăng ký",
+                        "Ưu đãi áp dụng tại căn tin và thư viện"
                     ],
                     "color": "#E8F5E9"
                 },
@@ -68,62 +72,39 @@ const membershipData = {
                     "description": "Gói siêu cấp dành cho sinh viên",
                     "benefits": [
                         "Tiết kiệm đến 25% phí gửi xe",
-                        "Vị trí đỗ xe VIP dành riêng tại tất cả khu vực",
+                        "Vị trí đỗ xe VIP dành riêng tại tất cả cả khu vực",
                         "Nhận được ưu đãi đặc biệt từ tất cả các dịch vụ trong trường",
                         "Hỗ trợ tìm chỗ đỗ xe ưu tiên qua ứng dụng",
                         "Nhận thêm 150 điểm tích lũy SV-Points",
                         "Miễn phí đỗ xe ngoài giờ (sau 22:00)"
                     ],
+                    "badge": "VIP",
                     "terms": [
-                        "Gói siêu cấp có giá trị trong thời gian 180 ngày kể từ ngày thanh toán",
-                        "Chỉ áp dụng cho sinh viên có thẻ sinh viên hợp lệ",
-                        "Không áp dụng cùng lúc với các gói thành viên khác",
-                        "Áp dụng tại tất cả các bãi đỗ xe trong và khu vực lân cận trường",
-                        "Có quyền đỗ xe tại khu vực VIP được chỉ định"
+                        "Thời hạn sử dụng 180 ngày kể từ ngày đăng ký",
+                        "Không hoàn tiền sau khi đăng ký",
+                        "Chỉ sử dụng cho 1 phương tiện đã đăng ký",
+                        "Áp dụng tất cả dịch vụ trong trường",
+                        "Đỗ xe miễn phí ngoài giờ từ 22:00 - 06:00"
                     ],
                     "color": "#FFF3E0"
                 }
             ]
         },
         {
-            "id": "teacher",
+            "id": "lecturer",
             "name": "GÓI CHO GIẢNG VIÊN",
             "isActive": false,
             "packages": [
                 {
-                    "id": "teacher-basic",
-                    "name": "GÓI TIẾT KIỆM",
-                    "isActive": true,
+                    "id": "lecturer-basic",
+                    "name": "GÓI TIẾT KIỆM GV",
+                    "isActive": false,
                     "duration": 30,
                     "durationUnit": "ngày",
                     "price": 500000,
                     "savedAmount": 100000,
-                    "description": "Gói tiết kiệm dành cho giảng viên",
+                    "description": "Gói tiết kiệm dành cho Giảng viên",
                     "benefits": [
-                        "Tiết kiệm đến 20% phí gửi xe",
-                        "Vị trí đỗ xe dành riêng tại khu vực giảng viên",
-                        "Nhận được ưu đãi đặc biệt từ căn tin và thư viện trường",
-                        "Nhận thêm 30 điểm tích lũy GV-Points"
-                    ],
-                    "terms": [
-                        "Gói tiết kiệm có giá trị trong thời gian 30 ngày kể từ ngày thanh toán",
-                        "Chỉ áp dụng cho giảng viên có thẻ giảng viên hợp lệ",
-                        "Không áp dụng cùng lúc với các gói thành viên khác",
-                        "Chỉ áp dụng tại các bãi đỗ xe khu vực giảng viên"
-                    ],
-                    "color": "#E3F2FD"
-                },
-                {
-                    "id": "teacher-premium",
-                    "name": "GÓI NÂNG CẤP",
-                    "isActive": false,
-                    "duration": 90,
-                    "durationUnit": "ngày",
-                    "price": 1200000,
-                    "savedAmount": 300000,
-                    "description": "Gói nâng cấp dành cho giảng viên",
-                    "benefits": [
-                        "Tiết kiệm đến 25% phí gửi xe",
                         "Vị trí đỗ xe ưu tiên gần phòng làm việc",
                         "Nhận được ưu đãi đặc biệt từ tất cả dịch vụ trong trường",
                         "Hỗ trợ tìm chỗ đỗ xe ưu tiên qua ứng dụng",
@@ -133,8 +114,7 @@ const membershipData = {
                         "Gói nâng cấp có giá trị trong thời gian 90 ngày kể từ ngày thanh toán",
                         "Chỉ áp dụng cho giảng viên có thẻ giảng viên hợp lệ",
                         "Không áp dụng cùng lúc với các gói thành viên khác",
-                        "Áp dụng tại tất cả các bãi đỗ xe trong trường",
-                        "Có quyền ưu tiên đỗ xe tại khu vực gần phòng làm việc"
+                        "Áp dụng tại tất cả các bãi đỗ xe trong trường"
                     ],
                     "color": "#E8F5E9"
                 },
@@ -170,10 +150,45 @@ const membershipData = {
     ]
 };
 
-const MembershipScreen = ({ navigation }) => {
+const MembershipScreen = ({ navigation, route }) => {
+    const [currentActivePackageId, setCurrentActivePackageId] = useState(route?.params?.activePackageId || null);
     const [selectedType, setSelectedType] = useState(membershipData.membershipTypes[0]);
     const [selectedPackage, setSelectedPackage] = useState(null);
     const [showTerms, setShowTerms] = useState(false);
+
+    useFocusEffect(
+        useCallback(() => {
+            let isMounted = true;
+            const checkActiveMembership = async () => {
+                try {
+                    const paramPackageId = route?.params?.activePackageId;
+                    if (paramPackageId) {
+                        if (isMounted) setCurrentActivePackageId(paramPackageId);
+                        await AsyncStorage.setItem('@user_active_membership', paramPackageId);
+                    } else {
+                        const res = await getUserAccount();
+                        const activePkg = res?.DT?.activePackage || res?.data?.DT?.activePackage || res?.DT?.userData?.activePackage;
+                        if (activePkg && activePkg.packageId && activePkg.status === 'ACTIVE') {
+                            if (isMounted) setCurrentActivePackageId(activePkg.packageId);
+                            await AsyncStorage.setItem('@user_active_membership', activePkg.packageId);
+                        } else if (activePkg && activePkg.status === 'CANCELLED') {
+                            if (isMounted) setCurrentActivePackageId(null);
+                            await AsyncStorage.removeItem('@user_active_membership');
+                        } else {
+                            const savedPackage = await AsyncStorage.getItem('@user_active_membership');
+                            if (savedPackage && isMounted) {
+                                setCurrentActivePackageId(savedPackage);
+                            }
+                        }
+                    }
+                } catch (e) {
+                    console.log('Error reading active membership:', e);
+                }
+            };
+            checkActiveMembership();
+            return () => { isMounted = false; };
+        }, [route?.params?.activePackageId])
+    );
 
     // Format currency
     const formatCurrency = (amount) => {
@@ -181,7 +196,7 @@ const MembershipScreen = ({ navigation }) => {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
             <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
 
             {/* Header */}
@@ -193,7 +208,8 @@ const MembershipScreen = ({ navigation }) => {
                 <View style={{ width: 24 }} />
             </View>
 
-            <ScrollView style={styles.content}>
+            <View style={styles.container}>
+                <ScrollView style={styles.content}>
                 {/* Membership Type Selection */}
                 <View style={styles.typeSelector}>
                     {membershipData.membershipTypes.map((type) => (
@@ -219,7 +235,9 @@ const MembershipScreen = ({ navigation }) => {
 
                 {/* Package Cards */}
                 <View style={styles.packagesContainer}>
-                    {selectedType.packages.map((pkg) => (
+                    {selectedType.packages.map((pkg) => {
+                        const isPkgActive = currentActivePackageId ? pkg.id === currentActivePackageId : pkg.isActive;
+                        return (
                         <TouchableOpacity
                             key={pkg.id}
                             style={[
@@ -228,7 +246,7 @@ const MembershipScreen = ({ navigation }) => {
                             ]}
                             onPress={() => setSelectedPackage(pkg)}
                         >
-                            {pkg.isActive && (
+                            {isPkgActive && (
                                 <View style={styles.activeTag}>
                                     <Text style={styles.activeTagText}>Đang sử dụng</Text>
                                 </View>
@@ -266,22 +284,40 @@ const MembershipScreen = ({ navigation }) => {
                                 <Text style={styles.viewTermsText}>Xem điều khoản</Text>
                             </TouchableOpacity>
 
-                            {!pkg.isActive && (
+                            {!isPkgActive ? (
                                 <TouchableOpacity
                                     style={styles.registerButton}
                                     onPress={() => {
-                                        // Handle registration
                                         navigation.navigate('Payment', {
                                             amount: pkg.price,
-                                            description: `Đăng ký ${pkg.name} - ${pkg.duration} ${pkg.durationUnit}`
+                                            description: `Đăng ký ${pkg.name} - ${pkg.duration} ${pkg.durationUnit}`,
+                                            packageId: pkg.id,
+                                            packageName: pkg.name,
+                                            type: 'membership'
                                         });
                                     }}
                                 >
                                     <Text style={styles.registerButtonText}>Đăng ký ngay</Text>
                                 </TouchableOpacity>
+                            ) : (
+                                <TouchableOpacity
+                                    style={[styles.registerButton, { backgroundColor: '#2E7D32' }]}
+                                    onPress={() => {
+                                        navigation.navigate('Payment', {
+                                            amount: pkg.price,
+                                            description: `Gia hạn ${pkg.name} - ${pkg.duration} ${pkg.durationUnit}`,
+                                            packageId: pkg.id,
+                                            packageName: pkg.name,
+                                            type: 'membership'
+                                        });
+                                    }}
+                                >
+                                    <Text style={styles.registerButtonText}>Gia hạn gói</Text>
+                                </TouchableOpacity>
                             )}
                         </TouchableOpacity>
-                    ))}
+                    );
+                    })}
                 </View>
             </ScrollView>
 
@@ -312,11 +348,16 @@ const MembershipScreen = ({ navigation }) => {
                     </View>
                 </View>
             )}
+            </View>
         </SafeAreaView>
     );
 };
 
 const styles = StyleSheet.create({
+    safeArea: {
+        flex: 1,
+        backgroundColor: '#1565C0',
+    },
     container: {
         flex: 1,
         backgroundColor: '#FFFFFF',

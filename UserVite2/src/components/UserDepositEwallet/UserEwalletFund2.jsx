@@ -55,9 +55,11 @@ const UserEwalletFund2 = () => {
   };
 
   useEffect(() => {
+    if (processedRef.current) return;
+
     const params = new URLSearchParams(window.location.search);
-    const resultCode = params.get("code");
-    const amount = params.get("amount");
+    const resultCode = params.get("code") || params.get("vnp_ResponseCode");
+    const amount = params.get("amount") || params.get("vnp_Amount");
     const txnRef = params.get("vnp_TxnRef") || `${amount}_${resultCode}`;
 
     if (!resultCode || !amount) return;
@@ -69,6 +71,7 @@ const UserEwalletFund2 = () => {
     }
 
     if (resultCode === "00") {
+      processedRef.current = true;
       sessionStorage.setItem(sessionKey, "true");
       window.history.replaceState({}, document.title, window.location.pathname);
 
@@ -100,6 +103,7 @@ const UserEwalletFund2 = () => {
         navigate("/user/ewalletInfo", { replace: true });
       }, 1200);
     } else {
+      processedRef.current = true;
       sessionStorage.setItem(sessionKey, "true");
       window.history.replaceState({}, document.title, window.location.pathname);
       toast.error("Giao dịch nạp tiền thất bại hoặc đã bị hủy.");

@@ -50,8 +50,16 @@ const NavHeader = () => {
     });
 
     socket.on("new_notification", (data) => {
-      setNotifications((prev) => [data, ...prev]);
-      setUnreadCount((prev) => prev + 1);
+      setNotifications((prev) => {
+        const isDuplicate = prev.some(
+          (n) =>
+            (n._id && data._id && n._id === data._id) ||
+            (n.title === data.title && n.message === data.message)
+        );
+        if (isDuplicate) return prev;
+        setUnreadCount((count) => count + 1);
+        return [data, ...prev];
+      });
     });
 
     return () => {
@@ -82,19 +90,32 @@ const NavHeader = () => {
   };
 
   const handleMarkOneRead = async (noti) => {
-    if (noti.isRead || !noti._id) return;
+    if (noti.isRead) return;
+    const targetId = noti._id || noti.id;
+
     setNotifications((prev) =>
-      prev.map((n) => (n._id === noti._id ? { ...n, isRead: true } : n))
+      prev.map((n) => {
+        const nId = n._id || n.id;
+        if (targetId && nId && nId === targetId) {
+          return { ...n, isRead: true };
+        }
+        if (n === noti) {
+          return { ...n, isRead: true };
+        }
+        return n;
+      })
     );
     setUnreadCount((prev) => Math.max(0, prev - 1));
 
-    try {
-      await fetch(`http://localhost:3001/api/notifications/${noti._id}/read`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-      });
-    } catch (err) {
-      console.log("Error marking single notification read:", err);
+    if (targetId) {
+      try {
+        await fetch(`http://localhost:3001/api/notifications/${targetId}/read`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+        });
+      } catch (err) {
+        console.log("Error marking single notification read:", err);
+      }
     }
   };
 
@@ -225,8 +246,13 @@ const NavHeader = () => {
                           >
                             <div className="d-flex justify-content-between align-items-start mb-1">
                               <strong className="text-dark small d-flex align-items-center gap-1">
-                                {isUnread && <span style={{ color: "#2563eb", fontSize: "10px" }}>●</span>}
-                                {noti.title || "Thông báo hệ thống"}
+                                {noti.type === 'deposit' && <i className="bi bi-wallet2 text-success me-1"></i>}
+                                {noti.type === 'membership' && <i className="bi bi-shield-check text-primary me-1"></i>}
+                                {noti.type === 'warning' && <i className="bi bi-exclamation-triangle-fill text-danger me-1"></i>}
+                                {noti.type === 'reminder' && <i className="bi bi-clock-history text-warning me-1"></i>}
+                                {noti.type === 'transfer' && <i className="bi bi-arrow-left-right text-info me-1"></i>}
+                                {!['deposit', 'membership', 'warning', 'reminder', 'transfer'].includes(noti.type) && <i className="bi bi-bell text-primary me-1"></i>}
+                                {(noti.title || "Thông báo hệ thống").replace(/[🌟⏰🎉❌]/g, '').trim()}
                               </strong>
                               {isUnread && (
                                 <span className="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style={{ fontSize: "0.65rem" }}>

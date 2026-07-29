@@ -315,7 +315,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
             <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
 
             <View style={styles.header}>
@@ -327,6 +327,8 @@ const ParkingHistoryScreen = ({ navigation }) => {
                     <FontAwesome5 name="sync" size={24} color="white" />
                 </TouchableOpacity>
             </View>
+
+            <View style={styles.container}>
 
             <View style={styles.summaryCard}>
                 <View style={styles.summaryItem}>
@@ -367,11 +369,16 @@ const ParkingHistoryScreen = ({ navigation }) => {
                     />
                 }
             />
+            </View>
         </SafeAreaView>
     );
 };
 
 const styles = StyleSheet.create({
+    safeArea: {
+        flex: 1,
+        backgroundColor: '#1565C0',
+    },
     container: { 
         flex: 1, 
         backgroundColor: '#F5F5F5' 

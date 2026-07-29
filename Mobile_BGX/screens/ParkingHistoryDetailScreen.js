@@ -115,7 +115,7 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       <View style={styles.header}>
         <TouchableOpacity onPress={handleGoBack}>
@@ -127,7 +127,8 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.content}>
+      <View style={styles.container}>
+        <ScrollView style={styles.content}>
         <View style={styles.statusContainer}>
           <View style={[styles.statusBadge, { backgroundColor: getStatusColor(parkingRecord.status) }]}>
             <Text style={styles.statusText}>{getStatusText(parkingRecord.status)}</Text>
@@ -213,11 +214,16 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
           </TouchableOpacity>
         )}
       </ScrollView>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F5F5F5',
@@ -227,8 +233,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {

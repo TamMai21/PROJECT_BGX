@@ -393,6 +393,26 @@ const getTransactionHistory = async (req, res) => {
   }
 };
 
+const registerUserPackage = async (req, res) => {
+  try {
+    let response = await userServices.registerUserPackage(req.body);
+    return res.status(200).json(response);
+  } catch (error) {
+    console.log("Error at registerUserPackage in userController: ", error);
+    return res.status(500).json({ EM: error.message, EC: -1, DT: null });
+  }
+};
+
+const cancelUserPackage = async (req, res) => {
+  try {
+    let response = await userServices.cancelUserPackage(req.body);
+    return res.status(200).json(response);
+  } catch (error) {
+    console.log("Error at cancelUserPackage in userController: ", error);
+    return res.status(500).json({ EM: error.message, EC: -1, DT: null });
+  }
+};
+
 module.exports = {
   getUserInfomation,
   updateUserInfo,
@@ -412,4 +432,6 @@ module.exports = {
   listFaceUsers,
   toggleEwalletSelf,
   getTransactionHistory,
+  registerUserPackage,
+  cancelUserPackage,
 };

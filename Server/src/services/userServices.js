@@ -59,6 +59,7 @@ const getUserDetail = async (userCode) => {
         dateOfBirth: userDetail.dateOfBirth,
         address: userDetail.address,
         role: userDetail.role,
+        activePackage: userDetail.activePackage,
         faceImage: userDetail.faceImage
       };
 
@@ -971,6 +972,68 @@ const getTransactionHistory = async (ewalletId) => {
   }
 };
 
+const registerUserPackage = async (data) => {
+  try {
+    const { userCode, packageId, packageName, durationDays } = data;
+    if (!userCode || !packageId) {
+      return { EC: -1, EM: "Thiếu thông tin userCode hoặc packageId", DT: null };
+    }
+
+    const registeredAt = new Date();
+    const days = parseInt(durationDays, 10) || 30;
+    const expiresAt = new Date(registeredAt.getTime() + days * 24 * 60 * 60 * 1000);
+
+    const activePackageData = {
+      packageId,
+      packageName: packageName || "Gói đỗ xe thành viên",
+      registeredAt,
+      expiresAt,
+      status: "ACTIVE",
+      cancelReason: null
+    };
+
+    const updatedUser = await UserDetail.findOneAndUpdate(
+      { userCode },
+      { $set: { activePackage: activePackageData } },
+      { new: true }
+    );
+
+    return {
+      EC: 1,
+      EM: "Kích hoạt gói thành viên thành công vào Database",
+      DT: activePackageData
+    };
+  } catch (error) {
+    console.error("Error at registerUserPackage in userServices:", error);
+    return { EC: -1, EM: error.message, DT: null };
+  }
+};
+
+const cancelUserPackage = async (data) => {
+  try {
+    const { userCode, reason } = data;
+    if (!userCode) {
+      return { EC: -1, EM: "Thiếu userCode", DT: null };
+    }
+
+    const updatedUser = await UserDetail.findOneAndUpdate(
+      { userCode },
+      {
+        $set: {
+          "activePackage.status": "CANCELLED",
+          "activePackage.cancelReason": reason || "Admin hủy gói"
+        }
+      },
+      { new: true }
+    );
+
+    return { EC: 1, EM: "Đã hủy gói thành viên thành công", DT: updatedUser?.activePackage };
+  } catch (error) {
+    console.error("Error at cancelUserPackage in userServices:", error);
+    return { EC: -1, EM: error.message, DT: null };
+  }
+};
+
 module.exports = {
   getUserDetail,
   updateUserInfo,
@@ -987,4 +1050,6 @@ module.exports = {
   deductAmount,
   toggleEwalletSelf,
   getTransactionHistory,
+  registerUserPackage,
+  cancelUserPackage,
 };

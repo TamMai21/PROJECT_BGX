@@ -14,8 +14,10 @@ import { NOTIFICATION_URL } from '@env';
 import { fetchUserAccount, updateBalance } from '../redux/slice/userSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 const PaymentSuccessScreen = ({ navigation, route }) => {
-  const { amount, description, type, paymentMethod, date } = route.params;
+  const { amount, description, type, paymentMethod, date, packageId } = route.params || {};
   const user = useSelector(state => state.user);
 
   const userInfo = user.userData.userData || {
@@ -35,21 +37,62 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
   useEffect(() => {
     dispatch(updateBalance({ ewalletId: userInfo.ewalletId, amount: type === 'topup' ? amount : -amount }));
 
-    if (userInfo.userCode) {
-      const NOTIFY_API = NOTIFICATION_URL || 'http://192.168.1.40:3001/api/notifications';
+    if (packageId || type === 'membership') {
+      const targetPackageId = packageId || 'student-basic';
+      const targetPkgName = route.params?.packageName || description || 'Gói đỗ xe';
+      AsyncStorage.setItem('@user_active_membership', targetPackageId)
+        .then(() => console.log('✅ Active membership package saved:', targetPackageId))
+        .catch(err => console.log('❌ Error saving active membership:', err));
+
+      if (userInfo.userCode) {
+        axios.post('http://192.168.0.105:1014/api/user/package/register', {
+          userCode: userInfo.userCode,
+          packageId: targetPackageId,
+          packageName: targetPkgName,
+          durationDays: 30
+        })
+        .then(() => console.log('✅ Mobile package saved to Mongo DB'))
+        .catch(err => console.log('❌ Mobile error saving package DB:', err?.message));
+      }
+    }
+
+    if (userInfo.userCode && type !== 'topup') {
+      const NOTIFY_API = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined') ? `${NOTIFICATION_URL}/api/notifications` : 'http://192.168.0.105:3001/api/notifications';
       const formattedAmount = amount ? amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + 'đ' : '0đ';
+      const isMembership = type === 'membership' || packageId;
+      const pkgTitleName = route.params?.packageName || description || 'Gói đỗ xe';
+
       const notiData = {
         userId: userInfo.userCode,
-        title: type === 'topup' ? "Nạp tiền ví thành công" : "Giao dịch ví thành công",
+        title: type === 'topup' 
+          ? "Nạp tiền ví thành công" 
+          : isMembership 
+          ? "Kích hoạt gói thành viên thành công" 
+          : "Giao dịch ví thành công",
         message: type === 'topup'
           ? `Bạn vừa nạp thành công ${formattedAmount} vào ví IUH Parking Pay qua VNPAY Gateway.`
+          : isMembership
+          ? `Chúc mừng bạn đã đăng ký thành công ${pkgTitleName} trị giá ${formattedAmount}. Gói dịch vụ đỗ xe của bạn đã có hiệu lực!`
           : `Giao dịch ${formattedAmount} đã hoàn tất thành công.`,
-        type: type === 'topup' ? "deposit" : "wallet"
+        type: type === 'topup' ? "deposit" : isMembership ? "membership" : "wallet"
       };
 
       axios.post(NOTIFY_API, notiData)
-        .then(() => console.log('✅ Notification sent successfully for deposit'))
-        .catch(err => console.log('❌ Error sending deposit notification:', err?.message));
+        .then(() => console.log('✅ Registration notification sent successfully'))
+        .catch(err => console.log('❌ Error sending registration notification:', err?.message));
+
+      if (isMembership) {
+        // Gửi thêm thông báo nhắc nhở gia hạn/sắp hết hạn
+        const reminderNotiData = {
+          userId: userInfo.userCode,
+          title: "⏰ Nhắc nhở gói thành viên sắp hết hạn",
+          message: `Gói đỗ xe ${pkgTitleName} của bạn sắp hết hạn trong vài ngày tới. Vui lòng gia hạn để không bị gián đoạn quyền lợi đỗ xe ưu tiên!`,
+          type: "reminder"
+        };
+        axios.post(NOTIFY_API, reminderNotiData)
+          .then(() => console.log('✅ Expiry reminder notification sent'))
+          .catch(err => console.log('❌ Error sending reminder notification:', err?.message));
+      }
     }
   }, [dispatch, userInfo.userCode]);
 
@@ -130,7 +173,7 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       
       <View style={styles.header}>
@@ -141,7 +184,8 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView 
+      <View style={styles.container}>
+        <ScrollView 
         style={styles.content}
         showsVerticalScrollIndicator={false}
       >
@@ -224,18 +268,29 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
       <View style={styles.footer}>
         <TouchableOpacity
           style={styles.doneButton}
-          onPress={() => navigation.navigate('Main')}
+          onPress={() => {
+            if (type === 'membership' || packageId) {
+              navigation.navigate('Membership', { activePackageId: packageId || 'student-basic' });
+            } else {
+              navigation.navigate('Main');
+            }
+          }}
           activeOpacity={0.8}
         >
           <MaterialIcons name="check" size={22} color="white" />
           <Text style={styles.doneButtonText}>Hoàn Tất</Text>
         </TouchableOpacity>
       </View>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
@@ -245,8 +300,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {

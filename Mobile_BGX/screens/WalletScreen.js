@@ -184,17 +184,17 @@ const WalletScreen = ({ navigation }) => {
   const getCategoryGradient = (category) => {
     switch (category) {
       case 'parking':
-        return ['#667eea', '#764ba2'];
+        return ['#1e40af', '#2563eb'];
       case 'deposit':
-        return ['#56ab2f', '#a8e063'];
+        return ['#15803d', '#16a34a'];
       case 'refund':
-        return ['#f093fb', '#f5576c'];
+        return ['#0284c7', '#38bdf8'];
       case 'package':
-        return ['#fa709a', '#fee140'];
+        return ['#7e22ce', '#a855f7'];
       case 'transfer':
-        return ['#4facfe', '#00f2fe'];
+        return ['#0f766e', '#14b8a6'];
       default:
-        return ['#667eea', '#764ba2'];
+        return ['#1e40af', '#2563eb'];
     }
   };
 
@@ -205,7 +205,7 @@ const WalletScreen = ({ navigation }) => {
 
   const renderHeader = () => (
     <LinearGradient
-      colors={['#0f172a', '#1e3a8a', '#2563eb']}
+      colors={['#0B3C7B', '#1565C0', '#1D4ED8']}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={styles.header}
@@ -213,7 +213,7 @@ const WalletScreen = ({ navigation }) => {
       <View style={styles.headerContent}>
         <View style={styles.headerLeftGroup}>
           <View style={styles.headerBadge}>
-            <MaterialIcons name="account-balance-wallet" size={24} color="#93c5fd" />
+            <MaterialIcons name="account-balance-wallet" size={24} color="#E3F2FD" />
           </View>
           <View>
             <Text style={styles.headerTitle}>Ví IUH Parking Pay</Text>
@@ -233,7 +233,7 @@ const WalletScreen = ({ navigation }) => {
   const renderBalanceCard = () => (
     <View style={styles.balanceCardContainer}>
       <LinearGradient
-        colors={['#667eea', '#764ba2']}
+        colors={['#0B3C7B', '#1E3A8A', '#2563EB']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.balanceCard}
@@ -255,20 +255,15 @@ const WalletScreen = ({ navigation }) => {
         
         <View style={styles.actionsContainer}>
           {[
-            { icon: 'add-circle', label: 'Nạp tiền', gradient: ['#56ab2f', '#a8e063'], onPress: () => navigation.navigate('TopUp') },
-            { icon: 'remove-circle', label: 'Rút tiền', gradient: ['#f093fb', '#f5576c'], onPress: () => navigation.navigate('Withdraw') },
-            { icon: 'swap-horiz', label: 'Chuyển', gradient: ['#4facfe', '#00f2fe'], onPress: () => navigation.navigate('Transfer') },
-            { icon: 'qr-code', label: 'QR Pay', gradient: ['#fa709a', '#fee140'], onPress: () => navigation.navigate('Payment') }
+            { icon: 'add-circle', label: 'Nạp tiền', iconColor: '#1565C0', bgColor: '#FFFFFF', onPress: () => navigation.navigate('TopUp') },
+            { icon: 'remove-circle', label: 'Rút tiền', iconColor: '#2E7D32', bgColor: '#FFFFFF', onPress: () => navigation.navigate('Withdraw') },
+            { icon: 'swap-horiz', label: 'Chuyển', iconColor: '#7B1FA2', bgColor: '#FFFFFF', onPress: () => navigation.navigate('Transfer') },
+            { icon: 'qr-code', label: 'QR Pay', iconColor: '#D97706', bgColor: '#FFFFFF', onPress: () => navigation.navigate('Payment') }
           ].map((action, index) => (
             <TouchableOpacity key={index} style={styles.actionButton} onPress={action.onPress}>
-              <LinearGradient
-                colors={action.gradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.actionIcon}
-              >
-                <MaterialIcons name={action.icon} size={24} color="white" />
-              </LinearGradient>
+              <View style={[styles.actionIcon, { backgroundColor: action.bgColor }]}>
+                <MaterialIcons name={action.icon} size={24} color={action.iconColor} />
+              </View>
               <Text style={styles.actionText}>{action.label}</Text>
             </TouchableOpacity>
           ))}
@@ -328,10 +323,10 @@ const WalletScreen = ({ navigation }) => {
       </View>
       <View style={styles.quickServicesGrid}>
         {[
-          { icon: 'receipt-long', screen: 'TransactionHistory', label: 'Hóa đơn', gradient: ['#667eea', '#764ba2'] },
-          { icon: 'local-offer', screen: 'Home', params: { screen: 'Membership' }, label: 'Gói đỗ xe', gradient: ['#56ab2f', '#a8e063'] },
-          { icon: 'card-giftcard', screen: 'Home', params: { screen: 'Promotions' }, label: 'Ưu đãi', gradient: ['#f093fb', '#f5576c'] },
-          { icon: 'history', screen: 'TransactionHistory', label: 'Lịch sử', gradient: ['#4facfe', '#00f2fe'] }
+          { icon: 'receipt-long', screen: 'TransactionHistory', label: 'Hóa đơn', color: '#1565C0', bg: '#E3F2FD' },
+          { icon: 'local-offer', screen: 'Home', params: { screen: 'Membership' }, label: 'Gói đỗ xe', color: '#7B1FA2', bg: '#F3E5F5' },
+          { icon: 'card-giftcard', screen: 'Home', params: { screen: 'Promotions' }, label: 'Ưu đãi', color: '#D97706', bg: '#FEF3C7' },
+          { icon: 'history', screen: 'TransactionHistory', label: 'Lịch sử', color: '#00838F', bg: '#E0F7FA' }
         ].map((service, index) => (
           <TouchableOpacity
             key={index}
@@ -347,14 +342,9 @@ const WalletScreen = ({ navigation }) => {
             }}
             activeOpacity={0.7}
           >
-            <LinearGradient
-              colors={service.gradient}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.quickServiceIcon}
-            >
-              <MaterialIcons name={service.icon} size={26} color="white" />
-            </LinearGradient>
+            <View style={[styles.quickServiceIcon, { backgroundColor: service.bg }]}>
+              <MaterialIcons name={service.icon} size={26} color={service.color} />
+            </View>
             <Text style={styles.quickServiceLabel}>{service.label}</Text>
           </TouchableOpacity>
         ))}
@@ -396,16 +386,16 @@ const WalletScreen = ({ navigation }) => {
                 <Text style={styles.transactionDate}>{item.date} {item.time ? `• ${item.time}` : ''}</Text>
               </View>
               <View style={styles.transactionAmount}>
-                <Text style={[styles.transactionAmountText, { color: item.type === 'income' ? '#56ab2f' : '#f5576c' }]}>
+                <Text style={[styles.transactionAmountText, { color: item.type === 'income' ? '#2E7D32' : '#D32F2F' }]}>
                   {item.type === 'income' ? '+' : '-'} {formatCurrency(item.amount)}
                 </Text>
                 <View style={[styles.transactionStatus, {
-                  backgroundColor: item.status === 'completed' ? 'rgba(86, 171, 47, 0.1)' :
-                    item.status === 'pending' ? 'rgba(255, 152, 0, 0.1)' : 'rgba(245, 87, 108, 0.1)'
+                  backgroundColor: item.status === 'completed' ? 'rgba(46, 125, 50, 0.1)' :
+                    item.status === 'pending' ? 'rgba(255, 152, 0, 0.1)' : 'rgba(211, 47, 47, 0.1)'
                 }]}>
                   <Text style={[styles.transactionStatusText, {
-                    color: item.status === 'completed' ? '#56ab2f' :
-                      item.status === 'pending' ? '#FF9800' : '#f5576c'
+                    color: item.status === 'completed' ? '#2E7D32' :
+                      item.status === 'pending' ? '#FF9800' : '#D32F2F'
                   }]}>
                     {item.status === 'completed' ? 'Thành công' :
                       item.status === 'pending' ? 'Đang xử lý' : 'Thất bại'}
@@ -420,27 +410,33 @@ const WalletScreen = ({ navigation }) => {
   );
 
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-      <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
-      {renderHeader()}
-      <ScrollView 
-        style={styles.content}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={loadData} colors={['#2563eb']} />
-        }
-      >
-        {renderBalanceCard()}
-        {renderPaymentMethods()}
-        {renderQuickServices()}
-        {renderTransactions()}
-        <View style={{ height: 30 }} />
-      </ScrollView>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar barStyle="light-content" backgroundColor="#0B3C7B" />
+      <View style={styles.container}>
+        {renderHeader()}
+        <ScrollView 
+          style={styles.content}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={loadData} colors={['#2563eb']} />
+          }
+        >
+          {renderBalanceCard()}
+          {renderPaymentMethods()}
+          {renderQuickServices()}
+          {renderTransactions()}
+          <View style={{ height: 30 }} />
+        </ScrollView>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#0B3C7B',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F5F7FA',
@@ -501,7 +497,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
     elevation: 8,
-    shadowColor: '#667eea',
+    shadowColor: '#1565C0',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 10,
@@ -574,13 +570,13 @@ const styles = StyleSheet.create({
   },
   addButtonText: {
     fontSize: 14,
-    color: '#667eea',
+    color: '#1565C0',
     fontWeight: '600',
     marginLeft: 4,
   },
   viewAllText: {
     fontSize: 14,
-    color: '#667eea',
+    color: '#1565C0',
     fontWeight: '600',
   },
   paymentMethodsContainer: {

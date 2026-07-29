@@ -118,11 +118,10 @@ const LoginScreen = ({ navigation }) => {
   }, [navigation]);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <FullScreenLoader visible={loading} message="Đang đăng nhập..." />
-      <StatusBar barStyle="light-content" backgroundColor="#0D47A1" />
+      <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
 
-      {/* Header with Gradient Effect */}
       <View style={styles.header}>
         <View style={styles.logoContainer}>
           <View style={styles.logoWrapper}>
@@ -137,7 +136,8 @@ const LoginScreen = ({ navigation }) => {
         <Text style={styles.appSlogan}>Đại Học Công Nghiệp TP.HCM</Text>
       </View>
 
-      <ScrollView 
+      <View style={styles.container}>
+        <ScrollView 
         style={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -292,19 +292,23 @@ const LoginScreen = ({ navigation }) => {
         <Text style={styles.footerText}>© {new Date().getFullYear()} Bãi Đỗ Xe Thông Minh IUH Parking</Text>
         <Text style={styles.footerSubtext}>Phiên bản 1.0.0</Text>
       </View>
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
   },
   header: {
     backgroundColor: '#1565C0',
-    paddingTop: 40,
-    paddingBottom: 40,
+    paddingVertical: 20,
     alignItems: 'center',
     elevation: 4,
     shadowColor: '#1565C0',

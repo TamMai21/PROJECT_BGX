@@ -206,7 +206,7 @@ export default function UserVehicleInfoScreen() {
   const makeAbsoluteUrl = (u) => {
     if (!u) return '';
     if (/^http?:\/\//i.test(u)) return u;
-    const BASE = (API_URL && API_URL !== 'undefined') ? API_URL : 'http://192.168.1.40:1014';
+    const BASE = (API_URL && API_URL !== 'undefined') ? API_URL : 'http://192.168.0.105:1014';
     return `${BASE}${u.startsWith('/') ? '' : '/'}${u}`;
   };
 
@@ -214,7 +214,7 @@ export default function UserVehicleInfoScreen() {
   const isEmpty = !loading && vehicles.length === 0;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()}>
@@ -223,6 +223,8 @@ export default function UserVehicleInfoScreen() {
         <Text style={styles.headerTitle}>Phương tiện của tôi</Text>
         <View style={{ width: 24 }} />
       </View>
+
+      <View style={styles.container}>
 
       <Pressable
         style={({ pressed }) => [
@@ -499,6 +501,7 @@ export default function UserVehicleInfoScreen() {
           </View>
         </View>
       </Modal>
+      </View>
     </SafeAreaView>
   );
 }
@@ -528,6 +531,10 @@ function EditInputRow({ label, value, onChangeText, keyboardType = 'default' }) 
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#f8fafc',
@@ -537,8 +544,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {

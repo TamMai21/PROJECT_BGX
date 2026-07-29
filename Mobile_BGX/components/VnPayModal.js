@@ -6,7 +6,7 @@ import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
 import { PAYMENT_URL } from '@env';
 
-const VNPAY_BASE_URL = (PAYMENT_URL && PAYMENT_URL !== 'undefined') ? PAYMENT_URL : 'http://192.168.1.40:8888';
+const VNPAY_BASE_URL = (PAYMENT_URL && PAYMENT_URL !== 'undefined') ? PAYMENT_URL : 'http://192.168.0.105:8888';
 const RETURN_URL = `${VNPAY_BASE_URL}/order/vnpay_return`;
 
 const VnPayModal = ({ visible, orderId, amount, orderInfo, onClose }) => {

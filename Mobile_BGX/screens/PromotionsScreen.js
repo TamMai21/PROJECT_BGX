@@ -140,7 +140,7 @@ const PromotionsScreen = ({ navigation }) => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
       
       <View style={styles.header}>
@@ -151,23 +151,29 @@ const PromotionsScreen = ({ navigation }) => {
         <View style={{ width: 24 }} />
       </View>
 
-      <FlatList
-        data={promotions}
-        renderItem={renderPromotionItem}
-        keyExtractor={item => item.id.toString()}
-        contentContainerStyle={[
-          styles.listContainer,
-          promotions.length === 0 && { flex: 1 }
-        ]}
-        ListHeaderComponent={promotions.length > 0 ? renderHeader : null}
-        ListEmptyComponent={renderEmpty}
-        showsVerticalScrollIndicator={false}
-      />
+      <View style={styles.container}>
+        <FlatList
+          data={promotions}
+          renderItem={renderPromotionItem}
+          keyExtractor={item => item.id.toString()}
+          contentContainerStyle={[
+            styles.listContainer,
+            promotions.length === 0 && { flex: 1 }
+          ]}
+          ListHeaderComponent={promotions.length > 0 ? renderHeader : null}
+          ListEmptyComponent={renderEmpty}
+          showsVerticalScrollIndicator={false}
+        />
+      </View>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F8F9FA',
@@ -177,8 +183,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 40,
-    paddingBottom: 20,
+    paddingVertical: 14,
     paddingHorizontal: 16,
   },
   headerTitle: {
