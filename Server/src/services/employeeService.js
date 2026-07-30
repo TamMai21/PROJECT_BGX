@@ -1193,9 +1193,9 @@ const handleSaveInOutHistory = async (data) => {
     if (userData.type === "IN") {
       // tạo detail mới
       const detail = {
-        parkingLotName: data.stationId || "Unknown",
-        stationary: userData.stationId,
-        timeIn: userData.timeIn,
+        parkingLotName: userData.parkingLotName || userData.stationId || "Bãi đỗ chính",
+        stationary: userData.stationId || "1",
+        timeIn: userData.timeIn || new Date(),
         timeOut: null,
         type: "IN",
         vehicle: {
@@ -1210,7 +1210,7 @@ const handleSaveInOutHistory = async (data) => {
       } else {
         historyDoc = new HistoryInOut({
           userCode: userInfo.userCode,
-          stationId: userData.stationId,
+          stationId: userData.stationId || "1",
           detailInOut: [detail],
         });
         await historyDoc.save();
@@ -1223,13 +1223,14 @@ const handleSaveInOutHistory = async (data) => {
       }
 
       // tìm detail IN gần nhất chưa có timeOut và khớp biển số
+      const targetPlate = (vehicleInfo.plate || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
       const lastDetail = [...historyDoc.detailInOut]
         .reverse()
         .find(
           (d) =>
             d.type === "IN" &&
             _.isNull(d.timeOut) &&
-            d.vehicle.plate === vehicleInfo.plate
+            (d.vehicle?.plate || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() === targetPlate
         );
 
       console.log("last Detail: ", lastDetail);
@@ -1244,6 +1245,31 @@ const handleSaveInOutHistory = async (data) => {
           EC: -1,
           DT: [],
         };
+      }
+    }
+
+    // Gửi thông báo xe vào/ra realtime tới server_notification (port 3001)
+    if (userInfo?.userCode) {
+      try {
+        const notiTitle = userData.type === "IN" ? "Thông báo xe vào bãi đỗ" : "Thông báo xe ra khỏi bãi đỗ";
+        const notiMsg = userData.type === "IN"
+          ? `Xe biển số ${vehicleInfo?.plate || ''} đã vào bãi đỗ ${userData.stationId || ''} lúc ${new Date().toLocaleTimeString('vi-VN')}.`
+          : `Xe biển số ${vehicleInfo?.plate || ''} đã ra khỏi bãi đỗ ${userData.stationId || ''} lúc ${new Date().toLocaleTimeString('vi-VN')}.`;
+
+        const notiPayload = {
+          userId: userInfo.userCode,
+          title: notiTitle,
+          message: notiMsg,
+          type: userData.type === "IN" ? "PARKING_IN" : "PARKING_OUT"
+        };
+
+        axios.post("http://server_notification:3001/api/notifications", notiPayload)
+          .catch(() => axios.post("http://localhost:3001/api/notifications", notiPayload))
+          .catch(e => console.log("Chưa gửi được thông báo xe vào/ra:", e.message));
+
+        console.log("✅ Đã phát thông báo xe vào/ra tới userCode:", userInfo.userCode);
+      } catch (notiErr) {
+        console.log("⚠️ Lỗi gửi thông báo xe vào/ra:", notiErr.message);
       }
     }
 

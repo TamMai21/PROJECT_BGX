@@ -631,6 +631,31 @@ export default function SmartGateSystem({
         }
     }, [arrival]);
 
+    // Tự động gửi frame từ camera trình duyệt sang YOLO AI Server để nhận diện & vẽ khung live
+    useEffect(() => {
+        let frameInterval = null;
+        if (isServerStreaming && isLocalStreaming && socket && isConnected && localVideoRef.current) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 360;
+            const ctx = canvas.getContext('2d');
+
+            frameInterval = setInterval(() => {
+                if (localVideoRef.current && localVideoRef.current.readyState === 4) {
+                    ctx.drawImage(localVideoRef.current, 0, 0, canvas.width, canvas.height);
+                    const b64Image = canvas.toDataURL('image/jpeg', 0.6);
+                    socket.emit('client_frame', {
+                        image: b64Image,
+                        room_id: roomId
+                    });
+                }
+            }, 1000 / Math.min(config.maxFps || 15, 15));
+        }
+        return () => {
+            if (frameInterval) clearInterval(frameInterval);
+        };
+    }, [isServerStreaming, isLocalStreaming, socket, isConnected, roomId, config.maxFps]);
+
     useEffect(() => {
         return () => {
             stopServerStream();

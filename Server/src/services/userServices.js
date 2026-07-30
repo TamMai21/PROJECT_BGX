@@ -24,18 +24,29 @@ const getUserDetail = async (userCode) => {
   let userData = null;
 
   try {
+    const { Op } = db.Sequelize;
     user = await db.User.findOne({
-      where: { userCode: userCode },
+      where: { rfidCard: userCode }
     });
+
+    if (!user) {
+      user = await db.User.findOne({
+        where: { userCode: userCode }
+      });
+    }
 
     if (user) {
       const isEmp = user.userCode && user.userCode.toUpperCase().startsWith("NV");
+      const codeToSearch = user.userCode || userCode;
+      const cardToSearch = user.rfidCard || userCode;
+
       userDetail = isEmp
-        ? await EmployeeDetail.findOne({ userCode: user.userCode })
-        : await UserDetail.findOne({ userCode: user.userCode });
+        ? await EmployeeDetail.findOne({ $or: [{ userCode: codeToSearch }, { rfidCard: cardToSearch }] })
+        : await UserDetail.findOne({ $or: [{ userCode: codeToSearch }, { rfidCard: cardToSearch }] });
 
       if (!userDetail) {
-        userDetail = (await UserDetail.findOne({ userCode: user.userCode })) || (await EmployeeDetail.findOne({ userCode: user.userCode }));
+        userDetail = (await UserDetail.findOne({ $or: [{ userCode: codeToSearch }, { rfidCard: cardToSearch }] })) || 
+                     (await EmployeeDetail.findOne({ $or: [{ userCode: codeToSearch }, { rfidCard: cardToSearch }] }));
       }
     }
 
@@ -44,6 +55,7 @@ const getUserDetail = async (userCode) => {
       const userBasicInfo = {
         userId: user.userId,
         userCode: user.userCode,
+        rfidCard: user.rfidCard || userDetail?.rfidCard || "",
         groupId: user.groupId,
         parkingLotId: user.parkingLotId,
         createdAt: user.createdAt,
@@ -389,13 +401,43 @@ const getListParkingLots = async () => {
 const getAllTicketUser = async (data) => {
   try {
     console.log("data in services: ", data);
-    // Lọc lấy danh sách vé của user
-    let res = await HistoryInOut.find({ userCode: data.userCode });
-    console.log("res in services: ", res);
+    // Lọc lấy danh sách vé của user theo userCode
+    let historyDocs = await HistoryInOut.find({ userCode: data.userCode }).sort({ updatedAt: -1 });
+
+    let flattenedTickets = [];
+    historyDocs.forEach((doc) => {
+      if (doc.detailInOut && Array.isArray(doc.detailInOut)) {
+        doc.detailInOut.forEach((detail, idx) => {
+          flattenedTickets.push({
+            _id: `${doc._id}_${idx}`,
+            id: `${doc._id}_${idx}`,
+            historyId: doc._id,
+            userCode: doc.userCode,
+            stationId: doc.stationId,
+            parkingLotName: detail.parkingLotName || "Bãi đỗ chính",
+            licensePlate: detail.vehicle?.plate || "N/A",
+            vehicle: detail.vehicle,
+            timeIn: detail.timeIn,
+            timeOut: detail.timeOut,
+            type: detail.type,
+            createdAt: detail.timeIn || doc.createdAt,
+            updatedAt: detail.timeOut || doc.updatedAt,
+            price: 4000,
+            detailInOut: [detail]
+          });
+        });
+      }
+    });
+
+    // Nếu có ticket được trải phẳng thì trả về flattenedTickets (mới nhất xếp trước)
+    const resultData = flattenedTickets.length > 0
+      ? flattenedTickets.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      : historyDocs;
+
     return {
       EM: "Lấy danh sách vé thành công",
       EC: 1,
-      DT: res,
+      DT: resultData,
     };
   } catch (error) {
     console.log("Error at getAllTicketUser at userServices: ", error);

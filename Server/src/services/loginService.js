@@ -38,18 +38,21 @@ const loginStationaryAction = async (data) => {
     let userDataFinal = null
 
 
+    const { Op } = db.Sequelize;
+
     //stage 1: lấy thông tin người dùng và nhóm phân loại người dùng
     let userGR = await db.User.findAll({
-      // where: { userCode: data.valueLogin }
       where: {
-        userCode: data.valueLogin
+        [Op.or]: [
+          { userCode: data.valueLogin },
+          { rfidCard: data.valueLogin }
+        ]
       },
       include: [{ model: db.Group, attribute: ["name", "description"], as: 'Group' }],
       nest: true,
     });
     let canLogin = userGR.some(item => item.groupId === 3)
     if (canLogin === false) {
-      // console.log('block');
       return {
         EM: 'Thông tin đăng nhập không chính xác',
         EC: 0,
@@ -57,12 +60,12 @@ const loginStationaryAction = async (data) => {
       }
     }
 
-    //stage 1: lấy thông tin người dùng và nhóm phân loại người dùng
-
     let user = await db.User.findOne({
-      // where: { userCode: data.valueLogin }
       where: {
-        userCode: data.valueLogin,
+        [Op.or]: [
+          { userCode: data.valueLogin },
+          { rfidCard: data.valueLogin }
+        ],
         groupId: 3
       },
       include: [{ model: db.Group, attribute: ["name", "description"], as: 'Group' }],

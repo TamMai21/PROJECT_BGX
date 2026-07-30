@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useMemo } from "react";
 import defaultImage from "../image/default_image.jpg";
 import { Card, ListGroup } from "react-bootstrap";
 import {
@@ -12,7 +12,7 @@ import "./Scan.css";
 import "./ModernScan.css";
 import { base64ToBlob } from '../util/convertImgFile';
 import { toast } from "react-toastify";
-import { haandleGetParkingLotInfo } from "../services/employeeServices";
+import { haandleGetParkingLotInfo, handleSaveInOutHistory } from "../services/employeeServices";
 
 const Scan = () => {
   const frontCameraRefs = [useRef(null)];
@@ -208,18 +208,37 @@ const Scan = () => {
 
       console.log(`mode: ${cardData?.mode}. res: `, response);
       if (cardData?.mode === "IN" && +response?.EC === 1) {
-        setUserDetached(response?.DT)
-        setCapacityChange(!capacityChange)
-        toast.success('Xe vào thành công')
+        setUserDetached(response?.DT);
+        setCapacityChange(!capacityChange);
+        const pStr = response?.DT?.vehicleInfo?.[0]?.plate || response?.DT?.dataUser?.vehicleInfo?.[0]?.plate || response?.DT?.detachedPlate || "Chưa xác định";
+        setScanStatusAlert({
+          type: 'success',
+          title: '🟢 XE VÀO THÀNH CÔNG',
+          message: `Cho phép xe vào bãi. Biển số xe: ${pStr}`,
+          plate: pStr
+        });
+        toast.success(`Xe vào thành công! Biển số: ${pStr}`);
 
       } else if (cardData?.mode === "OUT" && +response?.EC === 1) {
-        setUserDetached(response?.DT)
-        setCapacityChange(!capacityChange)
-        toast.success('Xe ra thành công')
+        setUserDetached(response?.DT);
+        setCapacityChange(!capacityChange);
+        const pStr = response?.DT?.detachedPlate || response?.DT?.existedPlate || response?.DT?.vehicleInfo?.[0]?.plate || "Chưa xác định";
+        setScanStatusAlert({
+          type: 'success',
+          title: '🟢 XE RA THÀNH CÔNG',
+          message: `Cho phép xe ra khỏi bãi. Biển số xe: ${pStr}`,
+          plate: pStr
+        });
+        toast.success(`Xe ra thành công! Biển số: ${pStr}`);
 
       } else {
-
-        toast.error(`${response?.EM}`)
+        setScanStatusAlert({
+          type: 'danger',
+          title: '🔴 QUÉT THẤT BẠI',
+          message: response?.EM || 'Không nhận diện được biển số / dữ liệu không hợp lệ!',
+          plate: null
+        });
+        toast.error(`${response?.EM || 'Quét thất bại'}`);
       }
       await new Promise(resolve => setTimeout(resolve, 3000));
       setUserDetached(undefined);
@@ -288,10 +307,76 @@ const Scan = () => {
 
   // DATA USER AFTER DETACH
   const [userDetached, setUserDetached] = useState();
+  const [isEditingPlate, setIsEditingPlate] = useState(false);
+  const [editedPlate, setEditedPlate] = useState("");
+
+  // Sync editedPlate when userDetached changes
+  useEffect(() => {
+    const plateFromDetached = userDetached?.dataUser?.vehicleInfo?.[0]?.plate || userDetached?.results?.[0]?.plate || "";
+    setEditedPlate(plateFromDetached);
+  }, [userDetached]);
+
+  // Check if plate matches registered user's vehicles list
+  const isPlateUnregistered = useMemo(() => {
+    if (!userDetached || !editedPlate) return false;
+    const userVehicles = userDetached?.dataUser?.userInfo?.vehicles || userDetached?.dataUser?.userInfo?.UserVehicles || [];
+    if (!userVehicles || userVehicles.length === 0) return false;
+    const match = userVehicles.some(v => (v.license_plate || v.plate || "").toUpperCase() === editedPlate.trim().toUpperCase());
+    return !match;
+  }, [userDetached, editedPlate]);
+
+  // Manual Approve Entry/Exit Handler
+  const handleManualApprove = async (actionMode) => {
+    if (!editedPlate) {
+      toast.error("Vui lòng nhập/kiểm tra biển số xe!");
+      return;
+    }
+    try {
+      const payload = {
+        userData: {
+          userInfo: userDetached?.dataUser?.userInfo || { userCode: uid },
+          vehicleInfo: [{ plate: editedPlate, vehicle: { type: "Xe máy" } }],
+          timeIn: actionMode === "IN" ? new Date().toISOString() : (userDetached?.dataUser?.timeIn || new Date().toISOString()),
+          timeOut: actionMode === "OUT" ? new Date().toISOString() : null,
+          type: actionMode,
+          stationId: stationaryId || "T"
+        }
+      };
+      let res = await handleSaveInOutHistory(payload);
+      if (res && res.EC === 1) {
+        setCapacityChange(!capacityChange);
+        toast.success(actionMode === "IN" ? "✅ Cho xe VÀO thành công!" : "✅ Cho xe RA thành công!");
+      } else {
+        toast.error(res?.EM || "Lỗi khi xử lý cho xe vào/ra!");
+      }
+    } catch (err) {
+      console.error("Lỗi khi duyệt xe thủ công:", err);
+      toast.error("Không thể xử lý cho xe vào/ra!");
+    }
+  };
+
+  const [scanStatusAlert, setScanStatusAlert] = useState(null);
 
   return (
-    <div className="container-fluid my-4" style={{ backgroundColor: "#f8fafc", minHeight: "100vh" }}>
-      <div className="row">
+    <div className="main-content" style={{ minHeight: "100vh", backgroundColor: "#f8f9fa", padding: "20px" }}>
+      {/* Banner thông báo trạng thái Xe Vào / Xe Ra */}
+      {scanStatusAlert && (
+        <div className={`alert alert-${scanStatusAlert.type} shadow-lg border-3 d-flex align-items-center justify-content-between p-4 mb-4 rounded-4`}>
+          <div className="d-flex align-items-center gap-3">
+            <div className="fs-1 fw-bold">
+              {scanStatusAlert.type === 'success' ? '🟢' : '🔴'}
+            </div>
+            <div>
+              <h3 className="fw-bold mb-1">{scanStatusAlert.title}</h3>
+              <p className="mb-0 fs-5 fw-semibold">{scanStatusAlert.message}</p>
+            </div>
+          </div>
+          <button type="button" className="btn-close fs-5" onClick={() => setScanStatusAlert(null)}></button>
+        </div>
+      )}
+
+      {/* Employee Info Card */}
+      <div className="row mb-4">
         {/* Header Card */}
         <div className="col-12 mb-4">
           <div className="card border-0 shadow-sm" style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' }}>
@@ -540,41 +625,71 @@ const Scan = () => {
                       <input
                         className="customInput"
                         type="text"
-                        value={
-                          userDetached
-                            ? (userDetached?.dataUser?.vehicleInfo?.[0]?.plate ||
-                              userDetached?.results?.[0]?.plate || "")
-                            : ""
-                        }
-                        disabled
-                        style={{ textAlign: "center" }}
+                        value={editedPlate}
+                        onChange={(e) => setEditedPlate(e.target.value.toUpperCase())}
+                        disabled={!isEditingPlate}
+                        style={{ textAlign: "center", fontWeight: "bold", fontSize: "1.1rem", color: isEditingPlate ? "#0d6efd" : "#000" }}
                       />
                       <label className="inputLabel">BIỂN SỐ XE</label>
                       <button
                         type="button"
-                        className="btn btn-primary btn-toggle-fetch"
-                        title="Chỉnh sửa"
+                        className={`btn ${isEditingPlate ? "btn-success" : "btn-primary"} btn-toggle-fetch`}
+                        title={isEditingPlate ? "Khóa/Lưu biển số" : "Chỉnh sửa biển số"}
+                        onClick={() => setIsEditingPlate(!isEditingPlate)}
                         style={{ position: "absolute", right: "0", top: "0" }}
                       >
-                        <svg
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="18"
-                          height="18"
-                          fill="currentColor"
-                          class="bi bi-pencil-square"
-                          viewBox="0 0 16 16"
-                        >
-                          <path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z" />
-                          <path
-                            fill-rule="evenodd"
-                            d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"
-                          />
-                        </svg>
+                        {isEditingPlate ? (
+                          <i className="bi bi-check-lg text-white"></i>
+                        ) : (
+                          <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="18"
+                            height="18"
+                            fill="currentColor"
+                            className="bi bi-pencil-square"
+                            viewBox="0 0 16 16"
+                          >
+                            <path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z" />
+                            <path
+                              fillRule="evenodd"
+                              d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"
+                            />
+                          </svg>
+                        )}
                       </button>
                       <div className="inputUnderline"></div>
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* Warning alert if plate is unregistered */}
+              {isPlateUnregistered && (
+                <div className="alert alert-warning d-flex align-items-center mt-3 shadow-sm border-warning" role="alert">
+                  <i className="bi bi-exclamation-triangle-fill fs-4 me-3 text-warning"></i>
+                  <div>
+                    <strong>Cảnh báo:</strong> Biển số <strong>{editedPlate}</strong> không nằm trong danh sách đăng ký của người dùng!
+                    <div className="small text-muted mt-1">Vui lòng bấm nút bút chì ✏️ để sửa lại biển số nếu AI quét sai, hoặc sử dụng các nút cho xe vào/ra thủ công bên dưới.</div>
+                  </div>
+                </div>
+              )}
+
+              {/* Manual Approve Action Buttons */}
+              <div className="d-flex gap-3 mt-3">
+                <button
+                  type="button"
+                  className="btn btn-success fw-bold flex-grow-1 py-2 shadow-sm d-flex align-items-center justify-content-center gap-2"
+                  onClick={() => handleManualApprove("IN")}
+                >
+                  <i className="bi bi-box-arrow-in-right fs-5"></i> CHO XE VÀO
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger fw-bold flex-grow-1 py-2 shadow-sm d-flex align-items-center justify-content-center gap-2"
+                  onClick={() => handleManualApprove("OUT")}
+                >
+                  <i className="bi bi-box-arrow-right fs-5"></i> CHO XE RA
+                </button>
               </div>
 
               <div className="row mt-3">
@@ -599,6 +714,7 @@ const Scan = () => {
                         </h5>
 
                         <div className="row g-3">
+                          {/* CAM 1: Nhận diện khuôn mặt */}
                           {/* CAM 1: Nhận diện khuôn mặt */}
                           <div className="col-12 col-xl-6">
                             <div className="border rounded p-2 bg-white h-100">

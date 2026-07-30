@@ -18,8 +18,15 @@ def patched_load(*args, **kwargs):
     return original_load(*args, **kwargs)
 torch.load = patched_load
 
-yolo_LP_detect = torch.hub.load('yolov5', 'custom', path='model/LP_detector.pt', source='local')
-yolo_license_plate = torch.hub.load('yolov5', 'custom', path='model/LP_ocr.pt', source='local')
+import os
+
+yolov5_dir = os.path.join(os.path.dirname(__file__), 'yolov5')
+if os.path.exists(os.path.join(yolov5_dir, 'hubconf.py')):
+    yolo_LP_detect = torch.hub.load(yolov5_dir, 'custom', path='model/LP_detector.pt', source='local')
+    yolo_license_plate = torch.hub.load(yolov5_dir, 'custom', path='model/LP_ocr.pt', source='local')
+else:
+    yolo_LP_detect = torch.hub.load('ultralytics/yolov5', 'custom', path='model/LP_detector.pt')
+    yolo_license_plate = torch.hub.load('ultralytics/yolov5', 'custom', path='model/LP_ocr.pt')
 yolo_license_plate.conf = 0.60
 
 

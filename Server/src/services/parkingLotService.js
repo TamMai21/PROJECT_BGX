@@ -1,14 +1,24 @@
 
 import db from "../models/index";
+
 const handleGetParkingLotById = async (id) => {
     try {
         if (!id) {
             return { EM: "Missing parkingLotId", EC: -1, DT: {} };
         }
 
-        // tìm theo name thay vì id
+        const { Op } = db.Sequelize;
+        const cleanName = typeof id === 'string' ? id.replace(/^Khu\s*/i, '').trim() : id;
+
+        // Tìm kiếm linh hoạt theo ID, tên mã ("T") hoặc tên hiển thị ("Khu T")
         const parkingLot = await db.ParkingLot.findOne({
-            where: { parkingLotName: id },
+            where: {
+                [Op.or]: [
+                    { parkingLotId: id },
+                    { parkingLotName: id },
+                    { parkingLotName: cleanName }
+                ]
+            },
             raw: true
         });
 
@@ -29,9 +39,17 @@ const handleUpdateSlot = async ({ id, type, numberPlate }) => {
             return { EM: "Missing params", EC: -1, DT: {} };
         }
 
-        // tìm theo name thay vì id
+        const { Op } = db.Sequelize;
+        const cleanName = typeof id === 'string' ? id.replace(/^Khu\s*/i, '').trim() : id;
+
         const parkingLot = await db.ParkingLot.findOne({
-            where: { parkingLotName: id },
+            where: {
+                [Op.or]: [
+                    { parkingLotId: id },
+                    { parkingLotName: id },
+                    { parkingLotName: cleanName }
+                ]
+            },
         });
 
         if (!parkingLot) {

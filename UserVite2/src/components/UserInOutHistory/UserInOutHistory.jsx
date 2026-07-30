@@ -92,16 +92,29 @@ const UserInOutHistory = (props) => {
         setCurrentPage(1);
     }, [allTickets, parkingLotFilter, dateFromFilter, dateToFilter]);
 
-    const formattedTickets = filteredTickets.map(ticket => ({
-        id: ticket.id || ticket._id,
-        licensePlate: ticket.licensePlate || ticket.Vehicle?.license_plate || ticket.vehicle?.plate || "N/A",
-        parkingLot: ticket.ParkingLot?.description || ticket.parkingLotName || "Bãi đỗ chính",
-        checkInTime: ticket.createdAt ? new Date(ticket.createdAt).toLocaleString('vi-VN') : (ticket.timeIn ? new Date(ticket.timeIn).toLocaleString('vi-VN') : "-"),
-        checkOutTime: ticket.updatedAt && new Date(ticket.updatedAt).getTime() !== new Date(ticket.createdAt).getTime() 
-            ? new Date(ticket.updatedAt).toLocaleString('vi-VN') 
-            : (ticket.timeOut ? new Date(ticket.timeOut).toLocaleString('vi-VN') : "Đang trong bãi"),
-        price: ticket.price ? `${ticket.price.toLocaleString('vi-VN')} đ` : "Miễn phí"
-    }));
+    const formattedTickets = filteredTickets.map(ticket => {
+        const detail = ticket.detailInOut && Array.isArray(ticket.detailInOut) && ticket.detailInOut.length > 0 
+            ? ticket.detailInOut[ticket.detailInOut.length - 1] 
+            : null;
+
+        const plate = ticket.licensePlate 
+            || ticket.vehicle?.plate 
+            || ticket.Vehicle?.license_plate 
+            || detail?.vehicle?.plate 
+            || "N/A";
+
+        const inTime = ticket.timeIn || detail?.timeIn || ticket.createdAt;
+        const outTime = ticket.timeOut || detail?.timeOut || (ticket.type === "OUT" ? ticket.updatedAt : null);
+
+        return {
+            id: ticket.id || ticket._id,
+            licensePlate: plate,
+            parkingLot: ticket.parkingLotName || ticket.ParkingLot?.description || detail?.parkingLotName || "Bãi đỗ chính",
+            checkInTime: inTime ? new Date(inTime).toLocaleString('vi-VN') : "-",
+            checkOutTime: outTime ? new Date(outTime).toLocaleString('vi-VN') : "Đang trong bãi",
+            price: ticket.price ? `${typeof ticket.price === 'number' ? ticket.price.toLocaleString('vi-VN') : ticket.price} đ` : "Miễn phí"
+        };
+    });
 
     const indexOfLastTicket = currentPage * ticketsPerPage;
     const indexOfFirstTicket = indexOfLastTicket - ticketsPerPage;

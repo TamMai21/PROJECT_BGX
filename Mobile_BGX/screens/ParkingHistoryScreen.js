@@ -107,26 +107,35 @@ const ParkingHistoryScreen = ({ navigation }) => {
     // Flatten detailInOut into history items với useMemo
     const historyItems = useMemo(() => {
         return tickets.flatMap(ticket => {
-            return (ticket.detailInOut || []).map((detail, index) => {
+            const details = (ticket.detailInOut && Array.isArray(ticket.detailInOut) && ticket.detailInOut.length > 0)
+                ? ticket.detailInOut
+                : [ticket];
+
+            return details.map((detail, index) => {
                 const parkingLotInfo = getParkingLotInfo(ticket.stationId);
-                const price = calculatePrice(detail);
-                const duration = calculateDuration(detail.timeIn, detail.timeOut);
-                const isParking = !detail.timeOut;
+                const timeIn = detail.timeIn || ticket.timeIn;
+                const timeOut = detail.timeOut !== undefined ? detail.timeOut : ticket.timeOut;
+                const price = ticket.price || calculatePrice(detail);
+                const duration = calculateDuration(timeIn, timeOut);
+                const isParking = !timeOut;
+
+                const plate = detail.vehicle?.plate || detail.licensePlate || ticket.licensePlate || 'N/A';
+                const vType = detail.vehicle?.type || detail.vehicleType || ticket.vehicleType;
 
                 return {
-                    id: `${ticket._id}_${index}`,
-                    ticketId: ticket._id,
+                    id: `${ticket._id || ticket.id}_${index}`,
+                    ticketId: ticket._id || ticket.id,
                     userCode: ticket.userCode,
                     stationId: ticket.stationId,
-                    parkingLot: parkingLotInfo.description,
+                    parkingLot: ticket.parkingLotName || parkingLotInfo.description,
                     location: parkingLotInfo.address,
-                    vehiclePlate: detail.vehicle?.plate || 'N/A',
-                    vehicleType: detail.vehicle?.type === 'Car' ? 'Ô tô' : 'Xe máy',
-                    vehicleTypeEn: detail.vehicle?.type,
-                    checkInTime: formatTime(detail.timeIn) || 'N/A',
-                    checkOutTime: isParking ? 'Đang gửi' : (formatTime(detail.timeOut) || 'N/A'),
-                    checkInRaw: detail.timeIn,
-                    checkOutRaw: detail.timeOut,
+                    vehiclePlate: plate,
+                    vehicleType: vType === 'Car' ? 'Ô tô' : 'Xe máy',
+                    vehicleTypeEn: vType,
+                    checkInTime: formatTime(timeIn) || 'N/A',
+                    checkOutTime: isParking ? 'Đang gửi' : (formatTime(timeOut) || 'N/A'),
+                    checkInRaw: timeIn,
+                    checkOutRaw: timeOut,
                     duration,
                     price,
                     status: isParking ? 'parking' : 'completed',

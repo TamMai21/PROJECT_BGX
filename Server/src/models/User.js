@@ -26,6 +26,7 @@ module.exports = (sequelize, DataTypes) => {
       autoIncrement: true
     },
     userCode: DataTypes.STRING,
+    rfidCard: DataTypes.STRING,
     groupId: DataTypes.BIGINT,
     parkingLotId: {
       type: DataTypes.BIGINT,

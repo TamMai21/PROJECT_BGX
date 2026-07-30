@@ -155,6 +155,14 @@ const getTicketByLicensePlateOutArea = (userCode, licensePlate) => {
   }
 }
 
+const handleSaveInOutHistory = (data) => {
+  try {
+    return axios.post("/api/employee/handleSaveInOutHistory/", data);
+  } catch (error) {
+    console.error("Error at handleSaveInOutHistory in employeeServices:", error);
+  }
+};
+
 export {
   getEmployee,
   updateTicketAndUserMongo,
@@ -168,4 +176,5 @@ export {
   getTicketByLicensePlate,
   getTicketByLicensePlateInArea,
   getTicketByLicensePlateOutArea,
+  handleSaveInOutHistory
 };

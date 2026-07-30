@@ -24,14 +24,17 @@ const publishRfidData = async (rawData) => {
         if (data.includes("UID:") && data.includes("Mode:")) {
             // Định dạng legacy: "UID: 5D54C101, Mode: IN"
             const parts = data.split(",");
-            uid = parts[0].split(":")[1]?.trim();
-            mode = parts[1].split(":")[1]?.trim();
+            uid = parts[0].split(":")[1] || "";
+            mode = parts[1].split(":")[1] || "";
         } else if (data.includes(",")) {
             // Định dạng CSV mới: "5D54C101,IN"
             const parts = data.split(",");
-            uid = parts[0].trim();
-            mode = parts[1].trim();
+            uid = parts[0] || "";
+            mode = parts[1] || "";
         }
+
+        uid = uid.replace(/[^a-zA-Z0-9]/g, '').trim();
+        mode = mode.replace(/[^a-zA-Z0-9]/g, '').trim();
 
         if (!uid || !mode) return;
 

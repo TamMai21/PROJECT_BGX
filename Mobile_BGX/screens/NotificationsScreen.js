@@ -11,18 +11,28 @@ import {
 import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 import io from 'socket.io-client';
-import { NOTIFICATION_URL } from '@env';
+import { NOTIFICATION_URL, API_URL } from '@env';
 import axios from 'axios';
 import { fetchUserAccount, setUnreadNotificationCount, decrementUnreadNotificationCount } from '../redux/slice/userSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FullScreenLoader from '../components/FullScreenLoader';
 
-const NOTIFY_SERVER = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined') ? NOTIFICATION_URL : 'http://192.168.0.105:3001';
+const getNotifyServer = () => {
+  if (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined' && !NOTIFICATION_URL.includes('192.168.0.105')) {
+    return NOTIFICATION_URL;
+  }
+  if (API_URL && API_URL !== 'undefined') {
+    return API_URL.replace(':1014', ':3001');
+  }
+  return 'http://172.20.10.2:3001';
+};
+
+const NOTIFY_SERVER = getNotifyServer();
 
 const NotificationsScreen = ({ navigation }) => {
   const user = useSelector(state => state.user);
-  const userInfo = user?.userData?.userData || {};
-  const userCode = userInfo.userCode || '';
+  const userInfo = user?.userData?.userData || user?.userData || {};
+  const userCode = userInfo.userCode || user?.userData?.userCode || '';
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -82,7 +92,7 @@ const NotificationsScreen = ({ navigation }) => {
 
     let newSocket = null;
     try {
-      newSocket = io(NOTIFY_SERVER, { transports: ['websocket'], timeout: 5000 });
+      newSocket = io(NOTIFY_SERVER, { transports: ['websocket', 'polling'], timeout: 8000, reconnection: true });
       socketRef.current = newSocket;
 
       newSocket.on('connect', () => {

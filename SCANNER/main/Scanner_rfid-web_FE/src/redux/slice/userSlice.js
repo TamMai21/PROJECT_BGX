@@ -2,13 +2,21 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
 import axios from '../../customize/axios'
 import { getUserAccount, updateUserBalance } from '../../services/userServices'
 
+const getStationaryId = (userData) => {
+    return userData?.ParkingLot?.parkingLotName || 
+           userData?.userData?.ParkingLot?.parkingLotName || 
+           userData?.parkingLotName || 
+           userData?.parkingLotId || 
+           "T";
+};
+
 const initialState = {
     isLoading: false,
     isAuthenticated: false,
     token: "",
     account: {}, //data cua user,
     userData: {},
-    stationaryId: "M001"
+    stationaryId: "T"
 }
 
 export const fetchUserAccount = createAsyncThunk(
@@ -71,7 +79,7 @@ export const userSlice = createSlice({
             state.account = action.payload.account
             state.userData = action.payload
             state.isLoading = false
-            state.stationaryId = "M001"
+            state.stationaryId = getStationaryId(action.payload)
         },
         logout: (state) => {
             return initialState; // Reset state về mặc định khi logout
@@ -89,7 +97,7 @@ export const userSlice = createSlice({
                 state.account = action.payload.account
                 state.userData = action.payload.userData
                 state.isLoading = false
-                state.stationaryId = "M001"
+                state.stationaryId = getStationaryId(action.payload.userData)
             })
             .addCase(fetchUserAccount.rejected, (state, action) => {
                 state.isLoading = false

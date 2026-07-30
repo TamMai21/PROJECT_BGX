@@ -156,7 +156,9 @@ const TransferScreen = ({ navigation }) => {
           { userId: senderId, title: "Chuyển tiền thành công", message: `Chuyển ${parsedAmount}đ đến ${recipientId}`, type: "transfer" },
         ];
 
-        const NOTIFY_API = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined') ? `${NOTIFICATION_URL}/api/notifications` : 'http://192.168.0.105:3001/api/notifications';
+        const NOTIFY_API = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined' && !NOTIFICATION_URL.includes('192.168.0.105')) 
+          ? `${NOTIFICATION_URL}/api/notifications` 
+          : 'http://172.20.10.2:3001/api/notifications';
         await Promise.all(notifications.map(noti =>
           fetch(NOTIFY_API, {
             method: "POST",

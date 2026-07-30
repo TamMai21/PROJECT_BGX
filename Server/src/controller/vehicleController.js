@@ -93,6 +93,29 @@ const getUserVehicles = async (req, res) => {
     }
 };
 
+// [SCANNER] Lấy danh sách xe theo userCode (không cần JWT của user đó, dùng cho scanner service)
+const getVehiclesByUserCode = async (req, res) => {
+    const { userCode } = req.query;
+    if (!userCode) {
+        return res.status(400).json({ EC: -1, EM: 'Thiếu userCode', DT: [] });
+    }
+    try {
+        let response = await vehicleServices.getUserVehicles(userCode);
+        return res.status(200).json({
+            EC: 1,
+            EM: "Get vehicles by userCode successfully",
+            DT: response,
+        });
+    } catch (error) {
+        console.log("Error at getVehiclesByUserCode in vehicleController: ", error);
+        return res.status(500).json({
+            EM: "Error at getVehiclesByUserCode in vehicleController",
+            EC: -1,
+            DT: [],
+        });
+    }
+};
+
 const deleteVehicle = async (req, res) => {
     console.log('Run deleteVehicle');
     try {
@@ -165,6 +188,7 @@ module.exports = {
     registerVehicle,
     recognizePlate,
     getUserVehicles,
+    getVehiclesByUserCode,
     deleteVehicle,
     updateVehicle,
     liveRecognition

@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 const userDataSchema = new mongoose.Schema({
     userCode: { type: String, required: true },
+    rfidCard: { type: String, default: "" },
     name: { type: String, required: true },
     phoneNumber: { type: String, required: true },
     email: { type: String, required: true },

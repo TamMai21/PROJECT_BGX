@@ -59,8 +59,10 @@ const initApiRoutes = (app) => {
   router.post("/recognize", vehicleServices.upload.single('image'), vehicleController.recognizePlate);
   // Route nhận diện trực tiếp (cho camera live)
   router.post("/live-recognition", vehicleServices.upload.single('frame'), vehicleController.liveRecognition);
-  // Route lấy danh sách phương tiện của user
+  // Route lấy danh sách phương tiện của user (theo JWT token)
   router.get("/user-vehicles", vehicleController.getUserVehicles);
+  // [SCANNER] Route lấy danh sách phương tiện theo userCode (không cần JWT của user đó)
+  router.get("/vehicles-by-usercode", vehicleController.getVehiclesByUserCode);
   // Route xóa phương tiện
   router.delete("/delete", vehicleController.deleteVehicle);
   // Route cập nhật phương tiện

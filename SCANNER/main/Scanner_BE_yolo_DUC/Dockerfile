@@ -11,7 +11,11 @@ RUN apt-get update && apt-get install -y \
     libxext6 \
     libxrender-dev \
     libgomp1 \
+    git \
     && rm -rf /var/lib/apt/lists/*
+
+# Clone repo yolov5 về sẵn để torch.hub dùng local
+RUN git clone --depth 1 https://github.com/ultralytics/yolov5 /app/yolov5
 
 # Copy requirements.txt trước để tận dụng cache
 COPY requirement.txt .

@@ -24,7 +24,11 @@ const NavHeader = () => {
   const socketRef = useRef(null);
 
   useEffect(() => {
-    if (!userCode) return;
+    if (!user?.isAuthenticated || !userCode) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
 
     // Fetch initial notification list from server_notification
     fetch(`http://localhost:3001/api/notifications/${userCode}`)
@@ -187,91 +191,93 @@ const NavHeader = () => {
           {/* User Actions */}
           <div className="header-user-actions ms-2">
             {/* Notification Bell */}
-            <div className="position-relative">
-              <button
-                type="button"
-                className="notification-bell-btn"
-                onClick={() => setShowNotifications((prev) => !prev)}
-                title="Thông báo"
-              >
-                <i className="bi bi-bell fs-5"></i>
-                {unreadCount > 0 && (
-                  <span className="badge-count">{unreadCount}</span>
-                )}
-              </button>
-
-              {/* Notification Popover */}
-              {showNotifications && (
-                <div
-                  className="position-absolute shadow-lg rounded-3 bg-white"
-                  style={{
-                    top: "120%",
-                    right: 0,
-                    width: "350px",
-                    zIndex: 1050,
-                    border: "1px solid #cbd5e1",
-                    overflow: "hidden",
-                  }}
+            {user?.isAuthenticated && (
+              <div className="position-relative">
+                <button
+                  type="button"
+                  className="notification-bell-btn"
+                  onClick={() => setShowNotifications((prev) => !prev)}
+                  title="Thông báo"
                 >
-                  <div className="d-flex justify-content-between align-items-center p-3 border-bottom bg-light">
-                    <strong className="text-dark">
-                      Thông báo {unreadCount > 0 && <span className="badge bg-danger rounded-pill ms-1">{unreadCount} mới</span>}
-                    </strong>
-                    <Button
-                      variant="link"
-                      size="sm"
-                      className="p-0 text-decoration-none text-primary fw-bold"
-                      onClick={handleMarkAllRead}
-                    >
-                      Đánh dấu tất cả đã đọc
-                    </Button>
-                  </div>
-                  <div style={{ maxHeight: "320px", overflowY: "auto" }}>
-                    {notifications.length === 0 ? (
-                      <p className="text-center text-muted my-4 small">Không có thông báo nào</p>
-                    ) : (
-                      notifications.map((noti, index) => {
-                        const isUnread = !noti.isRead;
-                        return (
-                          <div
-                            key={index}
-                            onClick={() => handleMarkOneRead(noti)}
-                            className="p-3 border-bottom transition-all cursor-pointer"
-                            style={{
-                              backgroundColor: isUnread ? "#f0f9ff" : "#ffffff",
-                              borderLeft: isUnread ? "4px solid #2563eb" : "4px solid transparent",
-                              cursor: isUnread ? "pointer" : "default",
-                              opacity: isUnread ? 1 : 0.7,
-                            }}
-                          >
-                            <div className="d-flex justify-content-between align-items-start mb-1">
-                              <strong className="text-dark small d-flex align-items-center gap-1">
-                                {noti.type === 'deposit' && <i className="bi bi-wallet2 text-success me-1"></i>}
-                                {noti.type === 'membership' && <i className="bi bi-shield-check text-primary me-1"></i>}
-                                {noti.type === 'warning' && <i className="bi bi-exclamation-triangle-fill text-danger me-1"></i>}
-                                {noti.type === 'reminder' && <i className="bi bi-clock-history text-warning me-1"></i>}
-                                {noti.type === 'transfer' && <i className="bi bi-arrow-left-right text-info me-1"></i>}
-                                {!['deposit', 'membership', 'warning', 'reminder', 'transfer'].includes(noti.type) && <i className="bi bi-bell text-primary me-1"></i>}
-                                {(noti.title || "Thông báo hệ thống").replace(/[🌟⏰🎉❌]/g, '').trim()}
-                              </strong>
-                              {isUnread && (
-                                <span className="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style={{ fontSize: "0.65rem" }}>
-                                  Mới
-                                </span>
-                              )}
+                  <i className="bi bi-bell fs-5"></i>
+                  {unreadCount > 0 && (
+                    <span className="badge-count">{unreadCount}</span>
+                  )}
+                </button>
+
+                {/* Notification Popover */}
+                {showNotifications && (
+                  <div
+                    className="position-absolute shadow-lg rounded-3 bg-white"
+                    style={{
+                      top: "120%",
+                      right: 0,
+                      width: "350px",
+                      zIndex: 1050,
+                      border: "1px solid #cbd5e1",
+                      overflow: "hidden",
+                    }}
+                  >
+                    <div className="d-flex justify-content-between align-items-center p-3 border-bottom bg-light">
+                      <strong className="text-dark">
+                        Thông báo {unreadCount > 0 && <span className="badge bg-danger rounded-pill ms-1">{unreadCount} mới</span>}
+                      </strong>
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="p-0 text-decoration-none text-primary fw-bold"
+                        onClick={handleMarkAllRead}
+                      >
+                        Đánh dấu tất cả đã đọc
+                      </Button>
+                    </div>
+                    <div style={{ maxHeight: "320px", overflowY: "auto" }}>
+                      {notifications.length === 0 ? (
+                        <p className="text-center text-muted my-4 small">Không có thông báo nào</p>
+                      ) : (
+                        notifications.map((noti, index) => {
+                          const isUnread = !noti.isRead;
+                          return (
+                            <div
+                              key={index}
+                              onClick={() => handleMarkOneRead(noti)}
+                              className="p-3 border-bottom transition-all cursor-pointer"
+                              style={{
+                                backgroundColor: isUnread ? "#f0f9ff" : "#ffffff",
+                                borderLeft: isUnread ? "4px solid #2563eb" : "4px solid transparent",
+                                cursor: isUnread ? "pointer" : "default",
+                                opacity: isUnread ? 1 : 0.7,
+                              }}
+                            >
+                              <div className="d-flex justify-content-between align-items-start mb-1">
+                                <strong className="text-dark small d-flex align-items-center gap-1">
+                                  {noti.type === 'deposit' && <i className="bi bi-wallet2 text-success me-1"></i>}
+                                  {noti.type === 'membership' && <i className="bi bi-shield-check text-primary me-1"></i>}
+                                  {noti.type === 'warning' && <i className="bi bi-exclamation-triangle-fill text-danger me-1"></i>}
+                                  {noti.type === 'reminder' && <i className="bi bi-clock-history text-warning me-1"></i>}
+                                  {noti.type === 'transfer' && <i className="bi bi-arrow-left-right text-info me-1"></i>}
+                                  {!['deposit', 'membership', 'warning', 'reminder', 'transfer'].includes(noti.type) && <i className="bi bi-bell text-primary me-1"></i>}
+                                  {(noti.title || "Thông báo hệ thống").replace(/[🌟⏰🎉❌]/g, '').trim()}
+                                </strong>
+                                {isUnread && (
+                                  <span className="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill" style={{ fontSize: "0.65rem" }}>
+                                    Mới
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mb-1 text-secondary small">{noti.message || noti.content}</p>
+                              <span className="text-muted d-block text-end" style={{ fontSize: "0.72rem" }}>
+                                {new Date(noti.createdAt || noti.timestamp || Date.now()).toLocaleString("vi-VN")}
+                              </span>
                             </div>
-                            <p className="mb-1 text-secondary small">{noti.message || noti.content}</p>
-                            <span className="text-muted d-block text-end" style={{ fontSize: "0.72rem" }}>
-                              {new Date(noti.createdAt || noti.timestamp || Date.now()).toLocaleString("vi-VN")}
-                            </span>
-                          </div>
-                        );
-                      })
-                    )}
+                          );
+                        })
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             {/* Auth Button or User Menu */}
             {user?.isAuthenticated ? (

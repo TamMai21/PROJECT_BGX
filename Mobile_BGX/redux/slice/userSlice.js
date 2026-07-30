@@ -144,6 +144,10 @@ export const userSlice = createSlice({
             if (state.unreadNotificationCount > 0) {
                 state.unreadNotificationCount -= 1;
             }
+        },
+        // Force reset parkingLoading khi bị kẹt
+        resetParkingLoading: (state) => {
+            state.parkingLoading = false;
         }
     },
     extraReducers: (builder) => {
@@ -221,5 +225,5 @@ export const userSlice = createSlice({
     }
 })
 
-export const { login, logout, clearParkingCache, setUnreadNotificationCount, decrementUnreadNotificationCount } = userSlice.actions
+export const { login, logout, clearParkingCache, setUnreadNotificationCount, decrementUnreadNotificationCount, resetParkingLoading } = userSlice.actions
 export default userSlice.reducer

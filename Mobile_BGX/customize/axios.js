@@ -8,6 +8,7 @@ import { API_URL } from '@env';
 
 const instance = axios.create({
   baseURL: API_URL || 'http://192.168.0.105:1014',
+  timeout: 8000, // 8 giây timeout - tránh chờ mãi khi server không kết nối được
 });
 
 

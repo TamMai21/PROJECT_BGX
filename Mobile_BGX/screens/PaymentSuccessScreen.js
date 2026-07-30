@@ -57,7 +57,9 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
     }
 
     if (userInfo.userCode && type !== 'topup') {
-      const NOTIFY_API = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined') ? `${NOTIFICATION_URL}/api/notifications` : 'http://192.168.0.105:3001/api/notifications';
+      const NOTIFY_API = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined' && !NOTIFICATION_URL.includes('192.168.0.105')) 
+        ? `${NOTIFICATION_URL}/api/notifications` 
+        : 'http://172.20.10.2:3001/api/notifications';
       const formattedAmount = amount ? amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + 'đ' : '0đ';
       const isMembership = type === 'membership' || packageId;
       const pkgTitleName = route.params?.packageName || description || 'Gói đỗ xe';

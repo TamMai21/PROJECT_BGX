@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,7 @@ import { MaterialIcons, FontAwesome5 } from '@expo/vector-icons';
 import Header from '../components/Header';
 import FeatureGrid from '../components/FeatureGrid';
 import { useSelector, useDispatch } from 'react-redux';
-import { fetchParkingData } from '../redux/slice/userSlice';
+import { fetchParkingData, resetParkingLoading } from '../redux/slice/userSlice';
 import FullScreenLoader from '../components/FullScreenLoader';
 
 const { width } = Dimensions.get('window');
@@ -80,11 +80,11 @@ const HomePage = ({ navigation, promotions, announcements }) => {
 
   // Tính toán xe đang gửi
   useEffect(() => {
-    if (!isAuthenticated) return; // THÊM kiểm tra
+    if (!isAuthenticated) return;
     
     if (tickets.length > 0 && parkingLots.length > 0) {
       for (const ticket of tickets) {
-        if (ticket.detailInOut && Array.isArray(ticket.detailInOut)) {
+        if (ticket.detailInOut && Array.isArray(ticket.detailInOut) && ticket.detailInOut.length > 0) {
           const sortedDetails = [...ticket.detailInOut].sort(
             (a, b) => new Date(a?.timeIn || 0) - new Date(b?.timeIn || 0)
           );
@@ -94,55 +94,73 @@ const HomePage = ({ navigation, promotions, announcements }) => {
           if (lastDetail && !lastDetail.timeOut) {
             const parkingLot = parkingLots.find(lot => lot.parkingLotName === ticket.stationId);
             setCurrentParkingInfo({
-              vehiclePlate: lastDetail.vehicle?.plate || 'N/A',
+              vehiclePlate: lastDetail.vehicle?.plate || ticket.licensePlate || 'N/A',
               vehicleType: lastDetail.vehicle?.type || 'Motorcycle',
               stationId: ticket.stationId,
-              parkingLot: parkingLot?.description || 'N/A',
+              parkingLot: ticket.parkingLotName || parkingLot?.description || 'N/A',
               checkInTime: formatTime(lastDetail.timeIn) || 'N/A',
-              ticketId: ticket._id,
+              ticketId: ticket._id || ticket.id,
               detail: lastDetail,
             });
             return;
           }
+        } else if (!ticket.timeOut) {
+          // Flat ticket case
+          const parkingLot = parkingLots.find(lot => lot.parkingLotName === ticket.stationId);
+          setCurrentParkingInfo({
+            vehiclePlate: ticket.licensePlate || ticket.vehicle?.plate || 'N/A',
+            vehicleType: ticket.vehicle?.type || 'Motorcycle',
+            stationId: ticket.stationId,
+            parkingLot: ticket.parkingLotName || parkingLot?.description || 'N/A',
+            checkInTime: formatTime(ticket.timeIn) || 'N/A',
+            ticketId: ticket._id || ticket.id,
+            detail: ticket,
+          });
+          return;
         }
       }
       setCurrentParkingInfo(null);
     }
   }, [tickets, parkingLots, isAuthenticated]); // THÊM dependency
 
+  // Ref chống gọi lặp vô tận
+  const isFetchingRef = useRef(false);
+
   // Fetch data với cache check
   const fetchData = useCallback(async (forceRefresh = false) => {
-    // KIỂM TRA AUTHENTICATED TRƯỚC KHI GỌI API
-    if (!isAuthenticated) {
-      console.log('❌ Không có quyền truy cập, bỏ qua fetch');
-      return;
-    }
+    if (!isAuthenticated) return;
+    // Chống gọi đồng thời
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
 
     const now = Date.now();
     const shouldFetch = forceRefresh || !lastParkingFetch || (now - lastParkingFetch > cacheTimeout);
 
     if (!shouldFetch) {
+      isFetchingRef.current = false;
       return;
     }
 
     try {
-      if (forceRefresh) {
-        setRefreshing(true);
-      }
-      
+      if (forceRefresh) setRefreshing(true);
+
       await dispatch(fetchParkingData(user)).unwrap();
     } catch (error) {
-      console.error('❌ Lỗi khi tải dữ liệu:', error);
+      console.warn('⚠️ Không tải được dữ liệu đỗ xe:', error?.message || error);
+      dispatch(resetParkingLoading());
     } finally {
-      if (forceRefresh) {
-        setRefreshing(false);
-      }
+      if (forceRefresh) setRefreshing(false);
+      isFetchingRef.current = false;
     }
-  }, [dispatch, user, lastParkingFetch, cacheTimeout, isAuthenticated]); // THÊM dependency
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated]); // Chỉ phụ thuộc vào isAuthenticated, dùng ref tương thích
 
+  // Chỉ gọi 1 lần khi isAuthenticated thay đổi
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    if (isAuthenticated) {
+      fetchData();
+    }
+  }, [isAuthenticated]); // Không dùng [fetchData] tránh vòng lặp
 
   const onRefresh = useCallback(() => {
     if (!isAuthenticated) return; // THÊM kiểm tra

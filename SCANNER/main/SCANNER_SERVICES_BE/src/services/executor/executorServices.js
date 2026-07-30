@@ -31,7 +31,8 @@ const recognizePlateExecutor = async (data) => {
         formData.append('regions', 'vn'); // Đặt region là Vietnam
         formData.append('camera_id', 'camera1'); // ID camera (tùy chọn)
 
-        const API_KEY = process.env.PLATE_RECOGNIZER_API_KEY || 'YOUR_API_KEY';
+        const API_KEY = process.env.PLATE_RECOGNIZER_API_KEY || '7ad953c9e95cfa36a7ca8bc7cf03642a7d92ab74';
+        console.log('🌐 Gọi Plate Recognizer API với Token:', API_KEY.substring(0, 8) + '...');
 
         const response = await axios({
             method: 'post',
@@ -42,6 +43,8 @@ const recognizePlateExecutor = async (data) => {
                 'Authorization': `Token ${API_KEY}`
             }
         });
+
+        console.log('🌐 API Response:', JSON.stringify(response.data));
 
         // Xử lý kết quả
         if (response.data && response.data.results && response.data.results.length > 0) {
