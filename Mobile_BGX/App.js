@@ -6,6 +6,7 @@ import { Provider } from 'react-redux';
 import { store } from './redux/store/store';
 import { persistor } from './redux/store/store';
 import { PersistGate } from 'redux-persist/integration/react';
+import GlobalSocketProvider from './components/GlobalSocketProvider';
 
 const App = () => {
 
@@ -69,14 +70,16 @@ const App = () => {
   return (
     <Provider store={store}>
       <PersistGate loading={null} persistor={persistor}>
-        <>
-          <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
-          <AppNavigator
-            promotions={promotions}
-            announcements={announcements}
-          />
-          <Toast />
-        </>
+        <GlobalSocketProvider>
+          <>
+            <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
+            <AppNavigator
+              promotions={promotions}
+              announcements={announcements}
+            />
+            <Toast />
+          </>
+        </GlobalSocketProvider>
       </PersistGate>
     </Provider>
   );

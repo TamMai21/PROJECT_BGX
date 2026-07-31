@@ -12,6 +12,9 @@ const detailInOut = new mongoose.Schema(
             plate: { type: String, required: true },
             type: { type: String, required: true },
         },
+        cost: { type: Number, default: 4000 },
+        paymentMethod: { type: String, default: "Ví điện tử" },
+        packageName: { type: String, default: null }
     },
     { _id: false }
 );

@@ -191,22 +191,37 @@ const recognizePlate = async (req, res) => {
                 try {
                     if (rfidUserCode) {
                         // Gọi endpoint mới lấy xe theo userCode của người quẹt thẻ RFID
-                        const vehicleRes = await axios.get(`http://localhost:1014/api/vehicles-by-usercode?userCode=${encodeURIComponent(rfidUserCode)}`, {
+                        const vehicleRes = await axios.get(`http://localhost:1014/api/user/vehicles-by-usercode?userCode=${encodeURIComponent(rfidUserCode)}`, {
                             headers: {
                                 Origin: 'http://localhost:8385',
                                 'Content-Type': 'application/json',
                                 Authorization: req.headers.authorization
                             }
                         });
-                        const vehicles = vehicleRes?.data?.DT || [];
+                        const vehiclesData = vehicleRes?.data?.DT || [];
                         const normalizedDetected = normalizePlate(detectedPlateRaw);
-                        if (Array.isArray(vehicles) && vehicles.length > 0) {
-                            isRegisteredVehicle = vehicles.some(v => {
-                                const vPlate = normalizePlate(v.licensePlate);
-                                return vPlate === normalizedDetected;
+
+                        let vehiclePlates = [];
+                        if (Array.isArray(vehiclesData)) {
+                            vehiclesData.forEach(v => {
+                                if (v.licensePlate || v.plate) {
+                                    vehiclePlates.push(v.licensePlate || v.plate);
+                                }
+                                if (Array.isArray(v.vehicles)) {
+                                    v.vehicles.forEach(subV => {
+                                        if (subV.licensePlate || subV.plate) {
+                                            vehiclePlates.push(subV.licensePlate || subV.plate);
+                                        }
+                                    });
+                                }
                             });
                         }
-                        console.log(`🔍 Xe của user ${rfidUserCode}: ${vehicles.length} xe. Biển ${detectedPlateRaw} (${normalizedDetected}): ${isRegisteredVehicle ? 'Tìm thấy → Người dùng đăng ký' : 'Không tìm thấy → Khách vãng lai'}`);
+
+                        if (vehiclePlates.length > 0) {
+                            isRegisteredVehicle = vehiclePlates.some(p => normalizePlate(p) === normalizedDetected);
+                        }
+
+                        console.log(`🔍 Xe của user ${rfidUserCode}: ${vehiclePlates.length} xe (${vehiclePlates.join(', ')}). Biển ${detectedPlateRaw} (${normalizedDetected}): ${isRegisteredVehicle ? 'THÀNH CÔNG → Xe đăng ký' : 'Không khớp → Khách vãng lai'}`);
                     } else {
                         console.log(`⚠️ Thẻ RFID không liên kết với tài khoản nào trên Server 1014 ➔ Coi là KHÁCH VÃNG LAI`);
                         isRegisteredVehicle = false;
@@ -220,11 +235,25 @@ const recognizePlate = async (req, res) => {
                 if (!isRegisteredVehicle) {
                     // KHÁCH VÃNG LAI: biển số không đăng ký dưới tài khoản này
                     console.log(`👤 KHÁCH VÃNG LAI - Biển số ${detectedPlateRaw} không thuộc xe đăng ký của user ${rfidUserCode} ➔ KHÔNG TRỪ TIỀN VÍ!`);
+                    
+                    // Cập nhật lại Redis đánh dấu đây là lượt VÀO của Khách vãng lai (xoá userInfo khỏi Redis)
+                    const guestResultData = {
+                        ...resultData,
+                        isGuest: true,
+                        dataVehicleAndPeople: {
+                            ...dataVehicleAndPeople,
+                            userInfo: null
+                        }
+                    };
+                    await redis.set(resultKey, JSON.stringify(guestResultData), 'EX', 300);
+
                     return res.status(200).json({
-                        EM: "KHÁCH VÃNG LAI - Xe không đăng ký (Không trừ tiền ví)",
+                        EM: "KHÁCH VÃNG LAI - Vui lòng thu tiền mặt / quét mã QR và BẤM NÚT CHO XE VÀO ở trạm!",
                         EC: 1,
                         DT: {
                             isGuest: true,
+                            requireManualConfirm: true,
+                            detachedPlate: detectedPlateRaw,
                             dataUser: { ...dataVehicleAndPeople, userInfo: null }
                         }
                     });
@@ -232,26 +261,39 @@ const recognizePlate = async (req, res) => {
 
                 // NGƯỜI DÙNG ĐĂNG KÝ → tiếp tục xử lý
 
+                // KIỂM TRA GÓI GIỮ XE THÀNH VIÊN (activePackage)
+                const activePkg = userInfo?.activePackage;
+                const isPkgActive = activePkg &&
+                                    (activePkg.status === 'ACTIVE' || activePkg.status === 'APPROVED') &&
+                                    new Date(activePkg.expiresAt) >= new Date();
+
                 let responseDeduct = null;
-                try {
-                    responseDeduct = await axios.post('http://localhost:1014/api/user/deductEwallet', {
-                        userCode: userInfo?.userCode || data?.uid,
-                        amount: 4000
-                    }, {
-                        headers: {
-                            Origin: 'http://localhost:8385',
-                            'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
-                        }
-                    });
-                    console.log('💰 deductEwallet response:', responseDeduct?.status, JSON.stringify(responseDeduct?.data));
-                } catch (err) {
-                    console.log('Chưa trừ tiền ví điện tử:', err.message);
+                if (isPkgActive) {
+                    console.log(`🎫 THÀNH VIÊN ĐÃ ĐĂNG KÝ GÓI GIỮ XE: ${activePkg.packageName || 'Gói xe tháng'} (Hiệu lực đến ${new Date(activePkg.expiresAt).toLocaleDateString('vi-VN')}) ➔ MIỄN PHÍ GỬI XE!`);
+                } else {
+                    try {
+                        responseDeduct = await axios.post('http://localhost:1014/api/user/deductEwallet', {
+                            userCode: userInfo?.userCode || data?.uid,
+                            amount: 4000
+                        }, {
+                            headers: {
+                                Origin: 'http://localhost:8385',
+                                'Content-Type': 'application/json',
+                                Authorization: req.headers.authorization
+                            }
+                        });
+                        console.log('💰 deductEwallet response:', responseDeduct?.status, JSON.stringify(responseDeduct?.data));
+                    } catch (err) {
+                        console.log('Chưa trừ tiền ví điện tử:', err.message);
+                    }
                 }
 
                 dataVehicleAndPeople.timeIn = response?.DT?.rawResponse?.timestamp || new Date().toISOString();
                 dataVehicleAndPeople.type = 'IN';
                 dataVehicleAndPeople.stationId = req.body.stationCode;
+                dataVehicleAndPeople.cost = isPkgActive ? 0 : 4000;
+                dataVehicleAndPeople.paymentMethod = isPkgActive ? (activePkg?.packageName || 'Gói xe thành viên') : 'Ví điện tử';
+                dataVehicleAndPeople.packageName = isPkgActive ? (activePkg?.packageName || 'Gói xe thành viên') : null;
 
                 // Lấy tên bãi đỗ xe từ API theo stationCode/stationId
                 try {
@@ -270,20 +312,7 @@ const recognizePlate = async (req, res) => {
                     dataVehicleAndPeople.parkingLotName = `Bãi đỗ ${dataVehicleAndPeople.stationId || 'chính'}`;
                 }
 
-                try {
-                    await axios.post('http://localhost:1014/api/parking-lot/change-slot', {
-                        parkingLotId: dataVehicleAndPeople.stationId,
-                        type: 'IN'
-                    }, {
-                        headers: {
-                            Origin: 'http://localhost:8385',
-                            'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
-                        }
-                    });
-                } catch (err) {
-                    console.log('Chưa cập nhật slot bãi xe:', err.message);
-                }
+
 
                 // LƯU LỊCH SỬ VÀO
                 try {
@@ -377,6 +406,11 @@ const recognizePlate = async (req, res) => {
                 dataVehicleAndPeople.type = 'OUT'
                 dataVehicleAndPeople.stationId = req.body.stationCode
 
+                if (parsedData.isGuest) {
+                    dataVehicleAndPeople.userInfo = null;
+                    console.log('👤 LƯỢT XE RA CỦA KHÁCH VÃNG LAI (Không gửi thông báo ví thành viên)');
+                }
+
                 if (normalizePlate(existedPlate) === normalizePlate(detachedPlate)) {   //khớp biển (bỏ qua dấu gạch -, chấm ., khoảng trắng)
                     // sau nay co the co them nhan dien khuon mat o trong day
                     let dataFace = {
@@ -400,20 +434,7 @@ const recognizePlate = async (req, res) => {
                         console.log('Chưa lưu lịch sử xe ra (Server 1014):', err.message);
                     }
 
-                    try {
-                        await axios.post('http://localhost:1014/api/parking-lot/change-slot', {
-                            parkingLotId: dataVehicleAndPeople.stationId,
-                            type: 'OUT'
-                        }, {
-                            headers: {
-                                Origin: 'http://localhost:8385',
-                                'Content-Type': 'application/json',
-                                Authorization: req.headers.authorization
-                            }
-                        });
-                    } catch (err) {
-                        console.log('Chưa giảm slot bãi xe (Server 1014):', err.message);
-                    }
+
 
                     // GỬI THÔNG BÁO TỚI NGƯỜI DÙNG QUA server_notification (Port 3001)
                     if (userInfo && (userInfo.userCode || userInfo.userId)) {
@@ -458,12 +479,15 @@ const recognizePlate = async (req, res) => {
                 }
 
             } else {
-                console.log('run Không tìm thấy dữ liệu thẻ đối với xe đang ra!');
+                console.log('❌ Thẻ/Xe chưa có lượt VÀO trong Redis (hoặc xe đã ra rồi)!');
+                const detachedPlate = dataDetached[0]?.plate || '';
                 return res.status(200).json({
-                    EM: "Không tìm thấy dữ liệu thẻ đối với xe đang ra!",
+                    EM: "🔴 Thẻ chưa có dữ liệu quẹt VÀO trong bãi (hoặc xe đã ra khỏi bãi trước đó)! Vui lòng kiểm tra lại.",
                     EC: -1,
                     DT: {
-
+                        detachedPlate,
+                        dataUser: dataVehicleAndPeople,
+                        userInfo: null
                     }
                 });
             }

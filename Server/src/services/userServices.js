@@ -408,6 +408,10 @@ const getAllTicketUser = async (data) => {
     historyDocs.forEach((doc) => {
       if (doc.detailInOut && Array.isArray(doc.detailInOut)) {
         doc.detailInOut.forEach((detail, idx) => {
+          const costVal = detail.cost !== undefined ? detail.cost : 4000;
+          const methodVal = detail.packageName || detail.paymentMethod || "Ví điện tử";
+          const isPkg = costVal === 0 || (methodVal && (methodVal.includes("Gói") || methodVal.includes("thành viên")));
+
           flattenedTickets.push({
             _id: `${doc._id}_${idx}`,
             id: `${doc._id}_${idx}`,
@@ -422,7 +426,10 @@ const getAllTicketUser = async (data) => {
             type: detail.type,
             createdAt: detail.timeIn || doc.createdAt,
             updatedAt: detail.timeOut || doc.updatedAt,
-            price: 4000,
+            cost: costVal,
+            paymentMethod: methodVal,
+            packageName: detail.packageName || null,
+            price: isPkg ? `0 đ (${methodVal})` : `${costVal.toLocaleString('vi-VN')} đ`,
             detailInOut: [detail]
           });
         });

@@ -4,7 +4,8 @@ import jwt from 'jsonwebtoken'
 const nonSecurePath = ['/login', '/logout', '/admin/login', '/', '/stationary/login', '/emp/login', '/forgotPassword', '/verifyEmail', '/submitVerifyCode',
     '/admin/revenueStats', '/api/admin/revenueStats', '/admin/ewallets', '/api/admin/ewallets', '/admin/registered-vehicles', '/api/admin/registered-vehicles',
     '/admin/ewallet/status', '/api/admin/ewallet/status', '/user/toggleEwalletSelf', '/api/user/toggleEwalletSelf',
-    '/admin/package/cancel', '/api/admin/package/cancel', '/user/package/register', '/api/user/package/register'
+    '/admin/package/cancel', '/api/admin/package/cancel', '/user/package/register', '/api/user/package/register',
+    '/vehicles-by-usercode', '/api/vehicles-by-usercode'
 ]
 //    '/user/infomation' '/user/deductEwallet',
 const createJWT = (payload) => {
@@ -129,7 +130,8 @@ const checkUserPermission = (req, res, next) => {
                 currentURL.includes('/admin/') || 
                 currentURL.includes('/user/') ||
                 currentURL.includes('/delete') ||
-                currentURL.includes('/update-vehicle');
+                currentURL.includes('/update-vehicle') ||
+                currentURL.includes('/vehicles-by-usercode');
             if (canUserAccess === true) {
                 next()  //chuyen sang controller
             }

@@ -62,7 +62,7 @@ const initApiRoutes = (app) => {
   // Route lấy danh sách phương tiện của user (theo JWT token)
   router.get("/user-vehicles", vehicleController.getUserVehicles);
   // [SCANNER] Route lấy danh sách phương tiện theo userCode (không cần JWT của user đó)
-  router.get("/vehicles-by-usercode", vehicleController.getVehiclesByUserCode);
+  router.get("/user/vehicles-by-usercode", vehicleController.getVehiclesByUserCode);
   // Route xóa phương tiện
   router.delete("/delete", vehicleController.deleteVehicle);
   // Route cập nhật phương tiện

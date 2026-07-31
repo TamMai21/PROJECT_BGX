@@ -14,6 +14,32 @@ import { base64ToBlob } from '../util/convertImgFile';
 import { toast } from "react-toastify";
 import { haandleGetParkingLotInfo, handleSaveInOutHistory } from "../services/employeeServices";
 
+const defaultFacePlaceholder = `data:image/svg+xml;utf8,${encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250" viewBox="0 0 400 250" fill="none">
+  <rect width="400" height="250" fill="#0f172a" rx="10"/>
+  <path d="M25 50 V 25 H 50" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M375 50 V 25 H 350" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M25 200 V 225 H 50" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M375 200 V 225 H 350" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="200" cy="100" r="38" stroke="#475569" stroke-width="3" stroke-dasharray="6 6"/>
+  <path d="M150 170 C 150 140, 250 140, 250 170" stroke="#475569" stroke-width="3" stroke-dasharray="6 6"/>
+  <text x="200" y="210" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">📷 CHỜ CHỤP KHUÔN MẶT</text>
+</svg>
+`)}`;
+
+const defaultPlatePlaceholder = `data:image/svg+xml;utf8,${encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250" viewBox="0 0 400 250" fill="none">
+  <rect width="400" height="250" fill="#0f172a" rx="10"/>
+  <path d="M25 50 V 25 H 50" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M375 50 V 25 H 350" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M25 200 V 225 H 50" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <path d="M375 200 V 225 H 350" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+  <rect x="110" y="75" width="180" height="70" rx="8" stroke="#475569" stroke-width="3" stroke-dasharray="6 6"/>
+  <text x="200" y="117" fill="#475569" font-family="system-ui, sans-serif" font-size="18" font-weight="bold" text-anchor="middle">59-X1 888.88</text>
+  <text x="200" y="210" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">🚘 CHỜ CHỤP BIỂN SỐ</text>
+</svg>
+`)}`;
+
 const Scan = () => {
   const frontCameraRefs = [useRef(null)];
   const backCameraRefs = [useRef(null)];
@@ -28,6 +54,14 @@ const Scan = () => {
   const [capturedImages, setCapturedImages] = useState([]);
   const [stationaryData, setStationaryData] = useState({});
   const [capacityChange, setCapacityChange] = useState(false);
+  const [liveTimeStr, setLiveTimeStr] = useState(new Date().toLocaleTimeString('vi-VN'));
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLiveTimeStr(new Date().toLocaleTimeString('vi-VN'));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const fetchParkingLotData = async () => {
@@ -211,6 +245,19 @@ const Scan = () => {
         setUserDetached(response?.DT);
         setCapacityChange(!capacityChange);
         const pStr = response?.DT?.vehicleInfo?.[0]?.plate || response?.DT?.dataUser?.vehicleInfo?.[0]?.plate || response?.DT?.detachedPlate || "Chưa xác định";
+        
+        // Nếu là Khách Vãng Lai -> Cần bảo vệ thu tiền mặt/QR và bấm nút cho vào
+        if (response?.DT?.isGuest || response?.DT?.requireManualConfirm) {
+          setScanStatusAlert({
+            type: 'warning',
+            title: '🟡 XE KHÁCH VÃNG LAI - CHỜ BẢO VỆ DUYỆT VÀO',
+            message: `Vui lòng THU TIỀN VÉ XE (Tiền mặt / Quét mã QR) và BẤM NÚT [DUYỆT CHO XE VÀO] màu xanh bên dưới để cho xe vào. Biển số xe: ${pStr}`,
+            plate: pStr
+          });
+          toast.warning(`⚠️ Xe Khách vãng lai: Vui lòng thu tiền và bấm nút [DUYỆT CHO XE VÀO]!`);
+          return; // Giữ nguyên form chờ bảo vệ bấm nút duyệt
+        }
+
         setScanStatusAlert({
           type: 'success',
           title: '🟢 XE VÀO THÀNH CÔNG',
@@ -247,11 +294,11 @@ const Scan = () => {
       // frontImages.current = [];
       // backImages.current = [];
       frontImages.current.forEach((img) => {
-        if (img) img.src = defaultImage; // hoặc img.src = "" nếu muốn mất hình
+        if (img) img.src = defaultFacePlaceholder;
       });
 
       backImages.current.forEach((img) => {
-        if (img) img.src = defaultImage; // reset về mặc định
+        if (img) img.src = defaultPlatePlaceholder;
       });
 
 
@@ -326,26 +373,48 @@ const Scan = () => {
   }, [userDetached, editedPlate]);
 
   // Manual Approve Entry/Exit Handler
-  const handleManualApprove = async (actionMode) => {
-    if (!editedPlate) {
+  const handleManualApprove = async (overrideMode) => {
+    const targetMode = overrideMode || (cardData?.mode === "OUT" ? "OUT" : "IN");
+    const targetPlate = editedPlate || userDetached?.detachedPlate || userDetached?.vehicleInfo?.[0]?.plate || "";
+    
+    if (!targetPlate) {
       toast.error("Vui lòng nhập/kiểm tra biển số xe!");
+      return;
+    }
+
+    // Nếu lượt xe RA đã được backend xử lý & cập nhật slot tự động khi quẹt thẻ
+    if (targetMode === "OUT" && (userDetached?.dataUser?.type === "OUT" || userDetached?.alreadySaved)) {
+      toast.success("✅ Cho xe RA thành công!");
+      setUserDetached(undefined);
+      setCapturedImages([]);
+      setCardData({});
+      frontImages.current.forEach((img) => { if (img) img.src = defaultFacePlaceholder; });
+      backImages.current.forEach((img) => { if (img) img.src = defaultPlatePlaceholder; });
       return;
     }
     try {
       const payload = {
         userData: {
-          userInfo: userDetached?.dataUser?.userInfo || { userCode: uid },
-          vehicleInfo: [{ plate: editedPlate, vehicle: { type: "Xe máy" } }],
-          timeIn: actionMode === "IN" ? new Date().toISOString() : (userDetached?.dataUser?.timeIn || new Date().toISOString()),
-          timeOut: actionMode === "OUT" ? new Date().toISOString() : null,
-          type: actionMode,
+          userInfo: userDetached?.dataUser?.userInfo || userDetached?.userInfo || { userCode: "GUEST_KHACH_VANGLAI", name: "Khách vãng lai" },
+          vehicleInfo: [{ plate: targetPlate, vehicle: { type: "Xe máy" } }],
+          timeIn: targetMode === "IN" ? new Date().toISOString() : (userDetached?.dataUser?.timeIn || new Date().toISOString()),
+          timeOut: targetMode === "OUT" ? new Date().toISOString() : null,
+          type: targetMode,
           stationId: stationaryId || "T"
         }
       };
       let res = await handleSaveInOutHistory(payload);
       if (res && res.EC === 1) {
         setCapacityChange(!capacityChange);
-        toast.success(actionMode === "IN" ? "✅ Cho xe VÀO thành công!" : "✅ Cho xe RA thành công!");
+        toast.success(targetMode === "IN" ? "✅ Đã thu tiền & Duyệt xe VÀO thành công!" : "✅ Cho xe RA thành công!");
+        
+        // Reset form sau khi duyệt thành công
+        setUserDetached(undefined);
+        setCapturedImages([]);
+        setCardData({});
+        setScanStatusAlert(null);
+        frontImages.current.forEach((img) => { if (img) img.src = defaultFacePlaceholder; });
+        backImages.current.forEach((img) => { if (img) img.src = defaultPlatePlaceholder; });
       } else {
         toast.error(res?.EM || "Lỗi khi xử lý cho xe vào/ra!");
       }
@@ -359,92 +428,120 @@ const Scan = () => {
 
   return (
     <div className="main-content" style={{ minHeight: "100vh", backgroundColor: "#f8f9fa", padding: "20px" }}>
-      {/* Banner thông báo trạng thái Xe Vào / Xe Ra */}
-      {scanStatusAlert && (
-        <div className={`alert alert-${scanStatusAlert.type} shadow-lg border-3 d-flex align-items-center justify-content-between p-4 mb-4 rounded-4`}>
-          <div className="d-flex align-items-center gap-3">
-            <div className="fs-1 fw-bold">
-              {scanStatusAlert.type === 'success' ? '🟢' : '🔴'}
-            </div>
-            <div>
-              <h3 className="fw-bold mb-1">{scanStatusAlert.title}</h3>
-              <p className="mb-0 fs-5 fw-semibold">{scanStatusAlert.message}</p>
-            </div>
-          </div>
-          <button type="button" className="btn-close fs-5" onClick={() => setScanStatusAlert(null)}></button>
-        </div>
-      )}
 
-      {/* Employee Info Card */}
-      <div className="row mb-4">
-        {/* Header Card */}
-        <div className="col-12 mb-4">
-          <div className="card border-0 shadow-sm" style={{ background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' }}>
-            <div className="card-body text-white">
-              <div className="d-flex align-items-center">
-                <div className="bg-white bg-opacity-20 rounded-circle p-3 me-3">
-                  <i className="bi bi-camera-video fs-3"></i>
-                </div>
-                <div>
-                  <h3 className="mb-1 fw-bold">Hệ thống quản lý xe ra vào</h3>
-                  <p className="mb-0 opacity-90">Giám sát và quản lý phương tiện thông minh</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
 
-      {/* Employee Info Card */}
+      {/* Unified Modern Dashboard Header */}
       <div className="row mb-4">
         <div className="col-12">
-          <div className="card border-0 shadow-sm">
-            <div className="card-body p-4">
-              <div className="row align-items-center">
-                <div className="col-auto">
-                  <div className="position-relative">
-                    <img
-                      src="https://www.hdcarwallpapers.com/walls/porsche_911_r_geneva_auto_2016-wide.jpg"
-                      alt="Hình ảnh xe"
-                      className="rounded-circle"
-                      width="80"
-                      height="80"
-                      style={{ objectFit: "cover", border: "3px solid #e3f2fd" }}
-                    />
-                    <div className="position-absolute bottom-0 end-0 bg-success rounded-circle"
-                      style={{ width: "20px", height: "20px", border: "2px solid white" }}></div>
+          <div
+            className="card border-0 shadow-lg overflow-hidden position-relative"
+            style={{
+              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #312e81 100%)',
+              borderRadius: '16px',
+              color: '#ffffff'
+            }}
+          >
+            {/* Decorative Glow Elements */}
+            <div
+              className="position-absolute rounded-circle opacity-25"
+              style={{
+                width: '280px',
+                height: '280px',
+                background: 'radial-gradient(circle, #6366f1 0%, transparent 70%)',
+                top: '-80px',
+                right: '-40px',
+                pointerEvents: 'none'
+              }}
+            ></div>
+
+            <div className="card-body p-4 position-relative z-1">
+              <div className="row align-items-center gy-3">
+                {/* Left Side: System Title & Station Info */}
+                <div className="col-lg-5 col-md-12">
+                  <div className="d-flex align-items-center gap-3">
+                    <div
+                      className="d-flex align-items-center justify-content-center rounded-4 p-3 shadow-sm"
+                      style={{
+                        background: 'rgba(255, 255, 255, 0.1)',
+                        backdropFilter: 'blur(12px)',
+                        border: '1px solid rgba(255, 255, 255, 0.2)'
+                      }}
+                    >
+                      <i className="bi bi-shield-lock-fill text-warning fs-2"></i>
+                    </div>
+                    <div>
+                      <h4 className="fw-bold mb-1 tracking-wide text-white">
+                        HỆ THỐNG GIÁM SÁT XE RA VÀO
+                      </h4>
+                      <div className="d-flex align-items-center gap-2 text-white-50 small mt-1">
+                        <span className="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 rounded-pill px-2 py-1">
+                          <i className="bi bi-broadcast me-1"></i> Trực Tuyến
+                        </span>
+                        <span>| Trạm trực: <strong>{stationaryId || "T-01"}</strong></span>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <div className="col">
-                  <div className="row">
-                    <div className="col-md-3">
-                      <h6 className="fw-bold text-primary mb-0">XYZ</h6>
-                      <small className="text-muted d-flex align-items-center">
-                        <i className="bi bi-person-badge me-1"></i>
-                        Nhân viên
-                      </small>
+
+                {/* Right Side: Guard & Realtime Station Metrics */}
+                <div className="col-lg-7 col-md-12">
+                  <div className="row g-2">
+                    {/* Nhân viên trực */}
+                    <div className="col-sm-4">
+                      <div
+                        className="p-3 rounded-3 h-100"
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.07)',
+                          backdropFilter: 'blur(8px)',
+                          border: '1px solid rgba(255, 255, 255, 0.12)'
+                        }}
+                      >
+                        <div className="text-white-50 small mb-1 d-flex align-items-center">
+                          <i className="bi bi-person-badge text-info me-1"></i> Nhân Viên Trực
+                        </div>
+                        <div className="fw-bold text-white fs-6 text-truncate">
+                          {stationaryData?.parkingLotName || "Nhân viên trạm đỗ"}
+                        </div>
+                      </div>
                     </div>
-                    <div className="col-md-3">
-                      <h6 className="fw-bold text-success mb-0">Khu vực </h6>
-                      <small className="text-muted d-flex align-items-center">
-                        <i className="bi bi-geo-alt me-1"></i>
-                        Khu vực trực xe
-                      </small>
+
+                    {/* Khu vực trực */}
+                    <div className="col-sm-4">
+                      <div
+                        className="p-3 rounded-3 h-100"
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.07)',
+                          backdropFilter: 'blur(8px)',
+                          border: '1px solid rgba(255, 255, 255, 0.12)'
+                        }}
+                      >
+                        <div className="text-white-50 small mb-1 d-flex align-items-center">
+                          <i className="bi bi-geo-alt-fill text-success me-1"></i> Khu Vực Đỗ
+                        </div>
+                        <div className="fw-bold text-info fs-6 text-truncate">
+                          {stationaryData?.description || "Bãi Đỗ Xe Chính"}
+                        </div>
+                      </div>
                     </div>
-                    {/* <div className="col-md-3">
-                      <h6 className="fw-bold text-info mb-0">05/07/2025, 09:30:00</h6>
-                      <small className="text-muted d-flex align-items-center">
-                        <i className="bi bi-clock me-1"></i>
-                        Thời gian vào
-                      </small>
+
+                    {/* Đồng hồ thời gian thực */}
+                    <div className="col-sm-4">
+                      <div
+                        className="p-3 rounded-3 h-100"
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.07)',
+                          backdropFilter: 'blur(8px)',
+                          border: '1px solid rgba(255, 255, 255, 0.12)'
+                        }}
+                      >
+                        <div className="text-white-50 small mb-1 d-flex align-items-center">
+                          <i className="bi bi-clock-history text-warning me-1"></i> Thời Gian Thực
+                        </div>
+                        <div className="fw-bold text-warning fs-6">
+                          {liveTimeStr}
+                        </div>
+                      </div>
                     </div>
-                    <div className="col-md-3">
-                      <h6 className="fw-bold text-warning mb-0">05/07/2025, 10:45:00</h6>
-                      <small className="text-muted d-flex align-items-center">
-                        <i className="bi bi-clock-history me-1"></i>
-                        Thời gian ra
-                      </small>
-                    </div> */}
                   </div>
                 </div>
               </div>
@@ -505,525 +602,385 @@ const Scan = () => {
         </div>
       </div> */}
 
-      {/*//Màn hình quản lý cho phép xe ra vào*/}
-      <div className="row mt-3">
-        {/* Thông tin xe và chủ xe */}
-        <div className="col-md-8">
-          <div className="card p-3" style={{ border: "none" }}>
-            <div className="card-body">
-              <div className="row">
-                <h5>
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="25"
-                    height="25"
-                    fill="currentColor"
-                    className="bi bi-person-square"
-                    viewBox="0 0 16 16"
-                    style={{ color: "blue" }}
-                  >
-                    <path d="M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0" />
-                    <path d="M2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zm12 1a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1v-1c0-1-1-4-6-4s-6 3-6 4v1a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z" />
-                  </svg>
-                  <span style={{ marginLeft: "10px" }}>
-                    Thông tin xe và chủ xe
-                  </span>
-                </h5>
-                <div className="col-md-6">
-                  <div className="form-group">
-                    <div className="inputContainer">
-                      {/* 7. Tên */}
-                      <input
-                        className="customInput"
-                        type="text"
-                        value={userDetached?.dataUser?.userInfo?.name || ""}
-                        disabled
-                      />
-                      <label className="inputLabel">HỌ TÊN</label>
-                      <div className="inputUnderline"></div>
+      {/* Side-by-Side Monitoring Dashboard */}
+      <div className="row g-4 mt-1">
+        {/* LEFT COLUMN (col-lg-7): LIVE CAMERAS & CONTROLS */}
+        <div className="col-lg-7 col-md-12">
+          {/* 1. Camera Feeds & AI Detection */}
+          <div className="card border-0 shadow-sm rounded-4 mb-4">
+            <div className="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+              <h5 className="fw-bold mb-0 text-primary d-flex align-items-center gap-2">
+                <i className="bi bi-camera-video-fill text-indigo-500 fs-4"></i>
+                Nhận diện Camera AI & Chụp Ảnh
+              </h5>
+              <span className="badge bg-light text-dark border">2 Camera Stream</span>
+            </div>
+            <div className="card-body p-3">
+              {/* Camera Views Grid */}
+              <div className="row g-3 mb-3">
+                {/* CAM 1: Face */}
+                <div className="col-12 col-md-6">
+                  <div className="bg-light p-2 rounded-3 border">
+                    <div className="d-flex align-items-center justify-content-between mb-2">
+                      <small className="fw-bold text-secondary">CAMERA TRƯỚC (Khuôn mặt)</small>
+                      <span className="badge bg-danger rounded-circle p-1 animate-pulse"></span>
                     </div>
-                  </div>
-                  <div className="form-group">
-                    <div className="inputContainer">
-                      {/* 6. Email */}
-                      <input
-                        className="customInput"
-                        type="email"
-                        value={userDetached?.dataUser?.userInfo?.email || ""}
-                        disabled
-                      />
-                      <label className="inputLabel">MAIL</label>
-                      <div className="inputUnderline"></div>
-                    </div>
-                  </div>
-                  <div className="form-group">
-                    <div className="inputContainer">
-                      {/* 5. Địa chỉ */}
-                      <input
-                        className="customInput"
-                        type="text"
-                        value={userDetached?.dataUser?.userInfo?.address || ""}
-                        disabled
-                      />
-                      <label className="inputLabel">ĐỊA CHỈ</label>
-                      <div className="inputUnderline"></div>
-                    </div>
-                  </div>
-                  <div className="form-group">
-                    <div className="inputContainer">
-                      {/* 4. Số điện thoại */}
-                      <input
-                        className="customInput"
-                        type="text"
-                        value={userDetached?.dataUser?.userInfo?.phoneNumber || ""}
-                        disabled
-                      />
-                      <label className="inputLabel">SỐ ĐIỆN THOẠI</label>
-                      <div className="inputUnderline"></div>
+                    <div className="row g-2">
+                      <div className="col-6">
+                        <video
+                          ref={frontCameraRefs[0]}
+                          autoPlay
+                          muted
+                          playsInline
+                          className="bg-dark rounded-3 w-100 shadow-sm"
+                          style={{ height: "140px", objectFit: "cover" }}
+                        />
+                      </div>
+                      <div className="col-6">
+                        <img
+                          ref={(el) => (frontImages.current[0] = el)}
+                          src={defaultFacePlaceholder}
+                          alt="Face"
+                          className="rounded-3 w-100 border shadow-sm"
+                          style={{ height: "140px", objectFit: "cover" }}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
-                <div className="col-md-6">
-                  <div className="form-group">
-                    <div className="inputContainer">
-                      {/* 3. Ngày sinh */}
-                      <input
-                        className="customInput"
-                        type="text"
-                        value={
-                          userDetached?.dataUser?.userInfo?.dateOfBirth
-                            ? new Date(userDetached.dataUser.userInfo.dateOfBirth).toLocaleDateString('vi-VN')
-                            : ""
-                        }
-                        disabled
-                      />
-                      <label className="inputLabel">NGÀY SINH</label>
-                      <div className="inputUnderline"></div>
+
+                {/* CAM 2: Plate */}
+                <div className="col-12 col-md-6">
+                  <div className="bg-light p-2 rounded-3 border">
+                    <div className="d-flex align-items-center justify-content-between mb-2">
+                      <small className="fw-bold text-secondary">CAMERA SAU (Biển số)</small>
+                      <span className="badge bg-danger rounded-circle p-1 animate-pulse"></span>
                     </div>
-                  </div>
-                  <div className="form-group">
-                    <div className="inputContainer">
-                      {/* 2. Loại xe */}
-                      <input
-                        className="customInput"
-                        type="text"
-                        value={
-                          userDetached
-                            ? (userDetached?.dataUser?.vehicleInfo?.[0]?.vehicle?.type ||
-                              userDetached?.results?.[0]?.vehicle?.type || "")
-                            : ""
-                        }
-                        disabled
-                      />
-                      <label className="inputLabel">LOẠI XE</label>
-                      <div className="inputUnderline"></div>
-                    </div>
-                  </div>
-                  <div className="form-group">
-                    <div className="inputContainer">
-                      {/* 1. Biển số xe */}
-                      <input
-                        className="customInput"
-                        type="text"
-                        value={editedPlate}
-                        onChange={(e) => setEditedPlate(e.target.value.toUpperCase())}
-                        disabled={!isEditingPlate}
-                        style={{ textAlign: "center", fontWeight: "bold", fontSize: "1.1rem", color: isEditingPlate ? "#0d6efd" : "#000" }}
-                      />
-                      <label className="inputLabel">BIỂN SỐ XE</label>
-                      <button
-                        type="button"
-                        className={`btn ${isEditingPlate ? "btn-success" : "btn-primary"} btn-toggle-fetch`}
-                        title={isEditingPlate ? "Khóa/Lưu biển số" : "Chỉnh sửa biển số"}
-                        onClick={() => setIsEditingPlate(!isEditingPlate)}
-                        style={{ position: "absolute", right: "0", top: "0" }}
-                      >
-                        {isEditingPlate ? (
-                          <i className="bi bi-check-lg text-white"></i>
-                        ) : (
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="18"
-                            height="18"
-                            fill="currentColor"
-                            className="bi bi-pencil-square"
-                            viewBox="0 0 16 16"
-                          >
-                            <path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z" />
-                            <path
-                              fillRule="evenodd"
-                              d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"
-                            />
-                          </svg>
-                        )}
-                      </button>
-                      <div className="inputUnderline"></div>
+                    <div className="row g-2">
+                      <div className="col-6">
+                        <video
+                          ref={backCameraRefs[0]}
+                          autoPlay
+                          muted
+                          playsInline
+                          className="bg-dark rounded-3 w-100 shadow-sm"
+                          style={{ height: "140px", objectFit: "cover" }}
+                        />
+                      </div>
+                      <div className="col-6">
+                        <img
+                          ref={(el) => (backImages.current[0] = el)}
+                          src={defaultPlatePlaceholder}
+                          alt="Plate"
+                          className="rounded-3 w-100 border shadow-sm"
+                          style={{ height: "140px", objectFit: "cover" }}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Warning alert if plate is unregistered */}
-              {isPlateUnregistered && (
-                <div className="alert alert-warning d-flex align-items-center mt-3 shadow-sm border-warning" role="alert">
-                  <i className="bi bi-exclamation-triangle-fill fs-4 me-3 text-warning"></i>
-                  <div>
-                    <strong>Cảnh báo:</strong> Biển số <strong>{editedPlate}</strong> không nằm trong danh sách đăng ký của người dùng!
-                    <div className="small text-muted mt-1">Vui lòng bấm nút bút chì ✏️ để sửa lại biển số nếu AI quét sai, hoặc sử dụng các nút cho xe vào/ra thủ công bên dưới.</div>
-                  </div>
+              {/* Camera Selectors & Capture Button */}
+              <div className="p-3 bg-light rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 border">
+                <div className="d-flex align-items-center gap-2 flex-grow-1">
+                  <small className="fw-semibold text-muted text-nowrap">Cam trước:</small>
+                  <select
+                    value={selectedDeviceId1}
+                    onChange={(e) => setSelectedDeviceId1(e.target.value)}
+                    className="form-select form-select-sm border-0 shadow-sm"
+                  >
+                    {devices.map((device, index) => (
+                      <option key={`device1-${device.deviceId}`} value={device.deviceId}>
+                        {device.label || `Camera ${index + 1}`}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              )}
 
-              {/* Manual Approve Action Buttons */}
-              <div className="d-flex gap-3 mt-3">
+                <div className="d-flex align-items-center gap-2 flex-grow-1">
+                  <small className="fw-semibold text-muted text-nowrap">Cam sau:</small>
+                  <select
+                    value={selectedDeviceId2}
+                    onChange={(e) => setSelectedDeviceId2(e.target.value)}
+                    className="form-select form-select-sm border-0 shadow-sm"
+                  >
+                    {devices.map((device, index) => (
+                      <option key={`device2-${device.deviceId}`} value={device.deviceId}>
+                        {device.label || `Camera ${index + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <button
+                  onClick={handleCapture}
+                  className="btn btn-primary btn-sm fw-bold px-3 shadow-sm d-flex align-items-center gap-1"
+                >
+                  <i className="bi bi-camera"></i> CHỤP
+                </button>
+              </div>
+            </div>
+          </div>
+
+
+
+          {/* 3. Single Smart Action Button */}
+          <div className="mb-4">
+            {(() => {
+              const isGuestPending = Boolean(userDetached?.isGuest || userDetached?.requireManualConfirm);
+              const isActionActive = isGuestPending || isPlateUnregistered || Boolean(userDetached) || (editedPlate && editedPlate.trim() !== "");
+              const currentMode = cardData?.mode === "OUT" ? "OUT" : "IN";
+
+              if (!isActionActive) {
+                return (
+                  <button
+                    type="button"
+                    className="btn btn-secondary fw-bold w-100 py-3 shadow-sm d-flex align-items-center justify-content-center gap-2 opacity-50"
+                    disabled
+                    style={{ cursor: "not-allowed", fontSize: "16px", borderRadius: "12px" }}
+                  >
+                    <i className="bi bi-lock-fill fs-5"></i>
+                    CHO XE VÀO / RA (TẮT - CHỜ QUẸT THẺ)
+                  </button>
+                );
+              }
+
+              if (currentMode === "OUT") {
+                return (
+                  <button
+                    type="button"
+                    className="btn btn-danger fw-bold w-100 py-3 shadow-lg d-flex align-items-center justify-content-center gap-2 text-uppercase"
+                    style={{ fontSize: "17px", borderRadius: "12px" }}
+                    onClick={() => handleManualApprove("OUT")}
+                  >
+                    <i className="bi bi-box-arrow-right fs-4"></i>
+                    XÁC NHẬN CHO XE RA
+                  </button>
+                );
+              }
+
+              return (
                 <button
                   type="button"
-                  className="btn btn-success fw-bold flex-grow-1 py-2 shadow-sm d-flex align-items-center justify-content-center gap-2"
+                  className="btn btn-success fw-bold w-100 py-3 shadow-lg d-flex align-items-center justify-content-center gap-2 text-uppercase border-3"
+                  style={{
+                    fontSize: "17px",
+                    borderRadius: "12px",
+                    boxShadow: isGuestPending ? "0 0 20px rgba(25, 135, 84, 0.8)" : undefined
+                  }}
                   onClick={() => handleManualApprove("IN")}
                 >
-                  <i className="bi bi-box-arrow-in-right fs-5"></i> CHO XE VÀO
+                  <i className="bi bi-box-arrow-in-right fs-4"></i>
+                  {isGuestPending ? "🟢 DUYỆT CHO XE VÀO (ĐÃ THU TIỀN MẶT / QR)" : "XÁC NHẬN CHO XE VÀO"}
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-danger fw-bold flex-grow-1 py-2 shadow-sm d-flex align-items-center justify-content-center gap-2"
-                  onClick={() => handleManualApprove("OUT")}
-                >
-                  <i className="bi bi-box-arrow-right fs-5"></i> CHO XE RA
-                </button>
-              </div>
+              );
+            })()}
+          </div>
 
-              <div className="row mt-3">
-                <div className="form-group">
-                  <div className="card p-3 shadow-sm border-0">
-                    <div className="d-flex flex-column gap-3">
-                      {/* Giao diện nhận diện từ 2 camera */}
-                      <div className="p-3 bg-light rounded">
-                        <h5 className="fw-bold mb-3 d-flex align-items-center text-primary">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="22"
-                            height="22"
-                            fill="currentColor"
-                            className="bi bi-window me-2"
-                            viewBox="0 0 16 16"
-                          >
-                            <path d="M2.5 4a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1m2-.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0m1 .5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1" />
-                            <path d="M2 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm13 2v2H1V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1M2 14a1 1 0 0 1-1-1V6h14v7a1 1 0 0 1-1 1z" />
-                          </svg>
-                          Nhận diện phương tiện
-                        </h5>
-
-                        <div className="row g-3">
-                          {/* CAM 1: Nhận diện khuôn mặt */}
-                          {/* CAM 1: Nhận diện khuôn mặt */}
-                          <div className="col-12 col-xl-6">
-                            <div className="border rounded p-2 bg-white h-100">
-                              <h6 className="fw-bold text-dark mb-2">
-                                CAMERA TRƯỚC (Khuôn mặt)
-                              </h6>
-                              <div className="row g-2">
-                                <div className="col-6">
-                                  <video
-                                    ref={frontCameraRefs[0]}
-                                    autoPlay
-                                    muted
-                                    playsInline
-                                    className="bg-dark rounded w-100"
-                                    style={{
-                                      height: "180px",
-                                      objectFit: "cover",
-                                    }}
-                                  />
-                                </div>
-                                <div className="col-6">
-                                  <img
-                                    ref={(el) => (frontImages.current[0] = el)}
-                                    src={defaultImage}
-                                    alt="Face"
-                                    className="rounded w-100 border"
-                                    style={{
-                                      height: "180px",
-                                      objectFit: "cover",
-                                    }}
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* CAM 2: Nhận diện biển số */}
-                          <div className="col-12 col-xl-6">
-                            <div className="border rounded p-2 bg-white h-100">
-                              <h6 className="fw-bold text-dark mb-2">
-                                CAMERA SAU (Biển số)
-                              </h6>
-                              <div className="row g-2">
-                                <div className="col-6">
-                                  <video
-                                    ref={backCameraRefs[0]}
-                                    autoPlay
-                                    muted
-                                    playsInline
-                                    className="bg-dark rounded w-100"
-                                    style={{
-                                      height: "180px",
-                                      objectFit: "cover",
-                                    }}
-                                  />
-                                </div>
-                                <div className="col-6">
-                                  <img
-                                    ref={(el) => (backImages.current[0] = el)}
-                                    src={defaultImage}
-                                    alt="Plate"
-                                    className="rounded w-100 border"
-                                    style={{
-                                      height: "180px",
-                                      objectFit: "cover",
-                                    }}
-                                  />
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Chọn thiết bị và nút chụp */}
-                      <div className="p-3 bg-light rounded d-flex flex-wrap align-items-center justify-content-between gap-3">
-                        <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ minWidth: "200px" }}>
-                          <label className="fw-semibold text-dark mb-0 text-nowrap">
-                            Cam trước:
-                          </label>
-                          <select
-                            value={selectedDeviceId1}
-                            onChange={(e) => setSelectedDeviceId1(e.target.value)}
-                            className="form-select form-select-sm"
-                          >
-                            {devices.map((device, index) => (
-                              <option
-                                key={`device1-${device.deviceId}`}
-                                value={device.deviceId}
-                              >
-                                {device.label || `Camera ${index + 1}`}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div className="d-flex align-items-center gap-2 flex-grow-1" style={{ minWidth: "200px" }}>
-                          <label className="fw-semibold text-dark mb-0 text-nowrap">
-                            Cam sau:
-                          </label>
-                          <select
-                            value={selectedDeviceId2}
-                            onChange={(e) => setSelectedDeviceId2(e.target.value)}
-                            className="form-select form-select-sm"
-                          >
-                            {devices.map((device, index) => (
-                              <option
-                                key={`device2-${device.deviceId}`}
-                                value={device.deviceId}
-                              >
-                                {device.label || `Camera ${index + 1}`}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <button
-                          onClick={handleCapture}
-                          className="btn btn-primary fw-bold px-4"
-                        >
-                          CHỤP
-                        </button>
-                      </div>
-
-                      {/* RFID Reader Card */}
-                      <Card className="border shadow-sm">
-                        <Card.Header className="bg-primary text-white fw-bold d-flex justify-content-between align-items-center">
-                          <span><i className="bi bi-broadcast me-2"></i>Trạng thái RFID Reader</span>
-                          <span className={`badge ${uid ? 'bg-success' : 'bg-warning text-dark'}`}>
-                            {uid ? 'Đã nhận thẻ' : 'Chờ quẹt thẻ...'}
-                          </span>
-                        </Card.Header>
-                        <Card.Body>
-                          <div className="row text-center">
-                            <div className="col-6 border-end">
-                              <small className="text-muted d-block">Mã Thẻ (UID)</small>
-                              <span className="fs-5 fw-bold text-dark">{uid || "---"}</span>
-                            </div>
-                            <div className="col-6">
-                              <small className="text-muted d-block">Chế độ (Mode)</small>
-                              <span className={`fs-5 fw-bold ${mode === 'IN' ? 'text-success' : mode === 'OUT' ? 'text-danger' : 'text-secondary'}`}>
-                                {mode || "---"}
-                              </span>
-                            </div>
-                          </div>
-                        </Card.Body>
-                        {logs.length > 0 && (
-                          <ListGroup variant="flush" style={{ maxHeight: "120px", overflowY: "auto" }}>
-                            <ListGroup.Item className="bg-light fw-bold py-1">
-                              Lịch sử quẹt thẻ vừa nhận:
-                            </ListGroup.Item>
-                            {logs.slice(-5).reverse().map((log, index) => (
-                              <ListGroup.Item key={index} className="py-1 small">
-                                <span className="badge bg-secondary me-2">{log.mode}</span>
-                                UID: <strong className="text-primary">{log.uid}</strong>
-                              </ListGroup.Item>
-                            ))}
-                          </ListGroup>
-                        )}
-                      </Card>
-                    </div>
-                  </div>
+          {/* 4. RFID Reader Live Status Card */}
+          <div className="card border-0 shadow-sm rounded-4">
+            <div className="card-header bg-primary bg-opacity-10 border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+              <span className="fw-bold text-primary d-flex align-items-center gap-2">
+                <i className="bi bi-broadcast fs-5"></i> Trạng thái RFID Reader
+              </span>
+              <span className={`badge ${uid ? 'bg-success' : 'bg-warning text-dark'} px-3 py-2 rounded-pill`}>
+                {uid ? '🟢 Đã nhận thẻ' : '🟡 Chờ quẹt thẻ...'}
+              </span>
+            </div>
+            <div className="card-body p-3">
+              <div className="row text-center align-items-center">
+                <div className="col-6 border-end">
+                  <small className="text-muted d-block text-uppercase fw-semibold mb-1">Mã Thẻ RFID (UID)</small>
+                  <span className="fs-5 fw-bold text-dark font-monospace">{uid || "---"}</span>
+                </div>
+                <div className="col-6">
+                  <small className="text-muted d-block text-uppercase fw-semibold mb-1">Chế độ (Mode)</small>
+                  <span className={`fs-5 fw-bold ${mode === 'IN' ? 'text-success' : mode === 'OUT' ? 'text-danger' : 'text-secondary'}`}>
+                    {mode ? (mode === 'IN' ? '🟢 VÀO (IN)' : '🔴 RA (OUT)') : "---"}
+                  </span>
                 </div>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Thông tin chỗ đỗ */}
-        <div className="col-md-4">
-          <div className="card p-3" style={{ border: "none" }}>
-            <div className="card-body">
-              <h5>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="25"
-                  height="25"
-                  fill="currentColor"
-                  className="bi bi-p-square-fill"
-                  viewBox="0 0 16 16"
-                  style={{ color: "blue" }}
-                >
-                  <path d="M8.27 8.074c.893 0 1.419-.545 1.419-1.488s-.526-1.482-1.42-1.482H6.778v2.97z" />
-                  <path d="M2 0a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V2a2 2 0 0 0-2-2zm3.5 4.002h2.962C10.045 4.002 11 5.104 11 6.586c0 1.494-.967 2.578-2.55 2.578H6.784V12H5.5z" />
-                </svg>
-                <span style={{ marginLeft: "10px" }}>Thông tin chỗ để xe</span>
+        {/* RIGHT COLUMN (col-lg-5): VEHICLE, OWNER, CAPACITY & PAYMENT INFO */}
+        <div className="col-lg-5 col-md-12">
+          {/* 1. Vehicle & Owner Details Card */}
+          <div className="card border-0 shadow-sm rounded-4 mb-4">
+            <div className="card-header bg-white border-0 pt-3 px-4">
+              <h5 className="fw-bold mb-0 text-primary d-flex align-items-center gap-2">
+                <i className="bi bi-person-bounding-box text-primary fs-4"></i>
+                Thông tin xe & chủ xe
               </h5>
-              <div className="row mt-3">
-                <div className="col-md-4">
-                  <div
-                    className="card p-2 "
-                    style={{ backgroundColor: "#f6f9ff", border: "none" }}
-                  >
-                    <span style={{ color: "#d2d2dc" }}>Tên chỗ đỗ</span>
-                    <label>
-                      <strong>Bãi {stationaryData ? stationaryData.parkingLotName : "không rõ"}</strong>
-                    </label>
+            </div>
+            <div className="card-body p-4">
+              <div className="row g-3">
+                {/* Biển số xe */}
+                <div className="col-12">
+                  <div className="p-3 bg-light rounded-3 border text-center">
+                    <small className="text-muted fw-bold d-block mb-1 text-uppercase">Biển số xe nhận diện</small>
+                    <div className="d-flex align-items-center justify-content-center gap-2">
+                      <input
+                        className="form-control form-control-lg border-0 bg-transparent text-center fw-bold fs-3 letter-spacing-1 text-primary py-0"
+                        type="text"
+                        value={editedPlate}
+                        placeholder="--- CHỜ QUẸT THẺ ---"
+                        onChange={(e) => setEditedPlate(e.target.value.toUpperCase())}
+                        disabled={!isEditingPlate}
+                      />
+                      <button
+                        type="button"
+                        className={`btn ${isEditingPlate ? "btn-success" : "btn-outline-primary"} btn-sm rounded-circle p-2`}
+                        title={isEditingPlate ? "Khóa/Lưu biển số" : "Chỉnh sửa biển số"}
+                        onClick={() => setIsEditingPlate(!isEditingPlate)}
+                      >
+                        <i className={`bi ${isEditingPlate ? "bi-check-lg" : "bi-pencil-fill"}`}></i>
+                      </button>
+                    </div>
                   </div>
                 </div>
-                <div className="col-md-4">
-                  <div
-                    className="card p-2"
-                    style={{ backgroundColor: "#f6f9ff", border: "none" }}
-                  >
-                    <span style={{ color: "#d2d2dc" }}>Sức chứa</span>
-                    <label>
-                      <strong>{stationaryData ? stationaryData.capacity : "không rõ"}</strong>
-                    </label>
+
+                {/* Họ tên */}
+                <div className="col-md-6">
+                  <div className="p-2 bg-light rounded-3 border">
+                    <small className="text-muted d-block small">HỌ VÀ TÊN</small>
+                    <strong className="text-dark">
+                      {userDetached ? (userDetached?.dataUser?.userInfo?.name || "Khách vãng lai") : "---"}
+                    </strong>
                   </div>
                 </div>
-                <div className="col-md-4">
-                  <div
-                    className="card p-2"
-                    style={{ backgroundColor: "#f6f9ff", border: "none" }}
-                  >
-                    <span style={{ color: "#d2d2dc" }}>Trạng thái</span>
-                    <label>
-                      <strong>{stationaryData ? (stationaryData.capacity < 50 ? "Đầy" : "Còn trống") : "Không rõ"}</strong>
-                    </label>
+
+                {/* Loại xe */}
+                <div className="col-md-6">
+                  <div className="p-2 bg-light rounded-3 border">
+                    <small className="text-muted d-block small">LOẠI XE</small>
+                    <strong className="text-dark">
+                      {userDetached ? (userDetached?.dataUser?.vehicleInfo?.[0]?.vehicle?.type || "Xe máy") : "---"}
+                    </strong>
+                  </div>
+                </div>
+
+                {/* Số điện thoại */}
+                <div className="col-md-6">
+                  <div className="p-2 bg-light rounded-3 border">
+                    <small className="text-muted d-block small">SỐ ĐIỆN THOẠI</small>
+                    <strong className="text-dark">
+                      {userDetached?.dataUser?.userInfo?.phoneNumber || "---"}
+                    </strong>
+                  </div>
+                </div>
+
+                {/* Email */}
+                <div className="col-md-6">
+                  <div className="p-2 bg-light rounded-3 border">
+                    <small className="text-muted d-block small">EMAIL</small>
+                    <strong className="text-dark text-truncate d-block">
+                      {userDetached?.dataUser?.userInfo?.email || "---"}
+                    </strong>
                   </div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Thông tin thanh toán */}
-          <div className="card mt-3 p-3" style={{ border: "none" }}>
-            <div className="card-body">
-              <h5>
-                <svg
-                  width="25"
-                  height="25"
-                  fill="blue"
-                  className="bi bi-credit-card-2-back-fill"
-                  viewBox="0 0 16 16"
-                >
-                  <path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5H0zm11.5 1a.5.5 0 0 0-.5.5v1a.5.5 0 0 0 .5.5h2a.5.5 0 0 0 .5-.5v-1a.5.5 0 0 0-.5-.5zM0 11v1a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-1z" />
-                </svg>
-                <span style={{ marginLeft: "10px" }}>Thông tin thanh toán</span>
+          {/* 2. Payment & Checkout Info Card */}
+          <div className="card border-0 shadow-sm rounded-4 mb-4">
+            <div className="card-header bg-white border-0 pt-3 px-4">
+              <h5 className="fw-bold mb-0 text-success d-flex align-items-center gap-2">
+                <i className="bi bi-credit-card-2-back-fill text-success fs-4"></i>
+                Thông tin thanh toán & Lượt xe
               </h5>
-              <div className="form-group">
-                <div className="inputContainer">
-                  <input
-                    className="customInput"
-                    type="text"
-                    value={userDetached?.dataUser?.timeIn || ""}
-                    disabled
-                  />
-                  <label className="inputLabel">THỜI GIAN VÀO</label>
-                  <div className="inputUnderline"></div>
+            </div>
+            <div className="card-body p-4">
+              <div className="row g-3">
+                <div className="col-6">
+                  <small className="text-muted d-block small">THỜI GIAN VÀO</small>
+                  <strong className="text-dark">
+                    {userDetached?.dataUser?.timeIn ? new Date(userDetached.dataUser.timeIn).toLocaleTimeString('vi-VN') : "---"}
+                  </strong>
+                </div>
+                <div className="col-6">
+                  <small className="text-muted d-block small">THỜI GIAN RA</small>
+                  <strong className="text-dark">
+                    {userDetached?.dataUser?.timeOut ? new Date(userDetached.dataUser.timeOut).toLocaleTimeString('vi-VN') : "---"}
+                  </strong>
+                </div>
+                <div className="col-6">
+                  <small className="text-muted d-block small">LOẠI KHÁCH HÀNG</small>
+                  <strong className="text-dark">
+                    {(() => {
+                      if (!userDetached) return "---";
+                      const uInfo = userDetached?.dataUser?.userInfo || userDetached?.userInfo;
+                      if (!uInfo?.userId && !uInfo?.userCode) return "Khách vãng lai";
+                      const pkg = uInfo?.activePackage;
+                      const isPkgActive = pkg && (pkg.status === 'ACTIVE' || pkg.status === 'APPROVED') && new Date(pkg.expiresAt) >= new Date();
+                      return isPkgActive ? `Thành viên (${pkg.packageName || "ĐÃ ĐĂNG KÝ GÓI"})` : "Thành viên đăng ký";
+                    })()}
+                  </strong>
+                </div>
+                <div className="col-6">
+                  <small className="text-muted d-block small">PHƯƠNG THỨC</small>
+                  <strong className="text-dark">
+                    {(() => {
+                      if (!userDetached) return "---";
+                      const uInfo = userDetached?.dataUser?.userInfo || userDetached?.userInfo;
+                      if (!uInfo?.userId && !uInfo?.userCode) return "Tiền mặt / QR";
+                      const pkg = uInfo?.activePackage;
+                      const isPkgActive = pkg && (pkg.status === 'ACTIVE' || pkg.status === 'APPROVED') && new Date(pkg.expiresAt) >= new Date();
+                      return isPkgActive ? "Gói xe thành viên" : "Trừ ví điện tử";
+                    })()}
+                  </strong>
+                </div>
+                <div className="col-12 pt-2 border-top">
+                  <div className="d-flex justify-content-between align-items-center">
+                    <span className="fw-bold text-muted">TỔNG PHÍ ĐỖ XE:</span>
+                    <span className="fs-4 fw-bold text-danger">
+                      {(() => {
+                        if (!userDetached) return "---";
+                        const uInfo = userDetached?.dataUser?.userInfo || userDetached?.userInfo;
+                        if (!uInfo?.userId && !uInfo?.userCode) return "4.000 VNĐ";
+                        const pkg = uInfo?.activePackage;
+                        const isPkgActive = pkg && (pkg.status === 'ACTIVE' || pkg.status === 'APPROVED') && new Date(pkg.expiresAt) >= new Date();
+                        return isPkgActive ? "0 VNĐ (Miễn phí gói)" : "4.000 VNĐ";
+                      })()}
+                    </span>
+                  </div>
                 </div>
               </div>
-              <div className="form-group">
-                <div className="inputContainer">
-                  <input
-                    className="customInput"
-                    type="text"
-                    value={userDetached?.dataUser?.timeOut || ""}
-                    disabled
-                  />
-                  <label className="inputLabel">THỜI GIAN RA</label>
-                  <div className="inputUnderline"></div>
+            </div>
+          </div>
+
+          {/* 3. Parking Lot Capacity Card */}
+          <div className="card border-0 shadow-sm rounded-4">
+            <div className="card-header bg-white border-0 pt-3 px-4">
+              <h5 className="fw-bold mb-0 text-info d-flex align-items-center gap-2">
+                <i className="bi bi-p-square-fill text-info fs-4"></i>
+                Sức chứa bãi đỗ xe
+              </h5>
+            </div>
+            <div className="card-body p-3">
+              <div className="row text-center g-2">
+                <div className="col-4">
+                  <div className="p-2 bg-light rounded-3">
+                    <small className="text-muted d-block">Tên bãi</small>
+                    <strong className="text-dark">{stationaryData?.parkingLotName || "T"}</strong>
+                  </div>
                 </div>
-              </div>
-              <div className="form-group">
-                <div className="inputContainer">
-                  <input
-                    className="customInput"
-                    type="text"
-                    value={userDetached?.dataUser?.userInfo?.userId ? "Người dùng đã đăng ký" : "Khách vãng lai"}
-                    disabled
-                  />
-                  <label className="inputLabel">LOẠI KHÁCH HÀNG</label>
-                  <div className="inputUnderline"></div>
+                <div className="col-4">
+                  <div className="p-2 bg-light rounded-3">
+                    <small className="text-muted d-block">Chỗ trống</small>
+                    <strong className="text-primary fs-5">{stationaryData?.capacity ?? "---"}</strong>
+                  </div>
                 </div>
-              </div>
-              <div className="form-group">
-                <div className="inputContainer">
-                  <input
-                    className="customInput"
-                    type="text"
-                    value={userDetached?.dataUser?.userInfo?.userId ? "Trừ vào tài khoản" : "Thu tiền mặt"}
-                    disabled
-                  />
-                  <label className="inputLabel">PHƯƠNG THỨC THANH TOÁN</label>
-                  <div className="inputUnderline"></div>
-                </div>
-              </div>
-              <div className="form-group">
-                <div className="inputContainer">
-                  <input
-                    className="customInput"
-                    type="text"
-                    value="4.000"
-                    disabled
-                  />
-                  <label className="inputLabel">TỔNG THANH TOÁN</label>
-                  <div className="inputUnderline"></div>
-                </div>
-              </div>
-              <div className="form-group mt-1 btn-block">
-                <div className="d-grid">
-                  {/* <button
-                    type="button"
-                    className="btn text-primary"
-                    style={{ border: "1px solid gainsboro" }}
-                  >
-                    <strong>Xác nhận thanh toán</strong>
-                  </button> */}
+                <div className="col-4">
+                  <div className="p-2 bg-light rounded-3">
+                    <small className="text-muted d-block">Trạng thái</small>
+                    <strong className={`badge ${stationaryData?.capacity > 0 ? 'bg-success' : 'bg-danger'}`}>
+                      {stationaryData ? (stationaryData.capacity <= 0 ? "Đầy chỗ" : "Còn chỗ") : "---"}
+                    </strong>
+                  </div>
                 </div>
               </div>
             </div>

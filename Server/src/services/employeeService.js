@@ -7,6 +7,7 @@ import { HistoryTransaction } from '../modelsMongo/HistoryTransaction'
 import { HistoryInOut } from '../modelsMongo/HistoryInOut'
 const Sequelize = require("sequelize");
 const { Op } = Sequelize;
+import parkingLotService from "./parkingLotService";
 
 const getUserInfoFromPlateVehicle = async (data) => {
   try {
@@ -1177,12 +1178,12 @@ const handleSaveInOutHistory = async (data) => {
     console.log("data save to history: ", data);
 
     const userData = data?.userData;
-    const userInfo = userData?.userInfo;
+    const userInfo = userData?.userInfo || { userCode: "GUEST_KHACH_VANGLAI", name: "Khách vãng lai" };
     const vehicleInfo = userData?.vehicleInfo?.[0]; // lấy xe đầu tiên
     console.log("vehicle info: ", vehicleInfo);
 
-    if (!userInfo || !vehicleInfo) {
-      return { EM: "Missing user or vehicle info", EC: -1, DT: [] };
+    if (!vehicleInfo) {
+      return { EM: "Missing vehicle info", EC: -1, DT: [] };
     }
 
     let historyDoc = await HistoryInOut.findOne({
@@ -1191,6 +1192,22 @@ const handleSaveInOutHistory = async (data) => {
     });
 
     if (userData.type === "IN") {
+      // Kiểm tra Gói giữ xe thành viên (activePackage)
+      const activePkg = userInfo?.activePackage;
+      const isPkgActive = activePkg &&
+                          (activePkg.status === 'ACTIVE' || activePkg.status === 'APPROVED') &&
+                          new Date(activePkg.expiresAt) >= new Date();
+
+      const calculatedCost = userData?.cost !== undefined 
+        ? userData.cost 
+        : (isPkgActive ? 0 : 4000);
+
+      const calculatedMethod = userData?.paymentMethod 
+        || (isPkgActive ? (activePkg?.packageName || "Gói xe thành viên") : (userInfo?.userCode === "GUEST_KHACH_VANGLAI" ? "Tiền mặt / QR" : "Ví điện tử"));
+
+      const calculatedPkgName = userData?.packageName 
+        || (isPkgActive ? (activePkg?.packageName || "Gói xe thành viên") : null);
+
       // tạo detail mới
       const detail = {
         parkingLotName: userData.parkingLotName || userData.stationId || "Bãi đỗ chính",
@@ -1202,6 +1219,9 @@ const handleSaveInOutHistory = async (data) => {
           plate: vehicleInfo.plate,
           type: vehicleInfo.vehicle?.type || "Unknown",
         },
+        cost: calculatedCost,
+        paymentMethod: calculatedMethod,
+        packageName: calculatedPkgName,
       };
 
       if (historyDoc) {
@@ -1246,6 +1266,19 @@ const handleSaveInOutHistory = async (data) => {
           DT: [],
         };
       }
+    }
+
+    // Cập nhật sức chứa bãi đỗ xe (capacity)
+    try {
+      if (userData.stationId) {
+        await parkingLotService.handleUpdateSlot({
+          id: userData.stationId,
+          type: userData.type,
+          numberPlate: vehicleInfo?.plate
+        });
+      }
+    } catch (errSlot) {
+      console.log("Chưa cập nhật slot bãi xe từ handleSaveInOutHistory:", errSlot.message);
     }
 
     // Gửi thông báo xe vào/ra realtime tới server_notification (port 3001)

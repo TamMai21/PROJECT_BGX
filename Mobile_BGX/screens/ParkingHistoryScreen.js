@@ -75,8 +75,22 @@ const ParkingHistoryScreen = ({ navigation }) => {
         };
     }, [parkingLots]);
 
-    // Calculate price for a single detail
-    const calculatePrice = () => 4000;
+    // Tính phí từ detail - ưu tiên cost lưu trong DB, fallback 4000
+    const getCost = (detail, ticket) => {
+        if (detail?.cost !== undefined && detail?.cost !== null) return Number(detail.cost);
+        if (ticket?.price !== undefined && ticket?.price !== null) return Number(ticket.price);
+        return 4000;
+    };
+
+    // Lấy phương thức thanh toán
+    const getPaymentMethod = (detail) => {
+        return detail?.paymentMethod || null;
+    };
+
+    // Lấy tên gói (nếu có)
+    const getPackageName = (detail) => {
+        return detail?.packageName || null;
+    };
 
     // Calculate duration
     const calculateDuration = (timeIn, timeOut) => {
@@ -115,19 +129,22 @@ const ParkingHistoryScreen = ({ navigation }) => {
                 const parkingLotInfo = getParkingLotInfo(ticket.stationId);
                 const timeIn = detail.timeIn || ticket.timeIn;
                 const timeOut = detail.timeOut !== undefined ? detail.timeOut : ticket.timeOut;
-                const price = ticket.price || calculatePrice(detail);
+                const cost = getCost(detail, ticket);
+                const paymentMethod = getPaymentMethod(detail);
+                const packageName = getPackageName(detail);
                 const duration = calculateDuration(timeIn, timeOut);
                 const isParking = !timeOut;
 
                 const plate = detail.vehicle?.plate || detail.licensePlate || ticket.licensePlate || 'N/A';
                 const vType = detail.vehicle?.type || detail.vehicleType || ticket.vehicleType;
+                const isPackagePayment = (cost === 0 && packageName) || (paymentMethod && paymentMethod !== 'Ví điện tử' && paymentMethod !== 'Tiền mặt / QR' && cost === 0);
 
                 return {
                     id: `${ticket._id || ticket.id}_${index}`,
                     ticketId: ticket._id || ticket.id,
                     userCode: ticket.userCode,
                     stationId: ticket.stationId,
-                    parkingLot: ticket.parkingLotName || parkingLotInfo.description,
+                    parkingLot: ticket.parkingLotName || detail.parkingLotName || parkingLotInfo.description,
                     location: parkingLotInfo.address,
                     vehiclePlate: plate,
                     vehicleType: vType === 'Car' ? 'Ô tô' : 'Xe máy',
@@ -137,7 +154,10 @@ const ParkingHistoryScreen = ({ navigation }) => {
                     checkInRaw: timeIn,
                     checkOutRaw: timeOut,
                     duration,
-                    price,
+                    cost,
+                    paymentMethod,
+                    packageName,
+                    isPackagePayment,
                     status: isParking ? 'parking' : 'completed',
                     detail
                 };
@@ -158,11 +178,11 @@ const ParkingHistoryScreen = ({ navigation }) => {
     const currentItems = sortedItems.slice(indexOfFirstItem, indexOfLastItem);
     const totalPages = Math.ceil(sortedItems.length / itemsPerPage);
 
-    // Total price
+    // Total price - chỉ tính những lượt đã hoàn thành, dùng cost thực từ DB
     const totalPrice = useMemo(() => {
         return sortedItems
             .filter(item => item.status === 'completed')
-            .reduce((sum, item) => sum + item.price, 0);
+            .reduce((sum, item) => sum + (item.cost || 0), 0);
     }, [sortedItems]);
 
     const formatCurrency = (amount) => {
@@ -172,6 +192,22 @@ const ParkingHistoryScreen = ({ navigation }) => {
 
     const getVehicleIcon = (vehicleType) => {
         return vehicleType === 'Car' ? 'car' : 'motorcycle';
+    };
+
+    // Render phần hiển thị giá/phương thức thanh toán
+    const renderPriceSection = (item) => {
+        if (item.isPackagePayment) {
+            return (
+                <View style={styles.packageBadge}>
+                    <Text style={styles.packageBadgeText}>
+                        🎫 0 đ ({item.packageName || item.paymentMethod || 'Gói xe thành viên'})
+                    </Text>
+                </View>
+            );
+        }
+        return (
+            <Text style={styles.priceValue}>{formatCurrency(item.cost)}</Text>
+        );
     };
 
     const renderHistoryItem = ({ item }) => (
@@ -251,12 +287,28 @@ const ParkingHistoryScreen = ({ navigation }) => {
                 {item.status === 'completed' && (
                     <>
                         <View style={styles.divider} />
+                        {/* Phương thức thanh toán */}
+                        {item.paymentMethod && (
+                            <View style={styles.detailRow}>
+                                <View style={styles.detailLeft}>
+                                    <MaterialIcons name="credit-card" size={18} color="#757575" />
+                                    <Text style={styles.detailLabel}>Phương thức</Text>
+                                </View>
+                                <Text style={[
+                                    styles.detailValue,
+                                    item.isPackagePayment && { color: '#2E7D32' }
+                                ]}>
+                                    {item.isPackagePayment ? '🎫 Gói xe thành viên' : item.paymentMethod}
+                                </Text>
+                            </View>
+                        )}
+                        {/* Phí gửi xe */}
                         <View style={[styles.detailRow, styles.priceRow]}>
                             <View style={styles.detailLeft}>
                                 <MaterialIcons name="payments" size={18} color="#1565C0" />
                                 <Text style={styles.priceLabel}>Phí gửi xe</Text>
                             </View>
-                            <Text style={styles.priceValue}>{formatCurrency(item.price)}</Text>
+                            {renderPriceSection(item)}
                         </View>
                     </>
                 )}
@@ -548,6 +600,19 @@ const styles = StyleSheet.create({
         fontSize: 17, 
         color: '#1565C0', 
         fontWeight: '700' 
+    },
+    packageBadge: {
+        backgroundColor: '#E8F5E9',
+        borderRadius: 8,
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderWidth: 1,
+        borderColor: '#A5D6A7',
+    },
+    packageBadgeText: {
+        fontSize: 13,
+        color: '#1B5E20',
+        fontWeight: '700',
     },
     loadingContainer: { 
         flex: 1, 

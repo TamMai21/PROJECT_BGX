@@ -110,9 +110,6 @@ const ProfileScreen = ({ navigation }) => {
             
             <View style={styles.header}>
                 <Text style={styles.headerTitle}>Tài khoản</Text>
-                <TouchableOpacity onPress={() => navigation.navigate('Notifications')}>
-                    <Ionicons name="notifications-outline" size={24} color="white" />
-                </TouchableOpacity>
             </View>
 
             <View style={styles.container}>

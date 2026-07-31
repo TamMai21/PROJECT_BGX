@@ -526,10 +526,17 @@ const liveRecognition = async (file) => {
 
 const getUserVehicles = async (userCode) => {
     try {
-        const vehicles = await VehicleInfo.find({ userCode: userCode })
+        const docs = await VehicleInfo.find({ userCode: String(userCode) })
             .sort({ createdAt: -1 });
 
-        return vehicles;
+        let allVehicles = [];
+        docs.forEach(doc => {
+            if (Array.isArray(doc.vehicles)) {
+                allVehicles.push(...doc.vehicles);
+            }
+        });
+
+        return allVehicles;
     } catch (error) {
         console.log("Error in getUserVehicles service:", error);
         throw error;

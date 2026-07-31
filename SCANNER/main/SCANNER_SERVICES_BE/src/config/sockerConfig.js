@@ -18,6 +18,13 @@ const publishRfidData = async (rawData) => {
         const data = rawData.trim();
         if (!data) return;
 
+        // Bỏ qua tin nhắn reset/bootloader của phần cứng thiết bị quét (ESP32/Arduino)
+        const lowerData = data.toLowerCase();
+        if (lowerData.includes("rst:") || lowerData.includes("boot:") || lowerData.includes("poweron") || lowerData.includes("reset")) {
+            console.log("ℹ️ Bỏ qua thông điệp reset/bootloader thiết bị:", data);
+            return;
+        }
+
         let uid = "";
         let mode = "";
 
@@ -33,10 +40,20 @@ const publishRfidData = async (rawData) => {
             mode = parts[1] || "";
         }
 
-        uid = uid.replace(/[^a-zA-Z0-9]/g, '').trim();
-        mode = mode.replace(/[^a-zA-Z0-9]/g, '').trim();
+        uid = uid.replace(/[^a-zA-Z0-9]/g, '').trim().toUpperCase();
+        mode = mode.replace(/[^a-zA-Z0-9]/g, '').trim().toUpperCase();
 
         if (!uid || !mode) return;
+
+        // Đảm bảo Mode bắt buộc phải là IN hoặc OUT
+        if (mode !== "IN" && mode !== "OUT") {
+            return;
+        }
+
+        // Bỏ qua nếu UID không hợp lệ (ngắn hơn 4 hoặc chứa chuỗi rác)
+        if (uid.length < 4 || uid.length > 20 || uid.includes("POWERONRESET") || uid.includes("BOOT")) {
+            return;
+        }
 
         // Anti-spam debounce: cùng 1 thẻ + chế độ trong vòng 2 giây sẽ bỏ qua
         const now = Date.now();

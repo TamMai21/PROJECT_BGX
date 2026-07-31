@@ -55,9 +55,16 @@ const TicketsTable = ({ data, startIndex = 0 }) => {
                     )}
                   </td>
                   <td className="pe-4 text-end">
-                    <span className="fw-bold text-primary">
-                      {ticket.price}
-                    </span>
+                    {String(ticket.price || "").includes("Gói") || String(ticket.price || "").includes("thành viên") || ticket.cost === 0 ? (
+                      <Badge bg="success" className="px-3 py-2 fw-semibold rounded-pill bg-opacity-10 text-success border border-success">
+                        <i className="bi bi-ticket-perforated-fill me-1"></i>
+                        {ticket.price}
+                      </Badge>
+                    ) : (
+                      <span className="fw-bold text-primary">
+                        {ticket.price}
+                      </span>
+                    )}
                   </td>
                 </tr>
               );

@@ -35,8 +35,8 @@ const handleGetParkingLotById = async (id) => {
 
 const handleUpdateSlot = async ({ id, type, numberPlate }) => {
     try {
-        if (!id || !type || !numberPlate) {
-            return { EM: "Missing params", EC: -1, DT: {} };
+        if (!id || !type) {
+            return { EM: "Missing params (id and type are required)", EC: -1, DT: {} };
         }
 
         const { Op } = db.Sequelize;
@@ -59,22 +59,31 @@ const handleUpdateSlot = async ({ id, type, numberPlate }) => {
         if (type === "IN") {
             if (parkingLot.capacity > 0) {
                 parkingLot.capacity = parkingLot.capacity - 1;
-                // cập nhật inStation = tên bãi
-                await VehicleInfo.updateOne(
-                    { "vehicles.licensePlate": numberPlate },
-                    //   { $set: { "vehicles.$.inStation": parkingLot.parkingLotName } }
-                    { $set: { "vehicles.$.inStation": id } }
-                );
+                if (numberPlate) {
+                    try {
+                        await VehicleInfo.updateOne(
+                            { "vehicles.licensePlate": numberPlate },
+                            { $set: { "vehicles.$.inStation": id } }
+                        );
+                    } catch (e) {
+                        console.log('Update VehicleInfo inStation error:', e.message);
+                    }
+                }
             } else {
                 return { EM: "No available slots", EC: 2, DT: parkingLot };
             }
         } else if (type === "OUT") {
             parkingLot.capacity = parkingLot.capacity + 1;
-            // cập nhật inStation = null khi xe ra
-            await VehicleInfo.updateOne(
-                { "vehicles.licensePlate": numberPlate },
-                { $set: { "vehicles.$.inStation": null } }
-            );
+            if (numberPlate) {
+                try {
+                    await VehicleInfo.updateOne(
+                        { "vehicles.licensePlate": numberPlate },
+                        { $set: { "vehicles.$.inStation": null } }
+                    );
+                } catch (e) {
+                    console.log('Update VehicleInfo inStation error:', e.message);
+                }
+            }
         } else {
             return { EM: "Invalid type, must be IN or OUT", EC: -2, DT: {} };
         }
