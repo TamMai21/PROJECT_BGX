@@ -45,17 +45,20 @@ def get_default_camera():
     except Exception as e:
         print(f"❌ Error testing OBS Virtual Camera: {e}")
     
-    # Fallback: Thử các index camera khác với nhiều backend (DSHOW, MSMF, ANY)
-    camera_priorities = [1, 2, 3, 0]
+    # Fallback: Thử camera 0 (Webcam Laptop) trước, sau đó mới thử các camera khác
+    camera_priorities = [0, 1, 2, 3]
     
     for cam_index in camera_priorities:
         for backend in [cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY]:
             try:
                 cap = cv2.VideoCapture(cam_index, backend)
                 if cap.isOpened():
+                    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
+                    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
                     ret, frame = cap.read()
                     cap.release()
-                    if ret and frame is not None:
+                    if ret and frame is not None and frame.size > 0:
                         print(f"✅ Successfully using camera index {cam_index}")
                         return str(cam_index)
             except Exception as e:
@@ -177,6 +180,9 @@ class StreamWorker(threading.Thread):
         self.last_frame_time = 0.0
         self.frame_interval = 1.0 / config.max_fps
         self._last_arrival_ts = 0.0
+        self._last_infer_time = 0.0
+        self._is_inferring = False
+        self._infer_lock = threading.Lock()
         logger.info(f"StreamWorker initialized with source type: {type(self.source).__name__}, value: {self.source}")
 
     def run(self):
@@ -203,22 +209,33 @@ class StreamWorker(threading.Thread):
                 if isinstance(self.source, str) and not self.source.isdigit():
                     # Device ID - use CAP_DSHOW
                     self.cap = cv2.VideoCapture(self.source, cv2.CAP_DSHOW)
+                    if self.cap.isOpened():
+                        self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
+                        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
                 else:
-                    # Index - thử qua DSHOW, MSMF và ANY để tránh lỗi khóa luồng
+                    # Index - thử qua DSHOW, MSMF và ANY
                     idx = int(self.source) if isinstance(self.source, int) or (isinstance(self.source, str) and self.source.isdigit()) else self.source
                     for backend in [cv2.CAP_DSHOW, cv2.CAP_MSMF, cv2.CAP_ANY]:
                         try:
                             cap_test = cv2.VideoCapture(idx, backend)
                             if cap_test.isOpened():
-                                self.cap = cap_test
-                                break
+                                cap_test.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*'MJPG'))
+                                cap_test.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                                cap_test.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                                ret_test, frame_test = cap_test.read()
+                                if ret_test and frame_test is not None and frame_test.size > 0:
+                                    self.cap = cap_test
+                                    break
+                                else:
+                                    cap_test.release()
                         except Exception:
                             continue
                 
-                if self.cap.isOpened():
+                if self.cap and self.cap.isOpened():
                     self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                     self.cap.set(cv2.CAP_PROP_FPS, config.max_fps)
-                    logger.info(f"✅ Camera opened successfully")
+                    logger.info(f"✅ Camera opened successfully (MJPG 640x480)")
                     socketio.emit(Events.STATUS, {
                         "ok": True, 
                         "msg": f"Streaming {self.source}", 
@@ -234,6 +251,84 @@ class StreamWorker(threading.Thread):
         
         raise RuntimeError(f"Failed to open video source: {self.source}")
 
+    def _run_yolo_async(self, frame_to_process):
+        """Chạy YOLO AI trong luồng phụ (Background Thread) - không làm giật lag video stream"""
+        try:
+            t0 = time.time()
+            results = get_model().predict(
+                frame_to_process,
+                conf=config.conf_threshold,
+                iou=config.iou_threshold,
+                verbose=False,
+                device=device_index(),
+            )
+            infer_ms = (time.time() - t0) * 1000.0
+
+            result = results[0]
+            detections: List[Dict[str, Any]] = []
+            
+            if result.boxes is not None:
+                for box in result.boxes:
+                    cls_id = int(box.cls[0])
+                    conf = float(box.conf[0])
+                    x1, y1, x2, y2 = map(int, box.xyxy[0])
+                    area = (x2 - x1) * (y2 - y1)
+                    class_name = result.names[cls_id] if hasattr(result, "names") and cls_id in result.names else str(cls_id)
+                    
+                    if cls_id not in VEHICLE_CLASSES or area < MIN_BOX_AREA or not point_in_roi(x1, y1, x2, y2):
+                        continue
+                    
+                    detections.append({
+                        "class_id": cls_id,
+                        "class_name": class_name,
+                        "confidence": round(conf, 3),
+                        "bbox": [x1, y1, x2, y2],
+                        "area": area,
+                    })
+
+            # Emit detections
+            socketio.emit(Events.DETECTIONS, {
+                "room_id": self.room,
+                "timestamp": int(time.time() * 1000),
+                "inference_ms": round(infer_ms, 2),
+                "detection_count": len(detections),
+                "detections": detections,
+            }, room=self.room)
+
+            # VEHICLE ARRIVAL EVENT
+            relevant_detections = [det for det in detections if det["class_id"] in [2, 3]]
+            if relevant_detections:
+                now = time.time()
+                if (now - self._last_arrival_ts) >= ARRIVAL_COOLDOWN_SEC:
+                    try:
+                        preview = cv2.resize(frame_to_process, (480, 270))
+                        _, buf = cv2.imencode(".jpg", preview, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
+                        b64_preview = base64.b64encode(buf).decode("utf-8")
+                    except Exception:
+                        b64_preview = ""
+                    
+                    vehicle_types = list(set(det["class_name"] for det in relevant_detections))
+                    socketio.emit(
+                        Events.VEHICLE_ARRIVAL,
+                        {
+                            "room_id": self.room,
+                            "timestamp": int(now * 1000),
+                            "count": len(relevant_detections),
+                            "vehicle_types": vehicle_types,
+                            "detections": relevant_detections[:5],
+                            "preview": b64_preview,
+                            "inference_ms": round(infer_ms, 2),
+                        },
+                        room=self.room,
+                    )
+                    self._last_arrival_ts = now
+        except Exception as e:
+            logger.error(f"Async Inference error: {e}")
+        finally:
+            with self._infer_lock:
+                self._is_inferring = False
+                self._last_infer_time = time.time()
+
     def _process_frame(self) -> bool:
         assert self.cap is not None
         ret, frame = self.cap.read()
@@ -242,112 +337,30 @@ class StreamWorker(threading.Thread):
             return False
         
         # ========================================
-        # STREAM FRAME GỐC NGAY LẬP TỨC - KHÔNG QUA XỬ LÝ
+        # 1. STREAM FRAME GỐC NGAY LẬP TỨC - MƯỢT 25-30 FPS
         # ========================================
         try:
-            # Resize để tối ưu bandwidth
             display_frame = cv2.resize(frame, (config.frame_width, config.frame_height))
-            
-            # Encode JPEG với quality cao
             _, buffer = cv2.imencode('.jpg', display_frame, [int(cv2.IMWRITE_JPEG_QUALITY), config.jpeg_quality])
             frame_b64 = base64.b64encode(buffer).decode("utf-8")
             
-            # Emit frame REALTIME - ưu tiên số 1
             socketio.emit(Events.FRAME, {"image": frame_b64}, room=self.room)
         except Exception as e:
             logger.error(f"Frame emission error: {e}")
-            return True  # Tiếp tục stream dù có lỗi
+            return True
         
         # ========================================
-        # YOLO INFERENCE - CHẠY BACKGROUND
+        # 2. CHẠY YOLO AI ASYNC Ở NỀN (Mỗi 200ms 1 lần)
         # ========================================
-        t0 = time.time()
-        try:
-            results = get_model().predict(
-                frame,
-                conf=config.conf_threshold,
-                iou=config.iou_threshold,
-                verbose=False,
-                device=device_index(),
-            )
-        except Exception as e:
-            logger.error(f"Inference error: {e}")
-            return True  # Stream vẫn tiếp tục dù YOLO lỗi
-        infer_ms = (time.time() - t0) * 1000.0
+        now = time.time()
+        with self._infer_lock:
+            can_infer = not self._is_inferring and (now - self._last_infer_time >= 0.20)
+            if can_infer:
+                self._is_inferring = True
 
-        # Parse detections
-        result = results[0]
-        detections: List[Dict[str, Any]] = []
-        
-        if result.boxes is not None:
-            for box in result.boxes:
-                cls_id = int(box.cls[0])
-                conf = float(box.conf[0])
-                x1, y1, x2, y2 = map(int, box.xyxy[0])
-                area = (x2 - x1) * (y2 - y1)
-                class_name = result.names[cls_id] if hasattr(result, "names") and cls_id in result.names else str(cls_id)
-                
-                # Filter: chỉ lấy vehicle classes
-                if cls_id not in VEHICLE_CLASSES:
-                    continue
-                
-                # Filter: bỏ box quá nhỏ
-                if area < MIN_BOX_AREA:
-                    continue
-                
-                # Filter: chỉ lấy trong ROI
-                if not point_in_roi(x1, y1, x2, y2):
-                    continue
-                
-                detections.append({
-                    "class_id": cls_id,
-                    "class_name": class_name,
-                    "confidence": round(conf, 3),
-                    "bbox": [x1, y1, x2, y2],
-                    "area": area,
-                })
-
-        # Emit detections data (FE sẽ vẽ nếu cần)
-        socketio.emit(Events.DETECTIONS, {
-            "room_id": self.room,
-            "timestamp": int(time.time() * 1000),
-            "inference_ms": round(infer_ms, 2),
-            "detection_count": len(detections),
-            "detections": detections,
-        }, room=self.room)
-
-        # ========================================
-        # VEHICLE ARRIVAL EVENT (Debounced)
-        # ========================================
-        relevant_detections = [det for det in detections if det["class_id"] in [2, 3]]
-        
-        if relevant_detections:
-            now = time.time()
-            if (now - self._last_arrival_ts) >= ARRIVAL_COOLDOWN_SEC:
-                try:
-                    preview = cv2.resize(frame, (480, 270))
-                    _, buf = cv2.imencode(".jpg", preview, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
-                    b64_preview = base64.b64encode(buf).decode("utf-8")
-                except Exception as e:
-                    logger.error(f"Preview encoding error: {e}")
-                    b64_preview = ""
-                
-                vehicle_types = list(set(det["class_name"] for det in relevant_detections))
-                
-                socketio.emit(
-                    Events.VEHICLE_ARRIVAL,
-                    {
-                        "room_id": self.room,
-                        "timestamp": int(now * 1000),
-                        "count": len(relevant_detections),
-                        "vehicle_types": vehicle_types,
-                        "detections": relevant_detections[:5],
-                        "preview": b64_preview,
-                        "inference_ms": round(infer_ms, 2),
-                    },
-                    room=self.room,
-                )
-                self._last_arrival_ts = now
+        if can_infer:
+            frame_copy = frame.copy()
+            threading.Thread(target=self._run_yolo_async, args=(frame_copy,), daemon=True).start()
 
         return True
 

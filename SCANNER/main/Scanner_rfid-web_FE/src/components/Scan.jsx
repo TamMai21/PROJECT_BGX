@@ -618,42 +618,11 @@ const Scan = () => {
             <div className="card-body p-3">
               {/* Camera Views Grid */}
               <div className="row g-3 mb-3">
-                {/* CAM 1: Face */}
+                {/* CAM 1 (BÊN TRÁI): Plate - Biển số xe */}
                 <div className="col-12 col-md-6">
                   <div className="bg-light p-2 rounded-3 border">
                     <div className="d-flex align-items-center justify-content-between mb-2">
-                      <small className="fw-bold text-secondary">CAMERA TRƯỚC (Khuôn mặt)</small>
-                      <span className="badge bg-danger rounded-circle p-1 animate-pulse"></span>
-                    </div>
-                    <div className="row g-2">
-                      <div className="col-6">
-                        <video
-                          ref={frontCameraRefs[0]}
-                          autoPlay
-                          muted
-                          playsInline
-                          className="bg-dark rounded-3 w-100 shadow-sm"
-                          style={{ height: "140px", objectFit: "cover" }}
-                        />
-                      </div>
-                      <div className="col-6">
-                        <img
-                          ref={(el) => (frontImages.current[0] = el)}
-                          src={defaultFacePlaceholder}
-                          alt="Face"
-                          className="rounded-3 w-100 border shadow-sm"
-                          style={{ height: "140px", objectFit: "cover" }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* CAM 2: Plate */}
-                <div className="col-12 col-md-6">
-                  <div className="bg-light p-2 rounded-3 border">
-                    <div className="d-flex align-items-center justify-content-between mb-2">
-                      <small className="fw-bold text-secondary">CAMERA SAU (Biển số)</small>
+                      <small className="fw-bold text-secondary">CAMERA BIỂN SỐ XE (Bên trái)</small>
                       <span className="badge bg-danger rounded-circle p-1 animate-pulse"></span>
                     </div>
                     <div className="row g-2">
@@ -679,27 +648,43 @@ const Scan = () => {
                     </div>
                   </div>
                 </div>
+
+                {/* CAM 2 (BÊN PHẢI): Face & YOLO AI - Khuôn mặt & AI Nhận diện */}
+                <div className="col-12 col-md-6">
+                  <div className="bg-light p-2 rounded-3 border">
+                    <div className="d-flex align-items-center justify-content-between mb-2">
+                      <small className="fw-bold text-secondary">CAMERA KHUÔN MẶT & YOLO AI (Bên phải)</small>
+                      <span className="badge bg-primary rounded-pill px-2 py-1 text-white">YOLO AI</span>
+                    </div>
+                    <div className="row g-2">
+                      <div className="col-6">
+                        <video
+                          ref={frontCameraRefs[0]}
+                          autoPlay
+                          muted
+                          playsInline
+                          className="bg-dark rounded-3 w-100 shadow-sm"
+                          style={{ height: "140px", objectFit: "cover" }}
+                        />
+                      </div>
+                      <div className="col-6">
+                        <img
+                          ref={(el) => (frontImages.current[0] = el)}
+                          src={defaultFacePlaceholder}
+                          alt="Face"
+                          className="rounded-3 w-100 border shadow-sm"
+                          style={{ height: "140px", objectFit: "cover" }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* Camera Selectors & Capture Button */}
               <div className="p-3 bg-light rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 border">
                 <div className="d-flex align-items-center gap-2 flex-grow-1">
-                  <small className="fw-semibold text-muted text-nowrap">Cam trước:</small>
-                  <select
-                    value={selectedDeviceId1}
-                    onChange={(e) => setSelectedDeviceId1(e.target.value)}
-                    className="form-select form-select-sm border-0 shadow-sm"
-                  >
-                    {devices.map((device, index) => (
-                      <option key={`device1-${device.deviceId}`} value={device.deviceId}>
-                        {device.label || `Camera ${index + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="d-flex align-items-center gap-2 flex-grow-1">
-                  <small className="fw-semibold text-muted text-nowrap">Cam sau:</small>
+                  <small className="fw-semibold text-muted text-nowrap">Cam Biển số (Trái):</small>
                   <select
                     value={selectedDeviceId2}
                     onChange={(e) => setSelectedDeviceId2(e.target.value)}
@@ -707,6 +692,21 @@ const Scan = () => {
                   >
                     {devices.map((device, index) => (
                       <option key={`device2-${device.deviceId}`} value={device.deviceId}>
+                        {device.label || `Camera ${index + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="d-flex align-items-center gap-2 flex-grow-1">
+                  <small className="fw-semibold text-muted text-nowrap">Cam Khuôn mặt (Phải):</small>
+                  <select
+                    value={selectedDeviceId1}
+                    onChange={(e) => setSelectedDeviceId1(e.target.value)}
+                    className="form-select form-select-sm border-0 shadow-sm"
+                  >
+                    {devices.map((device, index) => (
+                      <option key={`device1-${device.deviceId}`} value={device.deviceId}>
                         {device.label || `Camera ${index + 1}`}
                       </option>
                     ))}
