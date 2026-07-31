@@ -23,7 +23,7 @@ const defaultFacePlaceholder = `data:image/svg+xml;utf8,${encodeURIComponent(`
   <path d="M375 200 V 225 H 350" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
   <circle cx="200" cy="100" r="38" stroke="#475569" stroke-width="3" stroke-dasharray="6 6"/>
   <path d="M150 170 C 150 140, 250 140, 250 170" stroke="#475569" stroke-width="3" stroke-dasharray="6 6"/>
-  <text x="200" y="210" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">📷 CHỜ CHỤP KHUÔN MẶT</text>
+  <text x="200" y="210" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">CHỜ CHỤP KHUÔN MẶT</text>
 </svg>
 `)}`;
 
@@ -36,7 +36,7 @@ const defaultPlatePlaceholder = `data:image/svg+xml;utf8,${encodeURIComponent(`
   <path d="M375 200 V 225 H 350" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
   <rect x="110" y="75" width="180" height="70" rx="8" stroke="#475569" stroke-width="3" stroke-dasharray="6 6"/>
   <text x="200" y="117" fill="#475569" font-family="system-ui, sans-serif" font-size="18" font-weight="bold" text-anchor="middle">59-X1 888.88</text>
-  <text x="200" y="210" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">🚘 CHỜ CHỤP BIỂN SỐ</text>
+  <text x="200" y="210" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="14" font-weight="600" text-anchor="middle">CHỜ CHỤP BIỂN SỐ</text>
 </svg>
 `)}`;
 
@@ -55,6 +55,7 @@ const Scan = () => {
   const [stationaryData, setStationaryData] = useState({});
   const [capacityChange, setCapacityChange] = useState(false);
   const [liveTimeStr, setLiveTimeStr] = useState(new Date().toLocaleTimeString('vi-VN'));
+  const [isCarMode, setIsCarMode] = useState(false); // Nút switch Cổng Ô tô (bỏ qua quét mặt)
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -145,40 +146,49 @@ const Scan = () => {
   }, [selectedDeviceId2]);
 
   const handleCapture = (cardData) => {
-    const captured = [];
-    // console.log('data card in handlecaptures: ', cardData);
+    let captured = [];
 
-    [...frontCameraRefs, ...backCameraRefs].forEach((ref, index) => {
-      if (ref.current) {
+    // 1. Chụp từ Cam Biển số (Back Cam)
+    let backImgData = defaultPlatePlaceholder;
+    if (backCameraRefs[0]?.current) {
+      try {
         const canvas = document.createElement('canvas');
-        canvas.width = ref.current.videoWidth;
-        canvas.height = ref.current.videoHeight;
+        canvas.width = backCameraRefs[0].current.videoWidth || 640;
+        canvas.height = backCameraRefs[0].current.videoHeight || 480;
         const ctx = canvas.getContext('2d');
-        ctx.drawImage(ref.current, 0, 0, canvas.width, canvas.height);
-        const imgData = canvas.toDataURL('image/png');
-
-        const timestamp = new Date().toLocaleString();
-
-        if (index < frontCameraRefs.length) {
-          frontImages.current[index].src = imgData;
-          captured.push({
-            [`camFront${index + 1}`]: imgData,
-            timestamp
-          });
-        } else {
-          const backIndex = index - frontCameraRefs.length;
-          backImages.current[backIndex].src = imgData;
-          captured.push({
-            [`camBack${backIndex + 1}`]: imgData,
-            timestamp
-          });
-        }
+        ctx.drawImage(backCameraRefs[0].current, 0, 0, canvas.width, canvas.height);
+        backImgData = canvas.toDataURL('image/png');
+        if (backImages.current[0]) backImages.current[0].src = backImgData;
+      } catch (e) {
+        console.error("Lỗi chụp Cam Biển số:", e);
       }
-    });
+    }
+
+    // 2. Chụp từ Cam Khuôn mặt (Front Cam) - Nếu ẩn ở Chế độ Ô tô thì dùng ảnh Cam Biển số làm mồi
+    let frontImgData = backImgData;
+    if (!isCarMode && frontCameraRefs[0]?.current) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = frontCameraRefs[0].current.videoWidth || 640;
+        canvas.height = frontCameraRefs[0].current.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(frontCameraRefs[0].current, 0, 0, canvas.width, canvas.height);
+        frontImgData = canvas.toDataURL('image/png');
+        if (frontImages.current[0]) frontImages.current[0].src = frontImgData;
+      } catch (e) {
+        console.error("Lỗi chụp Cam Khuôn mặt:", e);
+      }
+    }
+
+    const timestamp = new Date().toLocaleString();
+    captured = [
+      { camFront1: frontImgData, timestamp },
+      { camBack1: backImgData, timestamp }
+    ];
 
     console.log("Ảnh đã chụp:", captured);
-    setCapturedImages(captured)
-    setCardData(cardData)
+    setCapturedImages(captured);
+    setCardData(cardData);
   };
 
   //RFID
@@ -230,6 +240,7 @@ const Scan = () => {
       formData.append("imageFront", base64ToBlob(capturedImages[0].camFront1));
       formData.append("imageBack", base64ToBlob(capturedImages[1].camBack1));
       formData.append("stationCode", stationaryId);
+      formData.append("isCarMode", isCarMode);
       // let dataSend = { cardData, capturedImages }
       console.log('run handleSaveData : ', stationaryId);
 
@@ -608,21 +619,43 @@ const Scan = () => {
         <div className="col-lg-7 col-md-12">
           {/* 1. Camera Feeds & AI Detection */}
           <div className="card border-0 shadow-sm rounded-4 mb-4">
-            <div className="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center">
+            <div className="card-header bg-white border-0 pt-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
               <h5 className="fw-bold mb-0 text-primary d-flex align-items-center gap-2">
-                <i className="bi bi-camera-video-fill text-indigo-500 fs-4"></i>
+                <i className="bi bi-cpu-fill text-primary fs-4"></i>
                 Nhận diện Camera AI & Chụp Ảnh
               </h5>
-              <span className="badge bg-light text-dark border">2 Camera Stream</span>
+
+              {/* NÚT SWITCH PHÂN LUỒNG CỔNG Ô TÔ / XE MÁY */}
+              <div className="d-flex align-items-center gap-2 bg-light p-2 px-3 rounded-pill border shadow-sm">
+                <i className={`bi ${isCarMode ? 'bi-car-front-fill text-primary' : 'bi-person-bounding-box text-success'} fs-5`}></i>
+                <div className="form-check form-switch m-0 d-flex align-items-center gap-2">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    role="switch"
+                    id="carModeSwitchToggle"
+                    checked={isCarMode}
+                    onChange={(e) => setIsCarMode(e.target.checked)}
+                    style={{ width: "45px", height: "24px", cursor: "pointer" }}
+                  />
+                  <label
+                    className={`form-check-label fw-bold small cursor-pointer m-0 ${isCarMode ? 'text-primary' : 'text-dark'}`}
+                    htmlFor="carModeSwitchToggle"
+                    style={{ userSelect: 'none', cursor: 'pointer' }}
+                  >
+                    {isCarMode ? 'CHẾ ĐỘ CỔNG Ô TÔ (Đã tắt cam mặt)' : 'CHẾ ĐỘ CỔNG XE MÁY (Bắt buộc quét mặt)'}
+                  </label>
+                </div>
+              </div>
             </div>
             <div className="card-body p-3">
               {/* Camera Views Grid */}
               <div className="row g-3 mb-3">
                 {/* CAM 1 (BÊN TRÁI): Plate - Biển số xe */}
-                <div className="col-12 col-md-6">
+                <div className={isCarMode ? "col-12" : "col-12 col-md-6"}>
                   <div className="bg-light p-2 rounded-3 border">
                     <div className="d-flex align-items-center justify-content-between mb-2">
-                      <small className="fw-bold text-secondary">CAMERA BIỂN SỐ XE (Bên trái)</small>
+                      <small className="fw-bold text-secondary">CAMERA BIỂN SỐ XE</small>
                       <span className="badge bg-danger rounded-circle p-1 animate-pulse"></span>
                     </div>
                     <div className="row g-2">
@@ -633,7 +666,7 @@ const Scan = () => {
                           muted
                           playsInline
                           className="bg-dark rounded-3 w-100 shadow-sm"
-                          style={{ height: "140px", objectFit: "cover" }}
+                          style={{ height: isCarMode ? "180px" : "140px", objectFit: "cover" }}
                         />
                       </div>
                       <div className="col-6">
@@ -642,49 +675,51 @@ const Scan = () => {
                           src={defaultPlatePlaceholder}
                           alt="Plate"
                           className="rounded-3 w-100 border shadow-sm"
-                          style={{ height: "140px", objectFit: "cover" }}
+                          style={{ height: isCarMode ? "180px" : "140px", objectFit: "cover" }}
                         />
                       </div>
                     </div>
                   </div>
                 </div>
 
-                {/* CAM 2 (BÊN PHẢI): Face & YOLO AI - Khuôn mặt & AI Nhận diện */}
-                <div className="col-12 col-md-6">
-                  <div className="bg-light p-2 rounded-3 border">
-                    <div className="d-flex align-items-center justify-content-between mb-2">
-                      <small className="fw-bold text-secondary">CAMERA KHUÔN MẶT & YOLO AI (Bên phải)</small>
-                      <span className="badge bg-primary rounded-pill px-2 py-1 text-white">YOLO AI</span>
-                    </div>
-                    <div className="row g-2">
-                      <div className="col-6">
-                        <video
-                          ref={frontCameraRefs[0]}
-                          autoPlay
-                          muted
-                          playsInline
-                          className="bg-dark rounded-3 w-100 shadow-sm"
-                          style={{ height: "140px", objectFit: "cover" }}
-                        />
+                {/* CAM 2 (BÊN PHẢI): Face - Chỉ hiện khi ở Chế độ Xe máy */}
+                {!isCarMode && (
+                  <div className="col-12 col-md-6">
+                    <div className="bg-light p-2 rounded-3 border">
+                      <div className="d-flex align-items-center justify-content-between mb-2">
+                        <small className="fw-bold text-secondary">CAMERA KHUÔN MẶT</small>
+                        <span className="badge bg-success rounded-circle p-1 animate-pulse"></span>
                       </div>
-                      <div className="col-6">
-                        <img
-                          ref={(el) => (frontImages.current[0] = el)}
-                          src={defaultFacePlaceholder}
-                          alt="Face"
-                          className="rounded-3 w-100 border shadow-sm"
-                          style={{ height: "140px", objectFit: "cover" }}
-                        />
+                      <div className="row g-2">
+                        <div className="col-6">
+                          <video
+                            ref={frontCameraRefs[0]}
+                            autoPlay
+                            muted
+                            playsInline
+                            className="bg-dark rounded-3 w-100 shadow-sm"
+                            style={{ height: "140px", objectFit: "cover" }}
+                          />
+                        </div>
+                        <div className="col-6">
+                          <img
+                            ref={(el) => (frontImages.current[0] = el)}
+                            src={defaultFacePlaceholder}
+                            alt="Face"
+                            className="rounded-3 w-100 border shadow-sm"
+                            style={{ height: "140px", objectFit: "cover" }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Camera Selectors & Capture Button */}
               <div className="p-3 bg-light rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 border">
                 <div className="d-flex align-items-center gap-2 flex-grow-1">
-                  <small className="fw-semibold text-muted text-nowrap">Cam Biển số (Trái):</small>
+                  <small className="fw-semibold text-muted text-nowrap">Cam Biển số:</small>
                   <select
                     value={selectedDeviceId2}
                     onChange={(e) => setSelectedDeviceId2(e.target.value)}
@@ -698,20 +733,22 @@ const Scan = () => {
                   </select>
                 </div>
 
-                <div className="d-flex align-items-center gap-2 flex-grow-1">
-                  <small className="fw-semibold text-muted text-nowrap">Cam Khuôn mặt (Phải):</small>
-                  <select
-                    value={selectedDeviceId1}
-                    onChange={(e) => setSelectedDeviceId1(e.target.value)}
-                    className="form-select form-select-sm border-0 shadow-sm"
-                  >
-                    {devices.map((device, index) => (
-                      <option key={`device1-${device.deviceId}`} value={device.deviceId}>
-                        {device.label || `Camera ${index + 1}`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {!isCarMode && (
+                  <div className="d-flex align-items-center gap-2 flex-grow-1">
+                    <small className="fw-semibold text-muted text-nowrap">Cam Khuôn mặt:</small>
+                    <select
+                      value={selectedDeviceId1}
+                      onChange={(e) => setSelectedDeviceId1(e.target.value)}
+                      className="form-select form-select-sm border-0 shadow-sm"
+                    >
+                      {devices.map((device, index) => (
+                        <option key={`device1-${device.deviceId}`} value={device.deviceId}>
+                          {device.label || `Camera ${index + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <button
                   onClick={handleCapture}

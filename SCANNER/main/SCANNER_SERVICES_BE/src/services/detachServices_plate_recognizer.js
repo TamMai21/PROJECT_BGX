@@ -29,12 +29,13 @@ const recognizePlateDetachYolo = async (backImagePath) => {
                 const detectedPlate = res.data?.plate || res.data?.DT?.plate;
                 if (detectedPlate && detectedPlate !== 'unknown') {
                     const cleanedPlate = normalizePlate(detectedPlate);
-                    console.log(`✅ Detach Local 5000 (${url}) nhận diện THÀNH CÔNG biển số:`, detectedPlate, `-> Chuẩn hóa:`, cleanedPlate);
+                    const detectedVehicleType = res.data?.vehicle?.type || res.data?.DT?.vehicle?.type || 'Xe máy';
+                    console.log(`✅ Detach Local 5000 (${url}) nhận diện THÀNH CÔNG biển số:`, detectedPlate, `[${detectedVehicleType}] -> Chuẩn hóa:`, cleanedPlate);
                     return {
                         plate: cleanedPlate || detectedPlate,
                         rawPlate: detectedPlate,
                         confidence: 0.9,
-                        vehicle: { type: 'Xe máy', score: 0.9 },
+                        vehicle: { type: detectedVehicleType, score: 0.9 },
                         timestamp: new Date().toISOString()
                     };
                 }
@@ -170,15 +171,23 @@ const recognizePlate = async (req, res) => {
         // IN
         if (data?.mode === "IN") {          // VÀO
             if (!existingResult) {   // xe VÀO Nếu chưa tồn tại mới lưu ( xe VÀO )
-                console.log('data mới');
-                // đẩy ảnh để ghi nhớ khuôn mặt
-                try {
-                    if (data.frontImagePath) {
-                        responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath);
+                // Kiểm tra xem có phải xe ô tô không (từ AI hoặc từ nút Switch Cổng Ô tô trên UI)
+                const isCarSwitch = req.body.isCarMode === true || req.body.isCarMode === 'true';
+                const vehicleTypeStr = (dataDetached[0]?.vehicle?.type || '').toLowerCase();
+                const isCar = isCarSwitch || vehicleTypeStr.includes('car') || vehicleTypeStr.includes('ô tô') || vehicleTypeStr.includes('auto');
+
+                if (!isCar) {
+                    // đẩy ảnh để ghi nhớ khuôn mặt (Chỉ áp dụng cho Xe máy)
+                    try {
+                        if (data.frontImagePath) {
+                            responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath);
+                        }
+                    } catch (err) {
+                        console.log('Bỏ qua lưu khuôn mặt AWS:', err.message);
+                        responseSaveFaceImage = { success: false, EC: 1, message: err.message };
                     }
-                } catch (err) {
-                    console.log('Bỏ qua lưu khuôn mặt AWS:', err.message);
-                    responseSaveFaceImage = { success: false, EC: 1, message: err.message };
+                } else {
+                    console.log('🚗 XE Ô TÔ: Bỏ qua train khuôn mặt AWS, chỉ lưu vết thẻ RFID + Biển số!');
                 }
 
                 // Lưu vào Redis trước (cần thiết cho flow xe RA sau này)
@@ -380,20 +389,27 @@ const recognizePlate = async (req, res) => {
                 // xe RA
                 const parsedData = JSON.parse(existingResult);
 
-                //test nhan dien mat
-                responseRecognizeFace = await compareAndRemoveSimilarFace(data.frontImagePath)
-                if (+responseRecognizeFace.EC !== 1) {
-                    return res.status(200).json({
-                        EM: responseRecognizeFace.message,
-                        EC: responseRecognizeFace.EC,
-                        DT: {
+                // Kiểm tra loại xe (từ AI hoặc từ nút Switch Cổng Ô tô trên UI)
+                const isCarSwitch = req.body.isCarMode === true || req.body.isCarMode === 'true';
+                const vehicleTypeStr = (dataDetached[0]?.vehicle?.type || '').toLowerCase();
+                const savedVehicleType = (parsedData?.dataVehicleAndPeople?.vehicleInfo?.[0]?.vehicle?.type || '').toLowerCase();
+                const isCar = isCarSwitch || vehicleTypeStr.includes('car') || vehicleTypeStr.includes('ô tô') || vehicleTypeStr.includes('auto') ||
+                              savedVehicleType.includes('car') || savedVehicleType.includes('ô tô') || savedVehicleType.includes('auto');
 
-                        }
-                    });
+                if (!isCar) {
+                    // Đối với Xe máy: Bắt buộc so sánh khuôn mặt lúc RA
+                    responseRecognizeFace = await compareAndRemoveSimilarFace(data.frontImagePath);
+                    if (+responseRecognizeFace.EC !== 1) {
+                        return res.status(200).json({
+                            EM: responseRecognizeFace.message,
+                            EC: responseRecognizeFace.EC,
+                            DT: {}
+                        });
+                    }
+                    console.log('is responseRecognizeFace success: ', responseRecognizeFace);
+                } else {
+                    console.log('🚗 XE Ô TÔ: Bỏ qua kiểm tra khuôn mặt khi xe RA, xác nhận theo Thẻ RFID + Biển số xe!');
                 }
-                console.log('is responseRecognizeFace success: ', responseRecognizeFace);
-
-                //endtest
 
                 console.log('data already exist:', parsedData);
 
