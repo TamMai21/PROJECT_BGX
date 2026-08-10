@@ -7,9 +7,12 @@ torchvision
 tqdm
 pyyaml
 requests
+setuptools<81
+scipy>=1.4.1
 pandas
 seaborn
 flask
+flask-cors
 flask-socketio
 eventlet
 ultralytics

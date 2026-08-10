@@ -1,3 +1,7 @@
+## NOTE
+- kill port powershell:  Get-Process -Id (Get-NetTCPConnection -LocalPort 1014).OwningProcess | Stop-Process -Force
+- migrate Server bằng git bash: npx sequelize db:migrate --migrations-path src/migrations
+
 # Dự án Quản Lý Bãi Xe (BGX Final)
 
 Hệ thống quản lý bãi xe với nhiều service bao gồm frontend, backend, RFID scanning, thanh toán VNPay và notification.

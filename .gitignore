@@ -1,7 +1,19 @@
 # Bỏ tất cả thư mục node_modules trong toàn project
 **/node_modules/
-# Python venv
+# Python virtual environments
+**/.venv/
 **/venv/
+**/env/
+
+# Python generated files and caches
+**/__pycache__/
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
 # Bỏ venv (python virtual environment)
 ReactRFID_SCAN/Detect_motorcycle_with_YOLO_FULLSTACK_DUC/BE/venv/
@@ -12,12 +24,23 @@ ReactRFID_SCAN/Detect_motorcycle_with_YOLO_FULLSTACK_DUC/BE/venv/
 *.swp
 .DS_Store
 Thumbs.db
+.idea/
+.vscode/
 
 # Bỏ các build/dist
 dist/
 build/
 .cache/
+coverage/
+
+# Scanner backup and runtime-generated files
+/SCANNER/backup/
+**/uploads/
+**/result/
+**/check_cache/
 
 # Bỏ file môi trường
 .env
 .env.local
+.env.*
+!.env.example

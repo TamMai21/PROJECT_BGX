@@ -19,6 +19,9 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
     const fpsGateRef = useRef(0);
 
     useEffect(() => {
+        let activeSocket = null;
+        let cancelled = false;
+
         const loadSocketIO = () => {
             return new Promise((resolve, reject) => {
                 if (window.io) {
@@ -35,6 +38,8 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
         };
 
         loadSocketIO().then((io) => {
+            if (cancelled) return;
+
             const s = io(serverUrl, {
                 transports: ['websocket'],
                 timeout: 10000,
@@ -42,6 +47,7 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
                 reconnectionAttempts: 5,
                 reconnectionDelay: 2000,
             });
+            activeSocket = s;
             setSocket(s);
 
             s.on('connect', () => {
@@ -96,24 +102,26 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
             };
 
             s.on('status', onStatus);
-            s.on('error', onError);
+            s.on('server_error', onError);
             s.on('frame', onFrame);
             s.on('detections', onDetections);
             s.on('vehicle_arrival', onArrival);
             s.on('pong', (d) => console.log('pong:', d));
 
-            return () => {
-                s.off('status', onStatus);
-                s.off('error', onError);
-                s.off('frame', onFrame);
-                s.off('detections', onDetections);
-                s.off('vehicle_arrival', onArrival);
-                s.disconnect();
-            };
         }).catch((error) => {
+            if (cancelled) return;
             console.error('Failed to load Socket.IO:', error);
             setLastError({ msg: 'Failed to load Socket.IO library' });
         });
+
+        return () => {
+            cancelled = true;
+            if (activeSocket) {
+                activeSocket.removeAllListeners();
+                activeSocket.disconnect();
+                activeSocket = null;
+            }
+        };
     }, [serverUrl, roomId, maxFps]);
 
     return {
@@ -586,13 +594,12 @@ export default function SmartGateSystem({
         socket.emit('join', roomId);
         setTimeout(() => {
             socket.emit('start_stream', {
-                room_id: roomId,
-                source: selectedCamera
+                room_id: roomId
             });
         }, 200);
         setIsServerStreaming(true);
         setError(null);
-    }, [socket, isConnected, roomId, selectedCamera]);
+    }, [socket, isConnected, roomId]);
 
     const stopServerStream = useCallback(() => {
         if (!socket) return;

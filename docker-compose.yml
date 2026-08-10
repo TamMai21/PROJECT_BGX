@@ -1,19 +1,4 @@
 services:
-  redis:
-    image: redis:alpine
-    container_name: redis-server
-    restart: always
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis-data:/data
-    command: redis-server --appendonly yes
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   db:
     image: mariadb:12.0
     container_name: mariadb-server
@@ -28,12 +13,66 @@ services:
     ports:
       - "3307:3306"
     healthcheck:
-      # MariaDB 12.0+ sử dụng mariadb command thay vì mysql
       test: ["CMD-SHELL", "mariadb --user=root --password=password12345 --execute='SELECT 1;' || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 5
       start_period: 30s
+
+  loki:
+    image: grafana/loki:3.7.2
+    container_name: loki
+    restart: unless-stopped
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./observability/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+
+  promtail:
+    # Promtail is EOL; keep this pinned until the stack is migrated to Grafana Alloy.
+    image: grafana/promtail:3.6.10
+    container_name: promtail
+    restart: unless-stopped
+    command: -config.file=/etc/promtail/config.yml
+    volumes:
+      - ./observability/promtail-config.yml:/etc/promtail/config.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - promtail-positions:/var/lib/promtail
+    depends_on:
+      - loki
+
+  grafana:
+    image: grafana/grafana:13.1.0
+    container_name: grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    ports:
+      - "3003:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - loki
+
+  redis:
+    image: redis:alpine
+    container_name: redis-server
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   mongodb:
     image: mongo:latest
@@ -53,135 +92,92 @@ services:
       timeout: 5s
       retries: 5
 
-  adminvite2:
-    build: ./AdminVite2
-    container_name: adminvite2
-    restart: always
-    ports:
-      - "4000:4000"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
+  # Temporarily disabled. Uncomment when the application stack is needed again.
 
-  server:
-    build: ./Server
-    container_name: server
-    restart: always
-    ports:
-      - "1014:1014"
-    env_file:
-      - ./Server/.env
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
+  # adminvite2:
+  #   build: ./AdminVite2
+  #   container_name: adminvite2
+  #   restart: always
+  #   ports:
+  #     - "4000:4000"
 
-  server_notification:
-    build: ./server_notification
-    container_name: server_notification
-    restart: always
-    ports:
-      - "3001:3001"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
+  # server:
+  #   build: ./Server
+  #   container_name: server
+  #   restart: always
+  #   ports:
+  #     - "1014:1014"
+  #   env_file:
+  #     - ./Server/.env
 
-  uservite2:
-    build: ./UserVite2
-    container_name: uservite2
-    restart: always
-    ports:
-      - "3000:3000"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
+  # server_notification:
+  #   build: ./server_notification
+  #   container_name: server_notification
+  #   restart: always
+  #   ports:
+  #     - "3001:3001"
 
-  vnpay_service:
-    build: ./VNPAY_SERVICES
-    container_name: vnpay_service
-    restart: always
-    ports:
-      - "8888:8888"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
+  # uservite2:
+  #   build: ./UserVite2
+  #   container_name: uservite2
+  #   restart: always
+  #   ports:
+  #     - "3000:3000"
 
-  scanner_vision:
-    build: ./SCANNER/main/Scanner_BE_yolo_DUC
-    container_name: scanner_vision
-    restart: always
-    ports:
-      - "8000:8000"
+  # vnpay_service:
+  #   build: ./VNPAY_SERVICES
+  #   container_name: vnpay_service
+  #   restart: always
+  #   ports:
+  #     - "8888:8888"
 
-  scanner_auto_api:
-    build:
-      context: ./SCANNER/main/Scanner_BE_yolo_DUC
-      dockerfile: Dockerfile.node
-    container_name: scanner_auto_api
-    restart: always
-    environment:
-      PORT: 8386
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    env_file:
-      - ./SCANNER/main/Scanner_BE_yolo_DUC/.env
-    ports:
-      - "8386:8386"
-    depends_on:
-      redis:
-        condition: service_healthy
+  # scanner_vision:
+  #   build: ./SCANNER/main/Scanner_BE_yolo_DUC
+  #   container_name: scanner_vision
+  #   restart: always
+  #   ports:
+  #     - "8000:8000"
 
-  scanner_rfid:
-    build: ./SCANNER/main/SCANNER_SERVICES_BE
-    container_name: scanner_rfid
-    restart: always
-    environment:
-      PORT: 8385
-      RFID_WS_PORT: 8384
-      RFID_SERIAL_ENABLED: "false"
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    ports:
-      - "8385:8385"
-      - "8384:8384"
-    depends_on:
-      redis:
-        condition: service_healthy
+  # scanner_auto_api:
+  #   build:
+  #     context: ./SCANNER/main/Scanner_BE_yolo_DUC
+  #     dockerfile: Dockerfile.node
+  #   container_name: scanner_auto_api
+  #   restart: always
+  #   environment:
+  #     PORT: 8386
+  #     REDIS_HOST: redis
+  #     REDIS_PORT: 6379
+  #   env_file:
+  #     - ./SCANNER/main/Scanner_BE_yolo_DUC/.env
+  #   ports:
+  #     - "8386:8386"
 
-  scanner_rfid_web:
-    build: ./SCANNER/main/Scanner_rfid-web_FE
-    container_name: scanner_rfid_web
-    restart: always
-    ports:
-      - "3002:3002"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
+  # scanner_rfid:
+  #   build: ./SCANNER/main/SCANNER_SERVICES_BE
+  #   container_name: scanner_rfid
+  #   restart: always
+  #   environment:
+  #     PORT: 8385
+  #     RFID_WS_PORT: 8384
+  #     RFID_SERIAL_ENABLED: "false"
+  #     REDIS_HOST: redis
+  #     REDIS_PORT: 6379
+  #   ports:
+  #     - "8385:8385"
+  #     - "8384:8384"
+
+  # scanner_rfid_web:
+  #   build: ./SCANNER/main/Scanner_rfid-web_FE
+  #   container_name: scanner_rfid_web
+  #   restart: always
+  #   ports:
+  #     - "3002:3002"
 
 volumes:
-  redis-data:
   data:
+  loki-data:
+  promtail-positions:
+  grafana-data:
+  redis-data:
   mongo-data:

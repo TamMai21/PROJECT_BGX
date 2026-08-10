@@ -23,6 +23,21 @@ import function.helper as helper
 # Config & Constants
 # -----------------------
 
+def _read_usable_camera_frame(cap, attempts=10):
+    """Warm up camera and reject blank/solid-color frames."""
+    last_frame = None
+    for _ in range(attempts):
+        ok, frame = cap.read()
+        if ok and frame is not None and frame.size:
+            last_frame = frame
+            # A real camera image has luminance/color variation. Solid blue or
+            # black virtual-camera placeholders have a near-zero std deviation.
+            if float(frame.std()) >= 5.0:
+                return True, frame
+        time.sleep(0.05)
+    return False, last_frame
+
+
 def get_default_camera():
     """Tìm OBS Virtual Camera hoặc camera tốt nhất có sẵn"""
     obs_virtual_id = "9b7e2555fd243b20147d67964495a04275e15afa27fe4c5b400983d49cd34dba"
@@ -32,7 +47,7 @@ def get_default_camera():
         cap = cv2.VideoCapture(obs_virtual_id, cv2.CAP_DSHOW)
         
         if cap.isOpened():
-            ret, frame = cap.read()
+            ret, frame = _read_usable_camera_frame(cap)
             cap.release()
             
             if ret and frame is not None:
@@ -46,7 +61,10 @@ def get_default_camera():
         print(f"❌ Error testing OBS Virtual Camera: {e}")
     
     # Fallback: Thử các index camera khác
-    camera_priorities = [1, 2, 3, 0]
+    # Webcam tích hợp thường là index 0. Chỉ chọn camera khi frame
+    # có nội dung thật; cap.isOpened() không đủ vì camera ảo có thể
+    # mở thành công nhưng chỉ trả màn hình xanh.
+    camera_priorities = [0, 1, 2, 3]
     
     for cam_index in camera_priorities:
         try:
@@ -54,11 +72,14 @@ def get_default_camera():
             cap = cv2.VideoCapture(cam_index, cv2.CAP_DSHOW)
             
             if cap.isOpened():
-                ret, frame = cap.read()
+                ret, frame = _read_usable_camera_frame(cap)
                 cap.release()
                 
                 if ret and frame is not None:
-                    print(f"✅ Successfully using camera index {cam_index}")
+                    print(
+                        f"✅ Successfully using camera index {cam_index} "
+                        f"({frame.shape[1]}x{frame.shape[0]}, std={frame.std():.1f})"
+                    )
                     return str(cam_index)
                 else:
                     print(f"❌ Camera {cam_index} opened but cannot read frame")
@@ -74,7 +95,7 @@ def get_default_camera():
 @dataclass
 class StreamConfig:
     model_path: str = os.getenv("YOLO_MODEL", "yolov8n.pt")
-    default_source: str = os.getenv("VIDEO_SRC", get_default_camera())
+    default_source: str = os.getenv("VIDEO_SRC") or get_default_camera()
     conf_threshold: float = float(os.getenv("CONF_THRES", "0.25"))
     iou_threshold: float = float(os.getenv("IOU_THRES", "0.45"))
     max_fps: int = int(os.getenv("MAX_FPS", "25"))
@@ -95,7 +116,7 @@ class Events:
     DETECTIONS = "detections"
     STATUS = "status"
     STATS = "stats"
-    ERROR = "error"
+    ERROR = "server_error"
     VEHICLE_ARRIVAL = "vehicle_arrival"
 
 logging.basicConfig(level=logging.INFO)
@@ -118,6 +139,14 @@ _model: Optional[YOLO] = None
 _plate_detector = None
 _plate_reader = None
 
+# YOLOv5 weights cũ cần cơ chế unpickle đầy đủ. PyTorch mới đổi
+# weights_only=True mặc định nên cần đặt lại khi load model local tin cậy.
+_original_torch_load = torch.load
+
+def _load_legacy_yolov5_weights(*args, **kwargs):
+    kwargs.setdefault("weights_only", False)
+    return _original_torch_load(*args, **kwargs)
+
 def get_model() -> YOLO:
     global _model
     if _model is None:
@@ -130,6 +159,7 @@ def get_plate_models():
     global _plate_detector, _plate_reader
     if _plate_detector is None:
         logger.info("Loading plate detection models from local yolov5 weights")
+        torch.load = _load_legacy_yolov5_weights
         _plate_detector = torch.hub.load('yolov5', 'custom', path='model/LP_detector.pt', source='local')
         _plate_reader = torch.hub.load('yolov5', 'custom', path='model/LP_ocr.pt', source='local')
         _plate_reader.conf = 0.60
@@ -139,9 +169,12 @@ def get_plate_models():
 # Utilities
 # -----------------------
 
-def point_in_roi(x1: int, y1: int, x2: int, y2: int) -> bool:
+def point_in_roi(x1: int, y1: int, x2: int, y2: int, frame_width: int, frame_height: int) -> bool:
     cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
-    return cv2.pointPolygonTest(ROI_POLY, (int(cx), int(cy)), False) >= 0
+    roi = ROI_POLY.astype(np.float32).copy()
+    roi[:, 0] *= frame_width / config.frame_width
+    roi[:, 1] *= frame_height / config.frame_height
+    return cv2.pointPolygonTest(roi, (int(cx), int(cy)), False) >= 0
 
 def device_index():
     try:
@@ -184,6 +217,7 @@ class StreamWorker(threading.Thread):
         self.last_frame_time = 0.0
         self.frame_interval = 1.0 / config.max_fps
         self._last_arrival_ts = 0.0
+        self._frame_count = 0
         logger.info(f"StreamWorker initialized with source type: {type(self.source).__name__}, value: {self.source}")
 
     def run(self):
@@ -206,12 +240,11 @@ class StreamWorker(threading.Thread):
             try:
                 logger.info(f"Attempt {i+1}/{max_retries}: Opening camera source: {self.source}")
                 
-                # Sử dụng CAP_DSHOW cho Windows để support device ID
-                if isinstance(self.source, str):
-                    # Device ID - use CAP_DSHOW
+                # MSMF thường mở được camera nhưng sau đó không grab được
+                # frame. Dùng DirectShow cho cả index camera trên Windows.
+                if os.name == "nt":
                     self.cap = cv2.VideoCapture(self.source, cv2.CAP_DSHOW)
                 else:
-                    # Index - use mặc định
                     self.cap = cv2.VideoCapture(self.source)
                 
                 if self.cap.isOpened():
@@ -240,22 +273,20 @@ class StreamWorker(threading.Thread):
             logger.warning("Failed to read frame from camera")
             return False
         
-        # ========================================
-        # STREAM FRAME GỐC NGAY LẬP TỨC - KHÔNG QUA XỬ LÝ
-        # ========================================
-        try:
-            # Resize để tối ưu bandwidth
-            display_frame = cv2.resize(frame, (config.frame_width, config.frame_height))
-            
-            # Encode JPEG với quality cao
-            _, buffer = cv2.imencode('.jpg', display_frame, [int(cv2.IMWRITE_JPEG_QUALITY), config.jpeg_quality])
-            frame_b64 = base64.b64encode(buffer).decode("utf-8")
-            
-            # Emit frame REALTIME - ưu tiên số 1
-            socketio.emit(Events.FRAME, {"image": frame_b64}, room=self.room)
-        except Exception as e:
-            logger.error(f"Frame emission error: {e}")
-            return True  # Tiếp tục stream dù có lỗi
+        self._frame_count += 1
+        if self._frame_count == 1:
+            logger.info(
+                "First frame source=%s size=%sx%s mean=%.1f std=%.1f",
+                self.source,
+                frame.shape[1],
+                frame.shape[0],
+                float(frame.mean()),
+                float(frame.std()),
+            )
+            if float(frame.std()) < 5.0:
+                self._emit_error(
+                    f"Camera source {self.source} returns a blank/solid-color frame; choose another VIDEO_SRC"
+                )
         
         # ========================================
         # YOLO INFERENCE - CHẠY BACKGROUND
@@ -295,7 +326,7 @@ class StreamWorker(threading.Thread):
                     continue
                 
                 # Filter: chỉ lấy trong ROI
-                if not point_in_roi(x1, y1, x2, y2):
+                if not point_in_roi(x1, y1, x2, y2, frame.shape[1], frame.shape[0]):
                     continue
                 
                 detections.append({
@@ -305,6 +336,32 @@ class StreamWorker(threading.Thread):
                     "bbox": [x1, y1, x2, y2],
                     "area": area,
                 })
+
+        if self._frame_count == 1 or self._frame_count % 30 == 0:
+            raw_count = len(result.boxes) if result.boxes is not None else 0
+            logger.info(
+                "Inference room=%s frame=%s %.1fms raw=%s vehicles=%s classes=%s",
+                self.room,
+                self._frame_count,
+                infer_ms,
+                raw_count,
+                len(detections),
+                [det["class_name"] for det in detections],
+            )
+
+        # Video YOLO phải là frame đã vẽ bounding box, không phải frame gốc.
+        try:
+            plotted = result.plot()
+            plotted = cv2.resize(plotted, (config.frame_width, config.frame_height))
+            cv2.polylines(plotted, [ROI_POLY], isClosed=True, color=(0, 255, 255), thickness=2)
+            cv2.putText(plotted, "ROI", tuple(ROI_POLY[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
+            _, buffer = cv2.imencode(
+                '.jpg', plotted, [int(cv2.IMWRITE_JPEG_QUALITY), config.jpeg_quality]
+            )
+            frame_b64 = base64.b64encode(buffer).decode("utf-8")
+            socketio.emit(Events.FRAME, {"image": frame_b64}, room=self.room)
+        except Exception as e:
+            logger.error(f"Processed frame emission error: {e}")
 
         # Emit detections data (FE sẽ vẽ nếu cần)
         socketio.emit(Events.DETECTIONS, {
@@ -318,7 +375,7 @@ class StreamWorker(threading.Thread):
         # ========================================
         # VEHICLE ARRIVAL EVENT (Debounced)
         # ========================================
-        relevant_detections = [det for det in detections if det["class_id"] in [2, 3]]
+        relevant_detections = detections
         
         if relevant_detections:
             now = time.time()
@@ -494,7 +551,9 @@ def on_stop_stream(data: Optional[Dict[str, Any]] = None):
     if ok:
         emit(Events.STATUS, {"ok": True, "msg": f"Stream stopped {room_id}"})
     else:
-        emit(Events.ERROR, {"msg": f"No active stream for {room_id}"})
+        # stop_stream có thể được gọi lặp khi React cleanup. Xem nó là
+        # thao tác idempotent thay vì phát lỗi giả về frontend.
+        emit(Events.STATUS, {"ok": True, "msg": f"Stream already stopped {room_id}"})
 
 # -----------------------
 # REST
