@@ -13,6 +13,28 @@ import SettingsPanel3 from './SettingsPanel3';
 import EventModal3 from './EventModal3';
 import EventHistory3 from './EventHistory3';
 
+const logVideoDevices = (devices, stage) => {
+    const cameras = devices
+        .filter(device => device.kind === 'videoinput')
+        .map((device, index) => ({
+            index,
+            label: device.label || '(chưa cấp quyền - chưa có tên)',
+            deviceId: device.deviceId || '(rỗng)',
+            groupId: device.groupId || '(rỗng)'
+        }));
+
+    console.group(`📷 Camera devices [${stage}] - total: ${cameras.length}`);
+    console.table(cameras);
+    cameras.forEach(camera => console.log(
+        `Camera ${camera.index}:`,
+        `label="${camera.label}"`,
+        `deviceId="${camera.deviceId}"`,
+        `groupId="${camera.groupId}"`
+    ));
+    console.groupEnd();
+    return cameras;
+};
+
 // Notification utilities
 const requestNotificationPermission = async () => {
     if (!("Notification" in window)) return false;
@@ -190,6 +212,7 @@ export default function SmartGateSystem3({
         const getCameras = async () => {
             try {
                 const devices = await navigator.mediaDevices.enumerateDevices();
+                logVideoDevices(devices, 'initial enumeration');
                 const videoDevices = devices.filter(device => device.kind === 'videoinput');
                 setAvailableCameras(videoDevices.map((device, index) => ({
                     deviceId: device.deviceId,
@@ -205,6 +228,17 @@ export default function SmartGateSystem3({
             }
         };
         getCameras();
+
+        const handleDeviceChange = async () => {
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                logVideoDevices(devices, 'devicechange');
+            } catch (error) {
+                console.error('Error enumerating cameras after devicechange:', error);
+            }
+        };
+        navigator.mediaDevices?.addEventListener?.('devicechange', handleDeviceChange);
+        return () => navigator.mediaDevices?.removeEventListener?.('devicechange', handleDeviceChange);
     }, []);
 
     // Initialize notifications
@@ -397,43 +431,125 @@ export default function SmartGateSystem3({
         }
     }, [socket, isConnected, roomId]);
 
-    const startLocalCamera = useCallback(async () => {
+    const startLocalCamera = useCallback(async (cameraIndexOverride) => {
         try {
-            const constraints = {
-                video: {
-                    deviceId: availableCameras.find(cam => cam.index === selectedCamera)?.deviceId || { exact: selectedCamera },
-                    width: { ideal: 1280, max: 1920 },
-                    height: { ideal: 720, max: 1080 },
-                    frameRate: { ideal: config.maxFps, max: 60 }
-                },
-                audio: false,
+            if (!navigator.mediaDevices?.getUserMedia) {
+                throw new Error('Trình duyệt không hỗ trợ truy cập camera');
             }
 
-            const stream = await navigator.mediaDevices.getUserMedia(constraints)
+            const cameraIndex = typeof cameraIndexOverride === 'string'
+                ? cameraIndexOverride
+                : selectedCamera;
+            const selectedDevice = availableCameras.find(cam => cam.index === cameraIndex);
+            const deviceId = selectedDevice?.deviceId?.trim();
+
+            // deviceId có thể rỗng trước khi người dùng cấp quyền camera. Không
+            // dùng index giao diện như "0" làm deviceId exact của trình duyệt.
+            const attempts = [];
+            if (deviceId) {
+                attempts.push({
+                    video: {
+                        deviceId: { exact: deviceId },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        frameRate: { ideal: config.maxFps }
+                    },
+                    audio: false,
+                });
+                attempts.push({ video: { deviceId: { ideal: deviceId } }, audio: false });
+            }
+            attempts.push({ video: true, audio: false });
+
+            let stream = null;
+            let lastCameraError = null;
+            for (const constraints of attempts) {
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    break;
+                } catch (cameraError) {
+                    lastCameraError = cameraError;
+                    console.warn('Camera constraint failed, trying fallback:', {
+                        name: cameraError.name,
+                        constraint: cameraError.constraint,
+                        message: cameraError.message,
+                    });
+                    if (cameraError.name === 'NotAllowedError' || cameraError.name === 'SecurityError') {
+                        throw cameraError;
+                    }
+                }
+            }
+            if (!stream) throw lastCameraError || new Error('Không tìm thấy camera khả dụng');
+
+            if (streamRef.current) {
+                streamRef.current.getTracks().forEach(track => track.stop());
+            }
             if (localVideoRef.current) {
-                localVideoRef.current.srcObject = stream
-                streamRef.current = stream
+                localVideoRef.current.srcObject = stream;
+                streamRef.current = stream;
                 localVideoRef.current.onloadedmetadata = () => {
                     console.log('📹 Camera ready:', {
                         width: localVideoRef.current.videoWidth,
                         height: localVideoRef.current.videoHeight,
-                        camera: selectedCamera
-                    })
-                }
+                        camera: cameraIndex,
+                        settings: stream.getVideoTracks()[0]?.getSettings?.()
+                    });
+                };
             }
-            setIsLocalStreaming(true)
-            setError(null)
+            setSelectedCamera(cameraIndex);
+            setIsLocalStreaming(true);
+            setError(null);
+
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            logVideoDevices(devices, 'after camera permission');
+            const videoDevices = devices.filter(device => device.kind === 'videoinput');
+            const refreshedCameras = videoDevices.map((device, index) => ({
+                deviceId: device.deviceId,
+                label: device.label || `Camera ${index + 1}`,
+                index: index.toString()
+            }));
+            setAvailableCameras(refreshedCameras);
+
+            // Device order and IDs can change after permission is granted. If
+            // the browser initially opened an inactive OBS virtual camera,
+            // switch to DroidCam using its real deviceId.
+            const activeTrack = stream.getVideoTracks()[0];
+            const activeLabel = activeTrack?.label || '';
+            const droidCam = refreshedCameras.find(camera => /droidcam/i.test(camera.label));
+            if (/obs|virtual camera/i.test(activeLabel) && droidCam?.deviceId) {
+                console.info(`Switching inactive virtual camera "${activeLabel}" to "${droidCam.label}"`);
+                const droidStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        deviceId: { exact: droidCam.deviceId },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        frameRate: { ideal: config.maxFps }
+                    },
+                    audio: false,
+                });
+                stream.getTracks().forEach(track => track.stop());
+                stream = droidStream;
+                streamRef.current = droidStream;
+                if (localVideoRef.current) {
+                    localVideoRef.current.srcObject = droidStream;
+                }
+                setSelectedCamera(droidCam.index);
+                console.log('DroidCam ready:', {
+                    camera: droidCam.index,
+                    label: droidCam.label,
+                    settings: droidStream.getVideoTracks()[0]?.getSettings?.()
+                });
+            }
 
             if (config.syncMode && socket && isConnected) {
                 setTimeout(() => {
-                    startServerStream()
-                }, 1000)
+                    startServerStream();
+                }, 1000);
             }
         } catch (e) {
-            setError('Không thể truy cập camera: ' + e.message)
-            console.error('Camera error:', e)
+            setError('Không thể truy cập camera: ' + e.message);
+            console.error('Camera error:', e);
         }
-    }, [config.maxFps, selectedCamera, availableCameras, config.syncMode, socket, isConnected])
+    }, [config.maxFps, selectedCamera, availableCameras, config.syncMode, socket, isConnected]);
 
     const stopLocalStream = useCallback(() => {
         if (streamRef.current) {
@@ -481,7 +597,7 @@ export default function SmartGateSystem3({
         if (isLocalStreaming) {
             stopLocalStream()
             setTimeout(() => {
-                startLocalCamera()
+                startLocalCamera(newCameraIndex)
             }, 500)
         }
 

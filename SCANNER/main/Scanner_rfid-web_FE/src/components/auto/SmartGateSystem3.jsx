@@ -1,27 +1,44 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { Camera, Play, Square, Wifi, WifiOff, Zap, Settings, AlertCircle, CheckCircle, Clock, Car, X, Bell, BellOff, Video, Monitor, Webcam } from 'lucide-react'
-import { useSelector } from 'react-redux';
-import { base64ToBlob } from '../../util/convertImgFile';
-import { recognizePlateAutomatic } from '../../services/api';
-import { toast } from 'react-toastify';
+
+const logVideoDevices = (devices, stage) => {
+    const cameras = devices
+        .filter(device => device.kind === 'videoinput')
+        .map((device, index) => ({
+            index,
+            label: device.label || '(chưa cấp quyền - chưa có tên)',
+            deviceId: device.deviceId || '(rỗng)',
+            groupId: device.groupId || '(rỗng)'
+        }));
+
+    console.group(`📷 Camera devices [${stage}] - total: ${cameras.length}`);
+    console.table(cameras);
+    cameras.forEach(camera => console.log(
+        `Camera ${camera.index}:`,
+        `label="${camera.label}"`,
+        `deviceId="${camera.deviceId}"`,
+        `groupId="${camera.groupId}"`
+    ));
+    console.groupEnd();
+    return cameras;
+};
 
 function useVideoSocket(serverUrl, roomId, maxFps = 25) {
-
     const [socket, setSocket] = useState(null);
     const [isConnected, setIsConnected] = useState(false);
+
     const [receivedFrame, setReceivedFrame] = useState(null);
     const [detections, setDetections] = useState([]);
     const [arrival, setArrival] = useState(null);
+
     const [inferenceMs, setInferenceMs] = useState(null);
     const [detectionCount, setDetectionCount] = useState(0);
     const [status, setStatus] = useState(null);
     const [lastError, setLastError] = useState(null);
+
     const fpsGateRef = useRef(0);
 
     useEffect(() => {
-        let activeSocket = null;
-        let cancelled = false;
-
         const loadSocketIO = () => {
             return new Promise((resolve, reject) => {
                 if (window.io) {
@@ -38,8 +55,6 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
         };
 
         loadSocketIO().then((io) => {
-            if (cancelled) return;
-
             const s = io(serverUrl, {
                 transports: ['websocket'],
                 timeout: 10000,
@@ -47,7 +62,6 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
                 reconnectionAttempts: 5,
                 reconnectionDelay: 2000,
             });
-            activeSocket = s;
             setSocket(s);
 
             s.on('connect', () => {
@@ -102,26 +116,24 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
             };
 
             s.on('status', onStatus);
-            s.on('server_error', onError);
+            s.on('error', onError);
             s.on('frame', onFrame);
             s.on('detections', onDetections);
             s.on('vehicle_arrival', onArrival);
             s.on('pong', (d) => console.log('pong:', d));
 
+            return () => {
+                s.off('status', onStatus);
+                s.off('error', onError);
+                s.off('frame', onFrame);
+                s.off('detections', onDetections);
+                s.off('vehicle_arrival', onArrival);
+                s.disconnect();
+            };
         }).catch((error) => {
-            if (cancelled) return;
             console.error('Failed to load Socket.IO:', error);
             setLastError({ msg: 'Failed to load Socket.IO library' });
         });
-
-        return () => {
-            cancelled = true;
-            if (activeSocket) {
-                activeSocket.removeAllListeners();
-                activeSocket.disconnect();
-                activeSocket = null;
-            }
-        };
     }, [serverUrl, roomId, maxFps]);
 
     return {
@@ -138,54 +150,60 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
     };
 }
 
-const showToast = (message, type = 'success') => {
-    const toast = document.createElement('div');
-    toast.className = `fixed top-4 right-4 px-6 py-3 rounded-lg shadow-lg z-50 ${type === 'success' ? 'bg-green-600' : 'bg-blue-600'
-        } text-white font-medium`;
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    setTimeout(() => {
-        toast.remove();
-    }, 3000);
+const requestNotificationPermission = async () => {
+    if (!("Notification" in window)) return false;
+    if (Notification.permission === "granted") return true;
+    if (Notification.permission !== "denied") {
+        const permission = await Notification.requestPermission();
+        return permission === "granted";
+    }
+    return false;
+};
+
+const showNotification = (title, options = {}) => {
+    if (Notification.permission === "granted") {
+        const notification = new Notification(title, {
+            icon: "/favicon.ico",
+            badge: "/badge-icon.png",
+            requireInteraction: true,
+            ...options
+        });
+        setTimeout(() => notification.close(), 10000);
+        return notification;
+    }
+    return null;
 };
 
 export default function SmartGateSystem({
     serverUrl = 'http://localhost:8000',
-    plateDetectionUrl = serverUrl
+    plateDetectionUrl = 'http://localhost:5000'
 }) {
-    const stationaryId = useSelector(state => state.user.stationaryId)
-    const localVideoRef = useRef(null);
-    const canvasRef = useRef(null);
-    const streamRef = useRef(null);
-    const frameBufferRef = useRef([]);
-    const receivedFrameRef = useRef(null); // Ref để lưu receivedFrame mới nhất
-    const maxFrameBufferSize = 5;
+    const localVideoRef = useRef(null)
+    const canvasRef = useRef(null)
+    const streamRef = useRef(null)
 
-    const [roomId] = useState(() => `room_${Date.now()}`);
-    const [isLocalStreaming, setIsLocalStreaming] = useState(false);
-    const [isServerStreaming, setIsServerStreaming] = useState(false);
-    const [error, setError] = useState(null);
-    const [totalDetections, setTotalDetections] = useState(0);
-    const [lastInferenceTime, setLastInferenceTime] = useState(0);
-    const [showSettings, setShowSettings] = useState(false);
+    const [roomId] = useState(() => `room_${Date.now()}`)
+    const [isLocalStreaming, setIsLocalStreaming] = useState(false)
+    const [isServerStreaming, setIsServerStreaming] = useState(false)
+    const [error, setError] = useState(null)
+    const [totalDetections, setTotalDetections] = useState(0)
+    const [lastInferenceTime, setLastInferenceTime] = useState(0)
+    const [showSettings, setShowSettings] = useState(false)
 
-    const [imageBack, setImageBack] = useState(null);
+    const [availableCameras, setAvailableCameras] = useState([])
+    const [selectedCamera, setSelectedCamera] = useState('0')
+    const [showCameraSelector, setShowCameraSelector] = useState(false)
 
-    const [availableCameras, setAvailableCameras] = useState([]);
-    const [selectedCamera, setSelectedCamera] = useState('0');
-    const [showCameraSelector, setShowCameraSelector] = useState(false);
+    const [notificationsEnabled, setNotificationsEnabled] = useState(false)
+    const [notificationPermission, setNotificationPermission] = useState(Notification?.permission || 'default')
+    const [notificationHistory, setNotificationHistory] = useState([])
 
-    const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-    const [notificationPermission, setNotificationPermission] = useState(
-        typeof Notification !== 'undefined' ? Notification?.permission : 'default'
-    );
+    const [catchEventHistory, setCatchEventHistory] = useState([])
+    const [showCatchEventModal, setShowCatchEventModal] = useState(false)
+    const [latestCatchEvent, setLatestCatchEvent] = useState(null)
 
-    const [catchEventHistory, setCatchEventHistory] = useState([]);
-    const [showCatchEventModal, setShowCatchEventModal] = useState(false);
-    const [latestCatchEvent, setLatestCatchEvent] = useState(null);
-
-    const [isDetectingPlate, setIsDetectingPlate] = useState(false);
-    const [lastPlateResult, setLastPlateResult] = useState(null);
+    const [isDetectingPlate, setIsDetectingPlate] = useState(false)
+    const [lastPlateResult, setLastPlateResult] = useState(null)
 
     const [config, setConfig] = useState({
         maxFps: 25,
@@ -195,39 +213,12 @@ export default function SmartGateSystem({
         enableCatchEventAlert: true,
         syncMode: true,
         autoDetectPlate: true
-    });
+    })
 
     const {
         socket, isConnected, receivedFrame, setReceivedFrame,
         detections, arrival, status, lastError, inferenceMs, detectionCount
     } = useVideoSocket(serverUrl, roomId, config.maxFps);
-
-    // Cập nhật ref mỗi khi receivedFrame thay đổi
-    useEffect(() => {
-        receivedFrameRef.current = receivedFrame;
-    }, [receivedFrame]);
-
-    // chụp frame từ local video stream
-    const captureFrameAsBase64 = useCallback(() => {
-        if (!localVideoRef.current || !canvasRef.current || !isLocalStreaming) {
-            return null;
-        }
-
-        try {
-            const canvas = canvasRef.current;
-            const video = localVideoRef.current;
-            const context = canvas.getContext("2d");
-
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-            return canvas.toDataURL("image/jpeg", 0.8);
-        } catch (err) {
-            console.error("Lỗi khi chụp frame:", err);
-            return null;
-        }
-    }, [isLocalStreaming]);
 
     const captureAndDetectPlate = useCallback(async () => {
         if (!localVideoRef.current || !canvasRef.current || !isLocalStreaming) {
@@ -292,6 +283,7 @@ export default function SmartGateSystem({
         const getCameras = async () => {
             try {
                 const devices = await navigator.mediaDevices.enumerateDevices();
+                logVideoDevices(devices, 'initial enumeration');
                 const videoDevices = devices.filter(device => device.kind === 'videoinput');
                 setAvailableCameras(videoDevices.map((device, index) => ({
                     deviceId: device.deviceId,
@@ -307,58 +299,29 @@ export default function SmartGateSystem({
             }
         };
         getCameras();
+
+        const handleDeviceChange = async () => {
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                logVideoDevices(devices, 'devicechange');
+            } catch (error) {
+                console.error('Error enumerating cameras after devicechange:', error);
+            }
+        };
+        navigator.mediaDevices?.addEventListener?.('devicechange', handleDeviceChange);
+        return () => navigator.mediaDevices?.removeEventListener?.('devicechange', handleDeviceChange);
     }, []);
 
     useEffect(() => {
-        if (!isLocalStreaming) return;
-
-        const interval = setInterval(() => {
-            const frame = captureFrameAsBase64();
-            if (frame) {
-                frameBufferRef.current.push({
-                    timestamp: Date.now(),
-                    image: frame
-                });
-
-                if (frameBufferRef.current.length > maxFrameBufferSize) {
-                    frameBufferRef.current.shift();
-                }
-            }
-        }, 200);
-
-        return () => clearInterval(interval);
-    }, [isLocalStreaming, captureFrameAsBase64]);
-
-    useEffect(() => {
-        if (typeof Notification !== 'undefined') {
+        if ("Notification" in window) {
             setNotificationPermission(Notification.permission);
             if (Notification.permission === "granted") setNotificationsEnabled(true);
         }
     }, []);
 
-    // useEffect(() => {
-    //     console.log('run update backImage');
-
-    //     if (latestCatchEvent?.plateImage) {
-    //         setImageBack(`data:image/jpeg;base64,${latestCatchEvent.plateImage}`);
-    //     }
-    // }, [receivedFrame]);
-
-
-    // SỬA
     const runCatchEvent = useCallback(async (eventData) => {
         console.log('runCatchEvent triggered:', eventData);
 
-        // Chụp imageFront: Ảnh từ Camera Local (biển số xe)
-        const imageFront = captureFrameAsBase64();
-        console.log('imageFront (Camera Local - Biển số):', imageFront ? `✅ Có (${imageFront.substring(0, 30)}...)` : '❌ Không có');
-
-        // Chụp imageBack: Ảnh từ YOLO Stream (khuôn mặt lái xe - đang fetch liên tục)
-        // Sử dụng ref để lấy giá trị mới nhất của receivedFrame
-        const imageBackData = receivedFrameRef.current || null;
-        console.log('imageBackData (YOLO Stream - Face Recognition):', imageBackData ? `✅ Có (${imageBackData.substring(0, 30)}...)` : '❌ Không có');
-
-        // Detect biển số (nếu bật)
         let plateInfo = null;
         if (config.autoDetectPlate && isLocalStreaming) {
             console.log('Đang chụp ảnh và detect biển số...');
@@ -375,8 +338,6 @@ export default function SmartGateSystem({
             roomId: eventData.room_id || roomId,
             plate: plateInfo?.plate || null,
             plateImage: plateInfo?.image || null,
-            imageFront: imageFront,      // Ảnh từ camera local
-            imageBack: imageBackData,    // Ảnh từ YOLO processing
             rawData: eventData
         };
 
@@ -396,93 +357,9 @@ export default function SmartGateSystem({
             `Room: ${eventInfo.roomId}`;
 
         if (config.enableCatchEventAlert) {
-            const captureData = {
-                stationaryId: stationaryId,
-                message: alertMessage,
-                timestamp: eventInfo.fullTimestamp,
-                vehicleCount: eventInfo.vehicleCount,
-                vehicleTypes: vehicleTypes,
-                plateNumber: plateInfo?.plate || 'Không phát hiện',
-                inferenceTime: eventInfo.inferenceTime,
-                camera: parseInt(selectedCamera) + 1,
-                roomId: eventInfo.roomId,
-                detections: eventData.detections || [],
-                capturedAt: new Date().toISOString()
-            };
+            // bắt đc xe vào
+            alert(alertMessage);
 
-            console.log('============ SỰ KIỆN XE VÀO ============');
-            console.log('Thông tin:', {
-                timestamp: captureData.timestamp,
-                vehicleCount: captureData.vehicleCount,
-                vehicleTypes: captureData.vehicleTypes,
-                plateNumber: captureData.plateNumber,
-                inferenceTime: `${captureData.inferenceTime.toFixed(2)}ms`,
-                camera: captureData.camera,
-                roomId: captureData.roomId
-            });
-
-            // Gửi data lên backend
-            let formData = new FormData();
-            console.log('imageFront valid:', !!imageFront && imageFront.startsWith('data:image'));
-            console.log('imageBackData valid:', !!imageBackData && imageBackData.startsWith('data:image'));
-
-            // Chỉ convert sang Blob nếu có dữ liệu hợp lệ
-            const blobFront = (imageFront && imageFront.startsWith('data:image')) ? base64ToBlob(imageFront) : null;
-            const blobBack = (imageBackData && imageBackData.startsWith('data:image')) ? base64ToBlob(imageBackData) : null;
-
-            console.log('blobFront:', blobFront instanceof Blob ? `Blob(${blobFront.size} bytes)` : 'null');
-            console.log('blobBack:', blobBack instanceof Blob ? `Blob(${blobBack.size} bytes)` : 'null');
-
-            if (blobFront) formData.append("imageFront", blobFront, "front.jpg");
-            if (blobBack) formData.append("imageBack", blobBack, "back.jpg");
-            // Thêm các logic khác nếu cần
-
-            console.log('========================================');
-            console.log('Data đầy đủ:', captureData);
-            console.log('Ảnh: ', formData.get("imageFront") ? 'Có imageFront' : 'Không có imageFront', ', ', formData.get("imageBack") ? 'Có imageBack' : 'Không có imageBack');
-            formData.append("data", JSON.stringify(captureData));
-            console.log('========================================');
-
-            if (captureData.plateNumber === 'Không phát hiện' || captureData.plateNumber === 'unknown') {
-                toast.error(`Không phát hiện biển số`)
-                return;
-            }
-
-            // gửi reqest check ra vào
-            let response = await recognizePlateAutomatic(formData);
-            console.log('res: ', response);
-
-            if (!response) {
-                toast.error('Loi khong xac dinh')
-                return;
-            }
-
-            if (+response.EC === 1) {
-                toast.success(`${captureData.plateNumber} - ${response.EM} `)
-                await new Promise(resolve => setTimeout(resolve, 1000)); // chờ 1s trước khi tiếp tục
-                toast.info('Mời xe tiếp theo')
-                return;
-            }
-            else if (+response.EC === 2) {
-                toast.success(`${captureData.plateNumber} - ${response.EM} `)
-                toast.warning('Khách vãng lai. Hãy kiểm tra và thu phí thủ công - 5000VND.')
-                await new Promise(resolve => setTimeout(resolve, 7000)); // chờ 7s trước khi tiếp tục
-                toast.info('Mời xe tiếp theo')
-                return;
-            }
-            else if (+response.EC === 3) {
-                toast.success(`${captureData.plateNumber} - ${response.EM} `)
-                toast.warning('Khách vãng lai.')
-                await new Promise(resolve => setTimeout(resolve, 7000)); // chờ 7s trước khi tiếp tục
-                toast.info('Mời xe tiếp theo')
-                return;
-            }
-            else {
-                toast.error(` ${captureData.plateNumber} - ${response.EM} `)
-                return;
-            }
-
-            // showToast(`VÀO THÀNH CÔNG: ${vehicleTypes} ${plateText}`, 'success');
         }
 
         setShowCatchEventModal(true);
@@ -491,9 +368,7 @@ export default function SmartGateSystem({
             playVehicleArrivalSound();
         }
     }, [config.enableCatchEventAlert, config.enableSound, config.autoDetectPlate,
-        isLocalStreaming, roomId, selectedCamera, captureAndDetectPlate, captureFrameAsBase64]);
-    // BỎ receivedFrame khỏi dependencies vì nó thay đổi liên tục (mỗi frame mới từ YOLO)
-    // receivedFrame sẽ được đọc trực tiếp khi hàm chạy
+        isLocalStreaming, roomId, selectedCamera, captureAndDetectPlate]);
 
     const playVehicleArrivalSound = () => {
         try {
@@ -516,10 +391,83 @@ export default function SmartGateSystem({
         }
     };
 
+    const toggleNotifications = async () => {
+        if (!("Notification" in window)) {
+            alert("Browser này không hỗ trợ thông báo desktop");
+            return;
+        }
+        if (notificationPermission === "denied") {
+            alert("Thông báo đã bị từ chối. Vui lòng bật lại trong cài đặt browser.");
+            return;
+        }
+        if (!notificationsEnabled) {
+            const granted = await requestNotificationPermission();
+            if (granted) {
+                setNotificationsEnabled(true);
+                setNotificationPermission("granted");
+                showNotification("SmartGate Thông báo đã bật!", {
+                    body: "Bạn sẽ nhận được thông báo khi phát hiện xe"
+                });
+            } else {
+                setNotificationPermission(Notification.permission);
+            }
+        } else {
+            setNotificationsEnabled(false);
+        }
+    };
+
+    const playNotificationSound = () => {
+        if (!config.enableSound) return;
+        try {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            oscillator.frequency.value = 800;
+            oscillator.type = 'sine';
+            gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.5);
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.5);
+        } catch (e) {
+            console.warn("Could not play notification sound:", e);
+        }
+    };
+
     useEffect(() => {
         if (!arrival) return;
+
         runCatchEvent(arrival);
-    }, [arrival, runCatchEvent]);
+
+        if (notificationsEnabled) {
+            const vehicleTypes = arrival.detections?.map(d => d.class_name).join(", ") || "xe";
+            const message = `Phát hiện ${arrival.count} ${vehicleTypes} đang đến gần cổng!`;
+
+            const notification = showNotification("SmartGate - Xe đang tới!", {
+                body: message,
+                tag: "vehicle-arrival",
+            });
+
+            playNotificationSound();
+
+            const historyItem = {
+                id: Date.now(),
+                timestamp: new Date().toLocaleTimeString('vi-VN'),
+                message,
+                count: arrival.count,
+                detections: arrival.detections?.slice(0, 3) || []
+            };
+            setNotificationHistory(prev => [historyItem, ...prev.slice(0, 9)]);
+
+            if (notification) {
+                notification.onclick = () => {
+                    window.focus();
+                    notification.close();
+                };
+            }
+        }
+    }, [arrival, notificationsEnabled, config.enableSound, runCatchEvent]);
 
     useEffect(() => {
         if (socket && isConnected) {
@@ -534,19 +482,58 @@ export default function SmartGateSystem({
         }
     }, [socket, isConnected, roomId]);
 
-    const startLocalCamera = useCallback(async () => {
+    const startLocalCamera = useCallback(async (cameraIndexOverride) => {
         try {
-            const constraints = {
-                video: {
-                    deviceId: availableCameras.find(cam => cam.index === selectedCamera)?.deviceId || { exact: selectedCamera },
-                    width: { ideal: 1280, max: 1920 },
-                    height: { ideal: 720, max: 1080 },
-                    frameRate: { ideal: config.maxFps, max: 60 }
-                },
-                audio: false,
-            };
+            if (!navigator.mediaDevices?.getUserMedia) {
+                throw new Error('Trình duyệt không hỗ trợ truy cập camera');
+            }
 
-            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+            const cameraIndex = typeof cameraIndexOverride === 'string'
+                ? cameraIndexOverride
+                : selectedCamera;
+            const selectedDevice = availableCameras.find(cam => cam.index === cameraIndex);
+            const deviceId = selectedDevice?.deviceId?.trim();
+
+            // deviceId có thể rỗng trước khi người dùng cấp quyền camera. Không
+            // dùng index giao diện như "0" làm deviceId exact của trình duyệt.
+            const attempts = [];
+            if (deviceId) {
+                attempts.push({
+                    video: {
+                        deviceId: { exact: deviceId },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        frameRate: { ideal: config.maxFps }
+                    },
+                    audio: false,
+                });
+                attempts.push({ video: { deviceId: { ideal: deviceId } }, audio: false });
+            }
+            attempts.push({ video: true, audio: false });
+
+            let stream = null;
+            let lastCameraError = null;
+            for (const constraints of attempts) {
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    break;
+                } catch (cameraError) {
+                    lastCameraError = cameraError;
+                    console.warn('Camera constraint failed, trying fallback:', {
+                        name: cameraError.name,
+                        constraint: cameraError.constraint,
+                        message: cameraError.message,
+                    });
+                    if (cameraError.name === 'NotAllowedError' || cameraError.name === 'SecurityError') {
+                        throw cameraError;
+                    }
+                }
+            }
+            if (!stream) throw lastCameraError || new Error('Không tìm thấy camera khả dụng');
+
+            if (streamRef.current) {
+                streamRef.current.getTracks().forEach(track => track.stop());
+            }
             if (localVideoRef.current) {
                 localVideoRef.current.srcObject = stream;
                 streamRef.current = stream;
@@ -554,12 +541,55 @@ export default function SmartGateSystem({
                     console.log('Camera ready:', {
                         width: localVideoRef.current.videoWidth,
                         height: localVideoRef.current.videoHeight,
-                        camera: selectedCamera
+                        camera: cameraIndex,
+                        settings: stream.getVideoTracks()[0]?.getSettings?.()
                     });
                 };
             }
+            setSelectedCamera(cameraIndex);
             setIsLocalStreaming(true);
             setError(null);
+
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            logVideoDevices(devices, 'after camera permission');
+            const videoDevices = devices.filter(device => device.kind === 'videoinput');
+            const refreshedCameras = videoDevices.map((device, index) => ({
+                deviceId: device.deviceId,
+                label: device.label || `Camera ${index + 1}`,
+                index: index.toString()
+            }));
+            setAvailableCameras(refreshedCameras);
+
+            // Device order and IDs can change after permission is granted. If
+            // the browser initially opened an inactive OBS virtual camera,
+            // switch to DroidCam using its real deviceId.
+            const activeTrack = stream.getVideoTracks()[0];
+            const activeLabel = activeTrack?.label || '';
+            const droidCam = refreshedCameras.find(camera => /droidcam/i.test(camera.label));
+            if (/obs|virtual camera/i.test(activeLabel) && droidCam?.deviceId) {
+                console.info(`Switching inactive virtual camera "${activeLabel}" to "${droidCam.label}"`);
+                const droidStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        deviceId: { exact: droidCam.deviceId },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        frameRate: { ideal: config.maxFps }
+                    },
+                    audio: false,
+                });
+                stream.getTracks().forEach(track => track.stop());
+                stream = droidStream;
+                streamRef.current = droidStream;
+                if (localVideoRef.current) {
+                    localVideoRef.current.srcObject = droidStream;
+                }
+                setSelectedCamera(droidCam.index);
+                console.log('DroidCam ready:', {
+                    camera: droidCam.index,
+                    label: droidCam.label,
+                    settings: droidStream.getVideoTracks()[0]?.getSettings?.()
+                });
+            }
 
             if (config.syncMode && socket && isConnected) {
                 setTimeout(() => {
@@ -574,76 +604,76 @@ export default function SmartGateSystem({
 
     const stopLocalStream = useCallback(() => {
         if (streamRef.current) {
-            streamRef.current.getTracks().forEach(track => track.stop());
-            streamRef.current = null;
+            streamRef.current.getTracks().forEach(track => track.stop())
+            streamRef.current = null
         }
-        if (localVideoRef.current) localVideoRef.current.srcObject = null;
-        setIsLocalStreaming(false);
-        frameBufferRef.current = [];
+        if (localVideoRef.current) localVideoRef.current.srcObject = null
+        setIsLocalStreaming(false)
 
         if (config.syncMode) {
-            stopServerStream();
+            stopServerStream()
         }
-    }, [config.syncMode]);
+    }, [config.syncMode])
 
     const startServerStream = useCallback(() => {
         if (!socket || !isConnected) {
-            setError('Chưa kết nối đến server. Vui lòng kiểm tra kết nối.');
-            return;
+            setError('Chưa kết nối đến server. Vui lòng kiểm tra kết nối.')
+            return
         }
-        socket.emit('join', roomId);
+        socket.emit('join', roomId)
         setTimeout(() => {
             socket.emit('start_stream', {
-                room_id: roomId
-            });
-        }, 200);
-        setIsServerStreaming(true);
-        setError(null);
-    }, [socket, isConnected, roomId]);
+                room_id: roomId,
+                source: selectedCamera
+            })
+        }, 200)
+        setIsServerStreaming(true)
+        setError(null)
+    }, [socket, isConnected, roomId, selectedCamera])
 
     const stopServerStream = useCallback(() => {
-        if (!socket) return;
-        socket.emit('stop_stream', { room_id: roomId });
-        setIsServerStreaming(false);
-        setReceivedFrame(null);
-    }, [socket, roomId]);
+        if (!socket) return
+        socket.emit('stop_stream', { room_id: roomId })
+        setIsServerStreaming(false)
+        setReceivedFrame(null)
+    }, [socket, roomId])
 
     const handleCameraChange = useCallback(async (newCameraIndex) => {
-        setSelectedCamera(newCameraIndex);
+        setSelectedCamera(newCameraIndex)
 
         if (isLocalStreaming) {
-            stopLocalStream();
+            stopLocalStream()
             setTimeout(() => {
-                startLocalCamera();
-            }, 500);
+                startLocalCamera(newCameraIndex)
+            }, 500)
         }
 
         if (isServerStreaming && config.syncMode) {
-            stopServerStream();
+            stopServerStream()
             setTimeout(() => {
-                startServerStream();
-            }, 1000);
+                startServerStream()
+            }, 1000)
         }
-    }, [isLocalStreaming, isServerStreaming, config.syncMode, stopLocalStream, startLocalCamera, stopServerStream, startServerStream]);
+    }, [isLocalStreaming, isServerStreaming, config.syncMode, stopLocalStream, startLocalCamera, stopServerStream, startServerStream])
 
     useEffect(() => {
         if (detections && detections.length > 0) {
-            setTotalDetections(prev => prev + detections.length);
+            setTotalDetections(prev => prev + detections.length)
         }
-    }, [detections]);
+    }, [detections])
 
     useEffect(() => {
         if (arrival && arrival.inference_ms) {
-            setLastInferenceTime(arrival.inference_ms);
+            setLastInferenceTime(arrival.inference_ms)
         }
-    }, [arrival]);
+    }, [arrival])
 
     useEffect(() => {
         return () => {
-            stopServerStream();
-            stopLocalStream();
-        };
-    }, [stopServerStream, stopLocalStream]);
+            stopServerStream()
+            stopLocalStream()
+        }
+    }, [stopServerStream, stopLocalStream])
 
     const debugInfo = () => {
         const info = {
@@ -665,17 +695,16 @@ export default function SmartGateSystem({
             serverUrl: serverUrl,
             plateDetectionUrl: plateDetectionUrl,
             catchEvents: catchEventHistory.length,
-            lastPlate: lastPlateResult?.plate,
-            frameBufferSize: frameBufferRef.current.length
-        };
-        console.log('Debug Info:', info);
-        if (socket) {
-            socket.emit('app_ping', { test: true, timestamp: Date.now() });
-            socket.emit('join', roomId);
-            socket.emit('get_stream_status', { room_id: roomId });
+            lastPlate: lastPlateResult?.plate
         }
-        return info;
-    };
+        console.log('Debug Info:', info)
+        if (socket) {
+            socket.emit('app_ping', { test: true, timestamp: Date.now() })
+            socket.emit('join', roomId)
+            socket.emit('get_stream_status', { room_id: roomId })
+        }
+        return info
+    }
 
     const testCatchEvent = async () => {
         const mockEventData = {
@@ -872,7 +901,7 @@ export default function SmartGateSystem({
 
                 {showCatchEventModal && latestCatchEvent && (
                     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                        <div className="bg-white rounded-xl max-w-5xl w-full max-h-[90vh] overflow-y-auto">
+                        <div className="bg-white rounded-xl max-w-4xl w-full max-h-[90vh] overflow-y-auto">
                             <div className="p-6">
                                 <div className="flex items-center justify-between mb-4">
                                     <h3 className="text-xl font-bold text-slate-800">Xe Vào Phát Hiện!</h3>
@@ -886,31 +915,10 @@ export default function SmartGateSystem({
 
                                 <div className="grid md:grid-cols-2 gap-6">
                                     <div className="space-y-4">
-                                        <div>
-                                            <h4 className="font-semibold text-slate-700 mb-2 text-sm">Frame trước:</h4>
-                                            <div className="bg-slate-100 rounded-lg h-48 flex items-center justify-center border-2 border-slate-300 overflow-hidden">
-                                                {latestCatchEvent.frameBefore ? (
-                                                    <img src={latestCatchEvent.frameBefore} alt="Frame trước" className="w-full h-full object-cover" />
-                                                ) : (
-                                                    <div className="text-center text-slate-500">
-                                                        <div className="text-2xl mb-1">📷</div>
-                                                        <div className="text-xs">Không có</div>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        <div>
-                                            <h4 className="font-semibold text-slate-700 mb-2 text-sm">Frame sau:</h4>
-                                            <div className="bg-slate-100 rounded-lg h-48 flex items-center justify-center border-2 border-slate-300 overflow-hidden">
-                                                {latestCatchEvent.frameAfter ? (
-                                                    <img src={latestCatchEvent.frameAfter} alt="Frame sau" className="w-full h-full object-cover" />
-                                                ) : (
-                                                    <div className="text-center text-slate-500">
-                                                        <div className="text-2xl mb-1">📷</div>
-                                                        <div className="text-xs">Không có</div>
-                                                    </div>
-                                                )}
+                                        <div className="bg-slate-100 rounded-lg h-64 flex items-center justify-center border-2 border-slate-300">
+                                            <div className="text-center text-slate-500">
+                                                <div className="text-4xl mb-2">📷</div>
+                                                <div className="text-sm">Ảnh xe bắt được</div>
                                             </div>
                                         </div>
 
@@ -1224,5 +1232,5 @@ export default function SmartGateSystem({
                 </div>
             </div>
         </div>
-    );
+    )
 }

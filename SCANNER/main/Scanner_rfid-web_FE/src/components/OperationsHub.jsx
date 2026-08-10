@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Scan from './Scan';
-import SmartGateSystem3 from './auto/SmartGateSystem3';
+import SmartGateSystem3 from './auto/SmartGateSystem3_New';
 
 const tabStyle = (active) => ({
     border: 'none',
@@ -14,7 +14,10 @@ const tabStyle = (active) => ({
 
 const OperationsHub = () => {
     const [activeTab, setActiveTab] = useState('detect');
+    useEffect(() => {
+        console.log('activetab: ', activeTab);
 
+    }, [])
     return (
         <div className="container-fluid py-3">
             <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">

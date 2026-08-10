@@ -123,7 +123,13 @@ class StreamWorker(threading.Thread):
     def _init_capture(self):
         max_retries = 3
         for i in range(max_retries):
-            self.cap = cv2.VideoCapture(self.source)
+            # MSMF thường mở được camera nhưng sau đó lỗi OnReadSample khi
+            # chạy đồng thời với camera browser. DirectShow ổn định hơn trên
+            # Windows; URL/RTSP và hệ điều hành khác giữ backend mặc định.
+            if os.name == "nt" and isinstance(self.source, int):
+                self.cap = cv2.VideoCapture(self.source, cv2.CAP_DSHOW)
+            else:
+                self.cap = cv2.VideoCapture(self.source)
             if self.cap.isOpened():
                 self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 self.cap.set(cv2.CAP_PROP_FPS, config.max_fps)

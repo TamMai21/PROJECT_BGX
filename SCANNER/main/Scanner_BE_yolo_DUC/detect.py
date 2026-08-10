@@ -4,6 +4,7 @@ import base64
 import signal
 import atexit
 import logging
+from collections import deque
 from dataclasses import dataclass
 from typing import Optional, Dict, Any, List, Set
 
@@ -23,6 +24,14 @@ import function.helper as helper
 # Config & Constants
 # -----------------------
 
+def _frame_spatial_std(frame) -> float:
+    """Measure image detail without treating RGB channel differences as detail."""
+    if frame is None or not frame.size:
+        return 0.0
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    return float(gray.std())
+
+
 def _read_usable_camera_frame(cap, attempts=10):
     """Warm up camera and reject blank/solid-color frames."""
     last_frame = None
@@ -32,7 +41,7 @@ def _read_usable_camera_frame(cap, attempts=10):
             last_frame = frame
             # A real camera image has luminance/color variation. Solid blue or
             # black virtual-camera placeholders have a near-zero std deviation.
-            if float(frame.std()) >= 5.0:
+            if _frame_spatial_std(frame) >= 5.0:
                 return True, frame
         time.sleep(0.05)
     return False, last_frame
@@ -78,7 +87,7 @@ def get_default_camera():
                 if ret and frame is not None:
                     print(
                         f"✅ Successfully using camera index {cam_index} "
-                        f"({frame.shape[1]}x{frame.shape[0]}, std={frame.std():.1f})"
+                        f"({frame.shape[1]}x{frame.shape[0]}, spatial_std={_frame_spatial_std(frame):.1f})"
                     )
                     return str(cam_index)
                 else:
@@ -110,6 +119,17 @@ VEHICLE_CLASSES: Set[int] = {2, 3, 5, 7}
 ROI_POLY = np.array([[0, 0], [960, 0], [960, 540], [0, 540]], dtype=np.int32)
 ARRIVAL_COOLDOWN_SEC = float(os.getenv("ARRIVAL_COOLDOWN", "15.0"))
 MIN_BOX_AREA = int(os.getenv("MIN_BOX_AREA", "5000"))
+CLASS_CONFIDENCE = {
+    "bicycle": float(os.getenv("BICYCLE_CONF_THRES", "0.45")),
+    "car": float(os.getenv("CAR_CONF_THRES", "0.45")),
+    "motorcycle": float(os.getenv("MOTORCYCLE_CONF_THRES", "0.35")),
+    # COCO YOLO nano commonly confuses close-up motorcycle fronts with these
+    # large-vehicle classes, so require stronger evidence for them.
+    "bus": float(os.getenv("BUS_CONF_THRES", "0.65")),
+    "truck": float(os.getenv("TRUCK_CONF_THRES", "0.70")),
+}
+CLASSIFICATION_WINDOW = int(os.getenv("CLASSIFICATION_WINDOW", "8"))
+MIN_CONFIRM_FRAMES = int(os.getenv("MIN_CONFIRM_FRAMES", "5"))
 
 class Events:
     FRAME = "frame"
@@ -218,6 +238,7 @@ class StreamWorker(threading.Thread):
         self.frame_interval = 1.0 / config.max_fps
         self._last_arrival_ts = 0.0
         self._frame_count = 0
+        self._class_history = deque(maxlen=max(CLASSIFICATION_WINDOW, MIN_CONFIRM_FRAMES))
         logger.info(f"StreamWorker initialized with source type: {type(self.source).__name__}, value: {self.source}")
 
     def run(self):
@@ -235,21 +256,42 @@ class StreamWorker(threading.Thread):
             self._cleanup()
 
     def _init_capture(self):
-        max_retries = 3
-        for i in range(max_retries):
+        requested_source = self.source
+        candidate_sources = [requested_source]
+        if isinstance(requested_source, int):
+            candidate_sources.extend(index for index in range(4) if index != requested_source)
+
+        for candidate in candidate_sources:
             try:
-                logger.info(f"Attempt {i+1}/{max_retries}: Opening camera source: {self.source}")
+                logger.info(f"Opening camera source: {candidate}")
                 
                 # MSMF thường mở được camera nhưng sau đó không grab được
                 # frame. Dùng DirectShow cho cả index camera trên Windows.
                 if os.name == "nt":
-                    self.cap = cv2.VideoCapture(self.source, cv2.CAP_DSHOW)
+                    self.cap = cv2.VideoCapture(candidate, cv2.CAP_DSHOW)
                 else:
-                    self.cap = cv2.VideoCapture(self.source)
+                    self.cap = cv2.VideoCapture(candidate)
                 
                 if self.cap.isOpened():
                     self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                     self.cap.set(cv2.CAP_PROP_FPS, config.max_fps)
+                    usable, first_frame = _read_usable_camera_frame(self.cap, attempts=15)
+                    if not usable or first_frame is None:
+                        logger.warning(
+                            "Camera source %s opened but returned blank/solid frames; trying another source",
+                            candidate,
+                        )
+                        self.cap.release()
+                        self.cap = None
+                        continue
+                    self.source = candidate
+                    logger.info(
+                        "Usable frame from camera %s (%sx%s, std=%.1f)",
+                        candidate,
+                        first_frame.shape[1],
+                        first_frame.shape[0],
+                        _frame_spatial_std(first_frame),
+                    )
                     logger.info(f"✅ Camera opened successfully")
                     socketio.emit(Events.STATUS, {
                         "ok": True, 
@@ -261,10 +303,17 @@ class StreamWorker(threading.Thread):
                     logger.warning(f"Camera opened but not ready, retrying...")
             except Exception as e:
                 logger.error(f"Error opening camera: {e}")
+
+            if self.cap is not None:
+                self.cap.release()
+                self.cap = None
             
-            time.sleep(1)
+            time.sleep(0.2)
         
-        raise RuntimeError(f"Failed to open video source: {self.source}")
+        raise RuntimeError(
+            f"No usable camera found. Requested source {requested_source}; "
+            f"tried {candidate_sources}. Close apps using the camera or set VIDEO_SRC."
+        )
 
     def _process_frame(self) -> bool:
         assert self.cap is not None
@@ -281,9 +330,9 @@ class StreamWorker(threading.Thread):
                 frame.shape[1],
                 frame.shape[0],
                 float(frame.mean()),
-                float(frame.std()),
+                _frame_spatial_std(frame),
             )
-            if float(frame.std()) < 5.0:
+            if _frame_spatial_std(frame) < 5.0:
                 self._emit_error(
                     f"Camera source {self.source} returns a blank/solid-color frame; choose another VIDEO_SRC"
                 )
@@ -320,6 +369,13 @@ class StreamWorker(threading.Thread):
                 # Filter: chỉ lấy vehicle classes
                 if cls_id not in VEHICLE_CLASSES:
                     continue
+
+                # Different classes need different confidence thresholds. In
+                # particular, do not accept a weak truck/bus prediction from a
+                # close-up motorcycle front.
+                class_threshold = CLASS_CONFIDENCE.get(class_name, config.conf_threshold)
+                if conf < class_threshold:
+                    continue
                 
                 # Filter: bỏ box quá nhỏ
                 if area < MIN_BOX_AREA:
@@ -337,6 +393,22 @@ class StreamWorker(threading.Thread):
                     "area": area,
                 })
 
+        # A gate normally contains one approaching vehicle. Confirm its class
+        # over several frames before triggering business logic. This suppresses
+        # one-frame class jumps such as motorcycle -> truck.
+        best_detection = max(detections, key=lambda det: det["confidence"], default=None)
+        self._class_history.append(best_detection["class_name"] if best_detection else None)
+        stable_class = None
+        if best_detection is not None:
+            votes = sum(1 for name in self._class_history if name == best_detection["class_name"])
+            if votes >= MIN_CONFIRM_FRAMES:
+                stable_class = best_detection["class_name"]
+        confirmed_detections = (
+            [det for det in detections if det["class_name"] == stable_class]
+            if stable_class is not None
+            else []
+        )
+
         if self._frame_count == 1 or self._frame_count % 30 == 0:
             raw_count = len(result.boxes) if result.boxes is not None else 0
             logger.info(
@@ -346,12 +418,24 @@ class StreamWorker(threading.Thread):
                 infer_ms,
                 raw_count,
                 len(detections),
-                [det["class_name"] for det in detections],
+                [f'{det["class_name"]}:{det["confidence"]:.2f}' for det in detections],
             )
 
-        # Video YOLO phải là frame đã vẽ bounding box, không phải frame gốc.
+        # Draw only detections that passed our thresholds. result.plot() also
+        # draws rejected raw predictions and made false "truck" labels visible.
         try:
-            plotted = result.plot()
+            plotted = frame.copy()
+            for det in detections:
+                x1, y1, x2, y2 = det["bbox"]
+                is_confirmed = det["class_name"] == stable_class
+                color = (0, 200, 0) if is_confirmed else (0, 165, 255)
+                state = "confirmed" if is_confirmed else "checking"
+                label = f'{det["class_name"]} {det["confidence"]:.2f} ({state})'
+                cv2.rectangle(plotted, (x1, y1), (x2, y2), color, 2)
+                cv2.putText(
+                    plotted, label, (x1, max(20, y1 - 8)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 2,
+                )
             plotted = cv2.resize(plotted, (config.frame_width, config.frame_height))
             cv2.polylines(plotted, [ROI_POLY], isClosed=True, color=(0, 255, 255), thickness=2)
             cv2.putText(plotted, "ROI", tuple(ROI_POLY[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
@@ -370,12 +454,13 @@ class StreamWorker(threading.Thread):
             "inference_ms": round(infer_ms, 2),
             "detection_count": len(detections),
             "detections": detections,
+            "confirmed_class": stable_class,
         }, room=self.room)
 
         # ========================================
         # VEHICLE ARRIVAL EVENT (Debounced)
         # ========================================
-        relevant_detections = detections
+        relevant_detections = confirmed_detections
         
         if relevant_detections:
             now = time.time()
