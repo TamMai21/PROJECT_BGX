@@ -1,10 +1,10 @@
+# SCANNER/main/Scanner_BE_yolo_DUC/Dockerfile
 FROM python:3.12-slim
-
 
 WORKDIR /app
 
-# Cài đặt các dependencies hệ thống cần thiết
-RUN apt-get update && apt-get install -y \
+# Install system dependencies required for OpenCV, PyTorch, Git
+RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \
     libsm6 \
@@ -14,24 +14,17 @@ RUN apt-get update && apt-get install -y \
     git \
     && rm -rf /var/lib/apt/lists/*
 
-# Clone repo yolov5 về sẵn để torch.hub dùng local
+# Pre-clone YOLOv5 repository for offline torch.hub usage
 RUN git clone --depth 1 https://github.com/ultralytics/yolov5 /app/yolov5
 
-# Copy requirements.txt trước để tận dụng cache
 COPY requirement.txt .
 
-# Cài đặt PyTorch bản CPU nhẹ (tránh tải bản CUDA >2.5GB gây treo Docker)
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# Install PyTorch CPU variant to keep image size manageable
+RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu && \
+    pip install --no-cache-dir -r requirement.txt
 
-# Cài đặt các Python packages khác
-RUN pip install --no-cache-dir -r requirement.txt
-
-
-# Copy toàn bộ source code
 COPY . .
 
-# SmartGate hợp nhất: Socket.IO phát hiện xe + REST nhận diện biển số
 EXPOSE 8000
 
-# Chạy backend Python hợp nhất
 CMD ["python", "detect.py"]

@@ -1,9 +1,10 @@
+# SCANNER/main/Scanner_BE_yolo_DUC/Dockerfile.node
 FROM node:18-alpine
 
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm install --omit=dev
+RUN npm ci --omit=dev || npm install --omit=dev
 
 COPY src ./src
 

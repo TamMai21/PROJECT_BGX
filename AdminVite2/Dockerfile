@@ -1,25 +1,25 @@
-# AdminVite2/Dockerfile
-FROM node:18-alpine
+# AdminVite2 Multi-stage Dockerfile
+FROM node:18-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files
+# Copy package files & install dependencies
 COPY package*.json ./
+RUN npm ci || npm install
 
-# Install dependencies
-RUN npm install
-
-# Copy source code
+# Copy source and build
 COPY . .
-
-# Build the application
 RUN npm run build
 
-# Install serve to serve static files
+# Production Stage using lightweight serve
+FROM node:18-alpine AS runner
+
+WORKDIR /app
+
 RUN npm install -g serve
 
-# Expose port
+COPY --from=builder /app/dist ./dist
+
 EXPOSE 4000
 
-# Start the application
 CMD ["serve", "-s", "dist", "-l", "4000"]

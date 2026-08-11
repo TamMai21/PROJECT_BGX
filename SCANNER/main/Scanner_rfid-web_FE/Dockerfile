@@ -1,24 +1,22 @@
-FROM node:18-alpine
+# SCANNER/main/Scanner_rfid-web_FE Multi-stage Dockerfile
+FROM node:18-alpine AS builder
 
 WORKDIR /app
 
-# Copy package files
 COPY package*.json ./
+RUN npm ci || npm install
 
-# Install dependencies
-RUN npm install
-
-# Copy source code
 COPY . .
-
-# Build the application
 RUN npm run build
 
-# Install serve to serve static files
+FROM node:18-alpine AS runner
+
+WORKDIR /app
+
 RUN npm install -g serve
 
-# Expose port
+COPY --from=builder /app/build ./build
+
 EXPOSE 3002
 
-# Start the application
 CMD ["serve", "-s", "build", "-l", "3002"]
