@@ -180,6 +180,299 @@ git push -u origin final4
 
 ---
 
+## CÁCH CHẠY TOÀN BỘ
+
+Phần này hướng dẫn chạy dự án **thủ công trên Windows PowerShell**. Docker chỉ chạy MariaDB, MongoDB và Redis; các backend, frontend và Python AI chạy trực tiếp trên máy. Mỗi dịch vụ bên dưới phải mở trong **một cửa sổ Terminal riêng** và giữ Terminal đó hoạt động.
+
+### 1. Phần mềm cần cài
+
+- Node.js (khuyến nghị Node.js 20 hoặc 22) và npm.
+- Python 3.12.
+- Docker Desktop đang chạy.
+- Git.
+- Microsoft Visual C++ Redistributable nếu thư viện Python/OpenCV yêu cầu.
+- Expo Go trên điện thoại nếu chạy ứng dụng mobile bằng thiết bị thật.
+
+Kiểm tra phiên bản:
+
+```powershell
+node -v
+npm -v
+python --version
+docker --version
+```
+
+Tất cả lệnh dưới đây bắt đầu từ thư mục gốc:
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX"
+```
+
+Nếu project nằm ở nơi khác, thay đường dẫn trên bằng đường dẫn thực tế.
+
+### 2. Chạy MariaDB, MongoDB và Redis bằng Docker
+
+Chỉ cần chạy ba service cơ sở dữ liệu:
+
+```powershell
+docker compose -p bgx-final up -d db mongodb redis
+docker compose -p bgx-final ps
+```
+
+Cổng sử dụng:
+
+- MariaDB: `localhost:3307`
+- MongoDB: `localhost:27018`
+- Redis: `localhost:6379`
+
+Nếu Docker báo tên container đã tồn tại, không chạy lại `docker compose up`; khởi động các container có sẵn:
+
+```powershell
+docker start mariadb-server mongo-server redis-server
+```
+
+Kiểm tra nhanh Redis:
+
+```powershell
+docker exec -it redis-server redis-cli PING
+```
+
+Kết quả đúng là `PONG`.
+
+### 3. Cài dependencies Node.js lần đầu
+
+Mỗi thư mục Node.js có `package.json` riêng, vì vậy phải chạy `npm install` trong từng thư mục cần sử dụng:
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\Server"
+npm install
+
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\server_notification"
+npm install
+
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UserVite2"
+npm install
+
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\AdminVite2"
+npm install
+
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_rfid-web_FE"
+npm install
+
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\SCANNER_SERVICES_BE"
+npm install
+
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+npm install
+
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\VNPAY_SERVICES"
+npm install
+
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\Mobile_BGX"
+npm install
+```
+
+Các lệnh này chỉ cần chạy lần đầu, hoặc chạy lại khi `package.json`/`package-lock.json` thay đổi.
+
+### 4. Cài Python `Update_scan_v8` (cổng 5000)
+
+Python phải chạy trong virtual environment. Tạo `.venv` riêng cho `Update_scan_v8`:
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Update_scan_v8"
+python -m venv .venv
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m pip install onnx onnxruntime
+```
+
+Mỗi lần chạy lại service này:
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Update_scan_v8"
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python src\python_server.py
+```
+
+Kết quả mong đợi:
+
+```text
+Python PlateReader Server khởi động tại http://0.0.0.0:5000
+Model đã sẵn sàng. Server đang chạy.
+```
+
+Kiểm tra: [http://localhost:5000/health](http://localhost:5000/health).
+
+### 5. Cài Python SmartGate YOLO/Socket (cổng 8000)
+
+Service cổng 8000 import engine từ `Update_scan_v8`, nhưng sử dụng `.venv` riêng trong `Scanner_BE_yolo_DUC`. Vì vậy cần cài cả dependencies của SmartGate và dependencies nhận diện biển số vào môi trường này:
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+python -m venv .venv
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirement.txt
+python -m pip install -r "..\Update_scan_v8\requirements.txt"
+python -m pip install onnx onnxruntime
+```
+
+Mỗi lần chạy lại SmartGate:
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python detect.py
+```
+
+Kết quả mong đợi:
+
+```text
+Starting SmartGate on port 8000
+Running on http://127.0.0.1:8000
+```
+
+Kiểm tra: [http://localhost:8000/health](http://localhost:8000/health).
+
+### 6. Thứ tự mở các Terminal để chạy toàn bộ
+
+Sau khi đã cài dependencies và bật ba database, mở lần lượt các Terminal sau.
+
+#### Terminal 1 — Main API Server (cổng 1014)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\Server"
+npm start
+```
+
+Phải thấy MariaDB và MongoDB kết nối thành công.
+
+#### Terminal 2 — Notification Service (cổng 3001)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\server_notification"
+npm start
+```
+
+#### Terminal 3 — User Frontend (cổng 3000)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UserVite2"
+npm run dev
+```
+
+Truy cập [http://localhost:3000](http://localhost:3000).
+
+#### Terminal 4 — Admin Frontend (cổng 4000)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\AdminVite2"
+npm run dev
+```
+
+Truy cập [http://localhost:4000](http://localhost:4000).
+
+#### Terminal 5 — `Update_scan_v8` Plate Reader (cổng 5000)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Update_scan_v8"
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python src\python_server.py
+```
+
+#### Terminal 6 — SmartGate YOLO + Socket.IO (cổng 8000)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python detect.py
+```
+
+#### Terminal 7 — Auto Detect Node API (cổng 8386)
+
+Terminal này vẫn dùng thư mục `Scanner_BE_yolo_DUC`, nhưng chạy Node.js, không cần kích hoạt `.venv`:
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+npm start
+```
+
+Phải thấy:
+
+```text
+Server is running at http://localhost:8386
+Redis connected
+```
+
+#### Terminal 8 — RFID Backend (cổng 8385, WebSocket 8384)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\SCANNER_SERVICES_BE"
+npm start
+```
+
+Nếu dùng đầu đọc RFID thật, kiểm tra `RFID_SERIAL_PORT` trong `.env` đúng với cổng COM của máy, ví dụ `COM9`. Nếu không có đầu đọc, đặt:
+
+```env
+RFID_SERIAL_ENABLED=false
+```
+
+#### Terminal 9 — Scanner Web Frontend (cổng 3002)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_rfid-web_FE"
+npm start
+```
+
+Truy cập [http://localhost:3002](http://localhost:3002). Giao diện này chứa cả tab RFID Scan và Auto Detect.
+
+#### Terminal 10 — VNPay Service (cổng 8888, chỉ cần khi nạp tiền)
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\VNPAY_SERVICES"
+npm start
+```
+
+#### Terminal 11 — Mobile Expo (tùy chọn)
+
+Trước tiên cấu hình `Mobile_BGX/.env` theo IP LAN như phần hướng dẫn mobile bên dưới, sau đó chạy:
+
+```powershell
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\Mobile_BGX"
+npx expo start -c
+```
+
+### 7. Những service tối thiểu theo chức năng
+
+| Chức năng cần chạy | Service bắt buộc |
+|:---|:---|
+| Website User | Database + Server 1014 + UserVite2 3000 |
+| Website Admin | Database + Server 1014 + AdminVite2 4000 |
+| Thông báo mobile/realtime | MongoDB + Notification 3001 + Server 1014 |
+| RFID Scan | Database + Redis + Server 1014 + Update_scan_v8 5000 + RFID Backend 8385 + Scanner FE 3002 |
+| Auto Detect | Database + Redis + Server 1014 + Notification 3001 + Update_scan_v8 5000 + Python SmartGate 8000 + Auto API 8386 + Scanner FE 3002 |
+| Nạp tiền VNPay | Server 1014 + UserVite2/Mobile + VNPay 8888 |
+
+### 8. Dừng dịch vụ
+
+- Với các Terminal đang chạy Node/Python/Expo: nhấn `Ctrl+C` trong từng Terminal.
+- Dừng database Docker nhưng giữ dữ liệu:
+
+```powershell
+docker compose -p bgx-final stop db mongodb redis
+```
+
+- Chỉ dùng `docker compose down -v` khi thật sự muốn xóa cả volume và toàn bộ dữ liệu database.
+
+---
+
 ## 📱 6. Hướng Dẫn Chạy Ứng Dụng Mobile (`Mobile_BGX`)
 
 Ứng dụng di động được phát triển bằng **React Native + Expo**. Vì điện thoại (thiết bị thật hoặc máy ảo) **không thể dùng `localhost`** để kết nối tới server trên máy tính, bạn cần **cấu hình đúng địa chỉ IP nội bộ (LAN)**.

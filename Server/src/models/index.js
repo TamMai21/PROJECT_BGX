@@ -8,7 +8,15 @@ const process = require('process');
 const basename = path.basename(__filename);
 const env = process.env.NODE_ENV || 'development';
 // const config = require(__dirname + '/config/config.json')[env];
-const config = require(path.join(__dirname, '..', 'config', 'config.json'))[env];
+const fileConfig = require(path.join(__dirname, '..', 'config', 'config.json'))[env];
+const config = {
+  ...fileConfig,
+  host: process.env.DB_HOST || fileConfig.host,
+  port: Number(process.env.DB_PORT || fileConfig.port),
+  database: process.env.DB_DATABASE_NAME || fileConfig.database,
+  username: process.env.DB_USERNAME || fileConfig.username,
+  password: process.env.DB_PASSWORD || fileConfig.password,
+};
 
 // console.log("Current environment:", env);
 // console.log("Loaded config:", config);

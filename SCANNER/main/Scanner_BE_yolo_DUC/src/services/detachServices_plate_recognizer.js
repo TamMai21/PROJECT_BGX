@@ -7,6 +7,17 @@ const { trainFaceFromLocalImage, compareAndRemoveSimilarFace, checkCollectionExi
 const { time, log } = require('console');
 const { type, userInfo } = require('os');
 const { convertLicensePlateFormat } = require('../utils/convertImage');
+const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'http://localhost:1014';
+const PLATE_READER_URL = process.env.PLATE_READER_URL || 'http://localhost:5000';
+const recentAutomaticRequests = new Map();
+
+const hasActiveParkingPackage = (userInfo) => {
+    const activePackage = userInfo?.userData?.activePackage;
+    if (!activePackage) return false;
+    const validStatus = ['ACTIVE', 'APPROVED'].includes(String(activePackage.status || '').toUpperCase());
+    const expiresAt = activePackage.expiresAt ? new Date(activePackage.expiresAt) : null;
+    return validStatus && expiresAt instanceof Date && !Number.isNaN(expiresAt.getTime()) && expiresAt >= new Date();
+};
 
 const recognizePlate2 = async (req, res) => {
     try {
@@ -24,17 +35,59 @@ const recognizePlate2 = async (req, res) => {
         const captureDataString = req.body.data;
         const dataFromFe = JSON.parse(captureDataString);
 
+        // Chan cung mot su kien Socket bi gui lap trong vai giay.
+        const preliminaryPlate = convertLicensePlateFormat(dataFromFe?.plateNumber);
+        const preliminaryKey = `${preliminaryPlate}-${dataFromFe?.stationaryId}`;
+        const previousRequestAt = recentAutomaticRequests.get(preliminaryKey) || 0;
+        if (Date.now() - previousRequestAt < 10000) {
+            console.log(`Duplicate automatic event ignored: ${preliminaryKey}`);
+            return res.status(200).json({
+                EM: 'Su kien trung lap da duoc bo qua',
+                EC: 2,
+                DT: { duplicate: true, licensePlate: preliminaryPlate }
+            });
+        }
+        recentAutomaticRequests.set(preliminaryKey, Date.now());
+
+        // recognize-plate luon xac nhan bien so bang Update_scan_v8 (port 5000).
+        let plateFromUpdateScan = preliminaryPlate;
+        try {
+            const plateForm = new FormData();
+            plateForm.append('image', fs.createReadStream(data.frontImagePath));
+            const plateResponse = await axios.post(`${PLATE_READER_URL}/detect`, plateForm, {
+                headers: plateForm.getHeaders(),
+                timeout: 60000,
+                maxBodyLength: Infinity
+            });
+            if (+plateResponse?.data?.EC !== 1 || !plateResponse?.data?.plate) {
+                return res.status(200).json({
+                    EM: 'Update_scan_v8 khong nhan dien duoc bien so',
+                    EC: -1,
+                    DT: plateResponse?.data || []
+                });
+            }
+            plateFromUpdateScan = convertLicensePlateFormat(plateResponse.data.plate);
+            console.log(`Update_scan_v8 (5000) detected plate: ${plateFromUpdateScan}`);
+        } catch (plateServiceError) {
+            console.error('Update_scan_v8 (5000) error:', plateServiceError.message);
+            return res.status(502).json({
+                EM: 'Khong ket noi duoc Update_scan_v8 tai port 5000',
+                EC: -1,
+                DT: []
+            });
+        }
+
         // ============================================
         // BƯỚC 2: TÌM USER QUA BIỂN SỐ
         // ============================================
         console.log('🔍 Tìm thông tin user qua biển số...');
         // console.log('data from FE:', dataFromFe);
 
-        const licensePlate = convertLicensePlateFormat(dataFromFe?.plateNumber);
-        if (licensePlate === 'unknow') {
+        const licensePlate = plateFromUpdateScan;
+        if (licensePlate === 'unknow' || !/^\d{2}[a-z0-9]{1,2}\d{4,6}$/i.test(licensePlate)) {
             console.log('❌ Biển số nhận diện được là "unknow", dừng xử lý.');
-            return res.status(510).json({
-                EM: 'Error at recognizePlate',
+            return res.status(200).json({
+                EM: `Biá»ƒn sá»‘ khÃ´ng há»£p lá»‡: ${dataFromFe?.plateNumber || 'unknown'}`,
                 EC: -1,
                 DT: []
             });
@@ -45,7 +98,7 @@ const recognizePlate2 = async (req, res) => {
         let userInfo = null;
 
         try {
-            const userResponse = await axios.post('https://bgx-server.onrender.com/api/user/findByLicensePlate', {
+            const userResponse = await axios.post(`${MAIN_SERVER_URL}/api/user/findByLicensePlate`, {
                 licensePlate: licensePlate
             }, {
                 headers: {
@@ -161,33 +214,8 @@ const recognizePlate2 = async (req, res) => {
 
             console.log(`⏱️ Thời gian đỗ: ${hours} giờ - Phí: ${parkingFee} VNĐ`);
 
-            // RA.5: Trừ tiền xe RA (4000 VND cố định) nếu có user
-            if (userInfo) {
-                console.log(`💰 Trừ tiền xe RA: ${parkingFee} VNĐ...`);
-                try {
-                    await axios.post('https://bgx-server.onrender.com/api/user/deductEwallet', {
-                        userCode: userInfo?.data?.DT?.userData?.userCode,
-                        plate: licensePlate,
-                        amount: parkingFee
-                    }, {
-                        headers: {
-                            Origin: 'http://localhost:8385',
-                            'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
-                        }
-                    });
-                    console.log('💰 Trừ tiền xe RA: Thành công ✅');
-                } catch (deductError) {
-                    console.log('⚠️ Không trừ được tiền xe RA');
-                    return res.status(503).json({
-                        EM: 'Error at recognizePlate',
-                        EC: -1,
-                        DT: []
-                    });
-                }
-            } else {
-                console.log('⚠️ Khách vãng lai - Không trừ tiền xe RA');
-            }
+            // RA.5: Phi da duoc xu ly mot lan khi xe VAO. Xe RA khong tru tien.
+            console.log('💰 Xe RA - Không trừ tiền (đã thanh toán khi xe vào)');
 
             // RA.6: Xóa Redis
             await redis.del(uid);
@@ -199,7 +227,7 @@ const recognizePlate2 = async (req, res) => {
             // RA.8: Cập nhật số chỗ đỗ (tăng)
             console.log('📊 Cập nhật số chỗ đỗ (tăng)...');
             try {
-                await axios.post('https://bgx-server.onrender.com/api/parking-lot/change-slot', {
+                await axios.post(`${MAIN_SERVER_URL}/api/parking-lot/change-slot`, {
                     parkingLotId: stationCode,
                     type: 'OUT'
                 }, {
@@ -226,7 +254,7 @@ const recognizePlate2 = async (req, res) => {
 
             console.log('📝 Lưu lịch sử RA...');
             try {
-                const historyResponse = await axios.post('https://bgx-server.onrender.com/api/employee/handleSaveInOutHistory/', {
+                const historyResponse = await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
                     licensePlate: licensePlate,
                     userCode: userInfo ? userInfo?.userData?.userCode : `${licensePlate}`,
                     timeIn: recordData.timeIn,
@@ -273,8 +301,9 @@ const recognizePlate2 = async (req, res) => {
                         timeIn: recordData.timeIn,
                         timeOut: timeOut.toISOString(),
                         parkingDuration: `${hours} giờ`,
-                        totalFee: parkingFee,  // ✅ Tổng phí = 4000 VND cố định
-                        parkingFee: parkingFee, // ✅ Phí đỗ xe
+                        totalFee: recordData.amountPaid ?? parkingFee,
+                        parkingFee: recordData.amountPaid ?? parkingFee,
+                        paymentMethod: recordData.paymentMethod || 'Tiền mặt / QR',
                         // isTheSamePerson: responseRecognizeFace.success,
                         plateMatch: true,
                         faceMatch: true,
@@ -293,8 +322,9 @@ const recognizePlate2 = async (req, res) => {
                     timeIn: recordData.timeIn,
                     timeOut: timeOut.toISOString(),
                     parkingDuration: `${hours} giờ`,
-                    totalFee: parkingFee,  // ✅ Tổng phí = 4000 VND cố định
-                    parkingFee: parkingFee, // ✅ Phí đỗ xe
+                    totalFee: recordData.amountPaid ?? parkingFee,
+                    parkingFee: recordData.amountPaid ?? parkingFee,
+                    paymentMethod: recordData.paymentMethod || 'Ví điện tử',
                     isTheSamePerson: responseRecognizeFace.success,
                     plateMatch: true,
                     faceMatch: true,
@@ -356,7 +386,7 @@ const recognizePlate2 = async (req, res) => {
             const vehicleData = {
                 licensePlate,
                 uid,
-                userCode: userInfo ? userInfo?.data?.DT?.userData?.userCode : "KHACH VANG LAI",
+                userCode: userInfo ? userInfo?.userData?.userCode : "KHACH VANG LAI",
                 timeIn: timeInNow,
                 frontImagePath: data.frontImagePath,
                 backImagePath: data.backImagePath,
@@ -372,10 +402,11 @@ const recognizePlate2 = async (req, res) => {
             let responseDeduct = { status: 200 };
             console.log('userCode');
 
-            if (userInfo) {
+            const isPackageActive = hasActiveParkingPackage(userInfo);
+            if (userInfo && !isPackageActive) {
                 console.log('💰 Trừ tiền vào cửa (4000 VNĐ)...');
                 try {
-                    responseDeduct = await axios.post('https://bgx-server.onrender.com/api/user/deductEwallet', {
+                    responseDeduct = await axios.post(`${MAIN_SERVER_URL}/api/user/deductEwallet`, {
                         userCode: userInfo?.userData?.userCode,
                         amount: 4000
                     }, {
@@ -390,14 +421,23 @@ const recognizePlate2 = async (req, res) => {
                     console.log('⚠️ Không trừ được tiền - Khách vãng lai hoặc lỗi');
                     responseDeduct.status = 400;
                 }
+            } else if (isPackageActive) {
+                responseDeduct = { status: 200, packageUsed: true };
+                console.log(`🎫 Gói hội viên đang hoạt động (${userInfo?.userData?.activePackage?.packageName || 'Gói giữ xe'}) - miễn phí lượt vào`);
             } else {
                 console.log('⚠️ Khách vãng lai - Không trừ tiền');
             }
 
+            vehicleData.amountPaid = isPackageActive ? 0 : 4000;
+            vehicleData.paymentMethod = isPackageActive
+                ? (userInfo?.userData?.activePackage?.packageName || 'Gói hội viên')
+                : (userInfo ? 'Ví điện tử' : 'Tiền mặt / QR');
+            await redis.set(uid, JSON.stringify(vehicleData));
+
             // VÀO.5: Cập nhật số chỗ đỗ (giảm)
             console.log('📊 Cập nhật số chỗ đỗ (giảm)...');
             try {
-                await axios.post('https://bgx-server.onrender.com/api/parking-lot/change-slot', {
+                await axios.post(`${MAIN_SERVER_URL}/api/parking-lot/change-slot`, {
                     parkingLotId: stationCode,
                     type: 'IN'
                 }, {
@@ -424,7 +464,7 @@ const recognizePlate2 = async (req, res) => {
 
             console.log('📝 Lưu lịch sử VÀO...');
             try {
-                const historyResponse = await axios.post('https://bgx-server.onrender.com/api/employee/handleSaveInOutHistory/', {
+                const historyResponse = await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
                     licensePlate: licensePlate,
                     userCode: userInfo ? userInfo?.userData?.userCode : `${licensePlate}`,
                     timeIn: timeInNow,
@@ -467,6 +507,8 @@ const recognizePlate2 = async (req, res) => {
                         uid,
                         userInfo: 'Khách vãng lai',
                         timeIn: timeInNow,
+                        amount: 4000,
+                        paymentMethod: 'Tiền mặt / QR',
                         // isSavingFaceSuccess: responseSaveFaceImage.success,
                         // deducted: responseDeduct.status === 200,
                         // amount: 4000,
@@ -485,7 +527,9 @@ const recognizePlate2 = async (req, res) => {
                     timeIn: timeInNow,
                     isSavingFaceSuccess: responseSaveFaceImage.success,
                     deducted: responseDeduct.status === 200,
-                    amount: 4000,
+                    amount: isPackageActive ? 0 : 4000,
+                    paymentMethod: vehicleData.paymentMethod,
+                    packageName: isPackageActive ? userInfo?.userData?.activePackage?.packageName : null,
                     dataUser: dataVehicleAndPeople
                 }
             });
@@ -543,7 +587,7 @@ const recognizePlate = async (req, res) => {
 
         // userInfo
         // Thay đổi từ params sang truyền userCode vào URL
-        let userInfo = await axios.post('https://bgx-server.onrender.com/api/user/infomation', {
+        let userInfo = await axios.post(`${MAIN_SERVER_URL}/api/user/infomation`, {
             userCode: data?.uid  // Gửi userCode trong body
         }, {
             headers: {
@@ -612,7 +656,7 @@ const recognizePlate = async (req, res) => {
                 // console.log('responseSaveFaceImage: ', responseSaveFaceImage);
 
                 // goi su kien tru tien o day
-                const responseDeduct = await axios.post('https://bgx-server.onrender.com/api/user/deductEwallet', {
+                const responseDeduct = await axios.post(`${MAIN_SERVER_URL}/api/user/deductEwallet`, {
                     userCode: data?.uid,
                     amount: 4000
                 }, {
@@ -628,7 +672,7 @@ const recognizePlate = async (req, res) => {
                 dataVehicleAndPeople.type = 'IN'
                 dataVehicleAndPeople.stationId = req.body.stationCode
 
-                const responseChangeCapacity = await axios.post('https://bgx-server.onrender.com/api/parking-lot/change-slot', {
+                const responseChangeCapacity = await axios.post(`${MAIN_SERVER_URL}/api/parking-lot/change-slot`, {
                     parkingLotId: dataVehicleAndPeople.stationId,
                     type: 'IN'
                 }, {
@@ -654,7 +698,7 @@ const recognizePlate = async (req, res) => {
                 console.log('log before save history: ', dataVehicleAndPeople);
 
                 // LƯU LỊCH SỬ VÀO
-                const responseSaveHistory = await axios.post('https://bgx-server.onrender.com/api/employee/handleSaveInOutHistory/', {
+                const responseSaveHistory = await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
                     userData: dataVehicleAndPeople
                 }, {
                     headers: {
@@ -720,7 +764,7 @@ const recognizePlate = async (req, res) => {
                     // xóa db trong redis vì đã ra
                     await redis.del(resultKey);
                     // LƯU LỊCH SỬ RA
-                    const responseSaveHistory = await axios.post('https://bgx-server.onrender.com/api/employee/handleSaveInOutHistory/', {
+                    const responseSaveHistory = await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
                         userData: dataVehicleAndPeople
                     }, {
                         headers: {
@@ -730,7 +774,7 @@ const recognizePlate = async (req, res) => {
                         }
                     });
 
-                    const responseChangeCapacity = await axios.post('https://bgx-server.onrender.com/api/parking-lot/change-slot', {
+                    const responseChangeCapacity = await axios.post(`${MAIN_SERVER_URL}/api/parking-lot/change-slot`, {
                         parkingLotId: dataVehicleAndPeople.stationId,
                         type: 'OUT'
                     }, {

@@ -57,6 +57,10 @@ export const recognizePlateAutomatic = async (data) => {
     return await axiosAuto.post('/recognize-plate', data);
   } catch (error) {
     console.error('Lỗi tại recognizePlateAutomatic:', error);
-    throw error;
+    return error?.response?.data || {
+      EC: -1,
+      EM: error?.message || 'Auto Detect backend connection failed',
+      DT: []
+    };
   }
 };

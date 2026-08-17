@@ -184,6 +184,16 @@ const liveRecognition = async (req, res) => {
     }
 };
 
+const findUserByLicensePlate = async (req, res) => {
+    const { licensePlate } = req.body;
+    if (!licensePlate) {
+        return res.status(400).json({ EC: -1, EM: "Missing licensePlate", DT: null });
+    }
+
+    const response = await vehicleServices.findUserByLicensePlate(licensePlate);
+    return res.status(response.EC === -1 ? 500 : 200).json(response);
+};
+
 module.exports = {
     registerVehicle,
     recognizePlate,
@@ -191,5 +201,6 @@ module.exports = {
     getVehiclesByUserCode,
     deleteVehicle,
     updateVehicle,
-    liveRecognition
-};
+    liveRecognition,
+    findUserByLicensePlate
+};

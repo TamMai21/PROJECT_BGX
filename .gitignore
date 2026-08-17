@@ -21,3 +21,6 @@ build/
 # Bỏ file môi trường
 .env
 .env.local
+# Python virtual environments
+**/.venv/
+**/venv/

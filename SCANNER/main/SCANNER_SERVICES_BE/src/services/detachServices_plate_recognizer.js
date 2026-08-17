@@ -7,44 +7,36 @@ const { trainFaceFromLocalImage, compareAndRemoveSimilarFace } = require('./exec
 const { time } = require('console');
 const { type } = require('os');
 const normalizePlate = (str) => (str || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+const DETACH_SERVICE_URL = process.env.DETACH_SERVICE_URL || 'http://localhost:5000';
 
 const recognizePlateDetachYolo = async (backImagePath) => {
     if (!backImagePath || !fs.existsSync(backImagePath)) return null;
     try {
-        console.log('🔄 Đang thử nhận diện biển số bằng Local Detach service (Port 5000)...');
+        console.log('🔄 Đang nhận diện biển số bằng Update_scan_v8:', DETACH_SERVICE_URL);
         const formData = new FormData();
         formData.append('image', fs.createReadStream(backImagePath));
-        
-        const yoloUrls = [
-            'http://localhost:5000/detect',
-            'http://127.0.0.1:5000/detect',
-            'http://scanner_vision:5000/detect'
-        ];
-        for (const url of yoloUrls) {
-            try {
-                const res = await axios.post(url, formData, {
-                    headers: formData.getHeaders(),
-                    timeout: 5000
-                });
-                const detectedPlate = res.data?.plate || res.data?.DT?.plate;
-                if (detectedPlate && detectedPlate !== 'unknown') {
-                    const cleanedPlate = normalizePlate(detectedPlate);
-                    const detectedVehicleType = res.data?.vehicle?.type || res.data?.DT?.vehicle?.type || 'Xe máy';
-                    console.log(`✅ Detach Local 5000 (${url}) nhận diện THÀNH CÔNG biển số:`, detectedPlate, `[${detectedVehicleType}] -> Chuẩn hóa:`, cleanedPlate);
-                    return {
-                        plate: cleanedPlate || detectedPlate,
-                        rawPlate: detectedPlate,
-                        confidence: 0.9,
-                        vehicle: { type: detectedVehicleType, score: 0.9 },
-                        timestamp: new Date().toISOString()
-                    };
-                }
-            } catch (err) {
-                // Tiếp tục thử URL tiếp theo
-            }
+
+        const url = `${DETACH_SERVICE_URL.replace(/\/$/, '')}/detect`;
+        const res = await axios.post(url, formData, {
+            headers: formData.getHeaders(),
+            timeout: 15000
+        });
+        const detectedPlate = res.data?.plate || res.data?.DT?.plate;
+        if (detectedPlate && detectedPlate !== 'unknown') {
+            const cleanedPlate = normalizePlate(detectedPlate);
+            const detectedVehicleType = res.data?.vehicle?.type || res.data?.DT?.vehicle?.type || 'Xe máy';
+            const confidence = res.data?.vehicle?.score || res.data?.DT?.vehicle?.score || 0.9;
+            console.log(`✅ Update_scan_v8 (${url}) nhận diện THÀNH CÔNG biển số:`, detectedPlate, `[${detectedVehicleType}] -> Chuẩn hóa:`, cleanedPlate);
+            return {
+                plate: cleanedPlate || detectedPlate,
+                rawPlate: detectedPlate,
+                confidence,
+                vehicle: { type: detectedVehicleType, score: confidence },
+                timestamp: new Date().toISOString()
+            };
         }
     } catch (err) {
-        console.log('⚠️ Lỗi Detach service Port 5000:', err.message);
+        console.log('⚠️ Lỗi Update_scan_v8:', err.message);
     }
     return null;
 };
@@ -87,7 +79,7 @@ const recognizePlate = async (req, res) => {
         let response = {};
 
         // BƯỚC 1: Ưu tiên số 1: Nhận diện biển số xe bằng Local Detach Service (Port 5000)
-        console.log('🚀 [BƯỚC 1] Đang ưu tiên nhận diện bằng Local Detach Service (Port 5000)...');
+        console.log('🚀 [BƯỚC 1] Đang ưu tiên nhận diện bằng Update_scan_v8...');
         if (data.backImagePath) {
             const detachResult = await recognizePlateDetachYolo(data.backImagePath);
             if (detachResult) {
@@ -98,7 +90,7 @@ const recognizePlate = async (req, res) => {
 
         // BƯỚC 2: Dự phòng (Fallback): Gọi Plate Recognizer Cloud API nếu Port 5000 chưa nhận diện được
         if (!dataDetached || dataDetached.length === 0) {
-            console.log('🌐 [BƯỚC 2] Port 5000 chưa tìm thấy biển số. Chuyển sang Plate Recognizer Cloud API...');
+            console.log('🌐 [BƯỚC 2] Update_scan_v8 chưa tìm thấy biển số. Chuyển sang Plate Recognizer Cloud API...');
             response = await recognizePlateExecutor(data);
             dataDetached = response?.DT?.results || [];
 
@@ -340,7 +332,7 @@ const recognizePlate = async (req, res) => {
 
                 // GỬI THÔNG BÁO TỚI NGƯỜI DÙNG QUA server_notification (Port 3001)
                 if (userInfo && (userInfo.userCode || userInfo.userId)) {
-                    const notiUrls = ['http://server_notification:3001/api/notifications', 'http://localhost:3001/api/notifications'];
+                    const notiUrls = [`${process.env.NOTIFICATION_URL || 'http://localhost:3001'}/api/notifications`];
                     const targetUserCode = userInfo.userCode || String(userInfo.userId);
                     for (const notiUrl of notiUrls) {
                         try {
@@ -454,7 +446,7 @@ const recognizePlate = async (req, res) => {
 
                     // GỬI THÔNG BÁO TỚI NGƯỜI DÙNG QUA server_notification (Port 3001)
                     if (userInfo && (userInfo.userCode || userInfo.userId)) {
-                        const notiUrls = ['http://server_notification:3001/api/notifications', 'http://localhost:3001/api/notifications'];
+                        const notiUrls = [`${process.env.NOTIFICATION_URL || 'http://localhost:3001'}/api/notifications`];
                         const targetUserCode = userInfo.userCode || String(userInfo.userId);
                         for (const notiUrl of notiUrls) {
                             try {

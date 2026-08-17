@@ -1,9 +1,11 @@
 import os
+import sys
 import time
 import base64
 import signal
 import atexit
 import logging
+import threading
 from dataclasses import dataclass
 from typing import Optional, Dict, Any, List, Set
 
@@ -15,9 +17,19 @@ from flask_socketio import SocketIO, emit
 from ultralytics import YOLO
 from flask_socketio import join_room
 from flask import request
+from flask_cors import CORS
 
 import function.utils_rotate as utils_rotate
 import function.helper as helper
+
+# Dùng engine nhận diện biển số mới từ Update_scan_v8, không còn phụ thuộc YOLOv5.
+_CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+_UPDATE_SCAN_DIR = os.path.abspath(os.path.join(_CURRENT_DIR, "..", "Update_scan_v8"))
+_UPDATE_SCAN_SRC = os.path.join(_UPDATE_SCAN_DIR, "src")
+if _UPDATE_SCAN_SRC not in sys.path:
+    sys.path.insert(0, _UPDATE_SCAN_SRC)
+
+from license_plate_reader import LicensePlateReader
 
 # -----------------------
 # Config & Constants
@@ -71,7 +83,7 @@ def get_default_camera():
 class StreamConfig:
     model_path: str = os.getenv("YOLO_MODEL", "yolov8n.pt")
     default_source: str = os.getenv("VIDEO_SRC", get_default_camera())
-    conf_threshold: float = float(os.getenv("CONF_THRES", "0.25"))
+    conf_threshold: float = float(os.getenv("CONF_THRES", "0.4")) # 0.25 m ac dinh
     iou_threshold: float = float(os.getenv("IOU_THRES", "0.45"))
     max_fps: int = int(os.getenv("MAX_FPS", "25"))
     frame_width: int = int(os.getenv("FRAME_WIDTH", "960"))
@@ -101,18 +113,28 @@ logger = logging.getLogger("smartgate")
 # Flask & Socket.IO
 # -----------------------
 app = Flask(__name__)
+CORS(
+    app,
+    # Dich vu nhan dien chay noi bo, khong dung cookie. Cho phep frontend
+    # truy cap khi mo bang localhost, 127.0.0.1 hoac dia chi IP trong LAN.
+    resources={r"/*": {"origins": "*"}},
+    methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
+    supports_credentials=False,
+    send_wildcard=True,
+)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "secret-stream-key")
 socketio = SocketIO(
     app,
-    cors_allowed_origins="*",
+    cors_allowed_origins=["http://localhost:3002", "http://127.0.0.1:3002"],
     async_mode="threading",
     ping_timeout=60,
     ping_interval=25,
 )
 
 _model: Optional[YOLO] = None
-_plate_detector = None
 _plate_reader = None
+_plate_reader_lock = threading.Lock()
 
 def get_model() -> YOLO:
     global _model
@@ -122,14 +144,24 @@ def get_model() -> YOLO:
     return _model
 
 
-def get_plate_models():
-    global _plate_detector, _plate_reader
-    if _plate_detector is None:
-        logger.info("Loading plate detection models from local yolov5 weights")
-        _plate_detector = torch.hub.load('yolov5', 'custom', path='model/LP_detector.pt', source='local')
-        _plate_reader = torch.hub.load('yolov5', 'custom', path='model/LP_ocr.pt', source='local')
-        _plate_reader.conf = 0.60
-    return _plate_detector, _plate_reader
+def get_plate_reader() -> LicensePlateReader:
+    global _plate_reader
+    if _plate_reader is None:
+        with _plate_reader_lock:
+            if _plate_reader is None:
+                vehicle_model = os.path.join(_UPDATE_SCAN_DIR, "yolov8n.onnx")
+                plate_model = os.path.join(_UPDATE_SCAN_DIR, "plate_model.onnx")
+                logger.info("Loading Update_scan_v8 ONNX plate reader")
+                logger.info("Vehicle model: %s", vehicle_model)
+                logger.info("Plate model: %s", plate_model)
+                _plate_reader = LicensePlateReader(
+                    vehicle_model_path=vehicle_model,
+                    plate_model_path=plate_model,
+                    vehicle_conf=0.30,
+                    plate_conf=0.25,
+                    ocr_conf=0.10,
+                )
+    return _plate_reader
 
 # -----------------------
 # Utilities
@@ -168,8 +200,6 @@ def parse_camera_source(source: str) -> Any:
 # -----------------------
 # Streaming Worker
 # -----------------------
-import threading
-
 class StreamWorker(threading.Thread):
     def __init__(self, source: str, room: Optional[str] = None):
         super().__init__(daemon=True)
@@ -296,7 +326,9 @@ class StreamWorker(threading.Thread):
             }, room=self.room)
 
             # VEHICLE ARRIVAL EVENT
-            relevant_detections = [det for det in detections if det["class_id"] in [2, 3]]
+            # `detections` đã được lọc theo VEHICLE_CLASSES ở trên; dùng toàn bộ
+            # car/motorcycle/bus/truck để không bỏ mất sự kiện xe vào.
+            relevant_detections = detections
             if relevant_detections:
                 now = time.time()
                 if (now - self._last_arrival_ts) >= ARRIVAL_COOLDOWN_SEC:
@@ -320,6 +352,12 @@ class StreamWorker(threading.Thread):
                             "inference_ms": round(infer_ms, 2),
                         },
                         room=self.room,
+                    )
+                    logger.info(
+                        "Vehicle arrival emitted room=%s classes=%s count=%d",
+                        self.room,
+                        vehicle_types,
+                        len(relevant_detections),
                     )
                     self._last_arrival_ts = now
         except Exception as e:
@@ -393,6 +431,22 @@ class WorkerManager:
     def start_worker(self, room_id: str, source: str) -> bool:
         with self._lock:
             self.stop_worker(room_id, wait=True)
+            # Một camera vật lý không thể phục vụ nhiều VideoCapture ổn định.
+            # Dừng room cũ đang giữ cùng source trước khi mở worker mới.
+            requested_source = str(parse_camera_source(str(source)))
+            duplicate_rooms = [
+                existing_room
+                for existing_room, existing_worker in self._workers.items()
+                if existing_room != room_id and str(existing_worker.source) == requested_source
+            ]
+            for existing_room in duplicate_rooms:
+                logger.info(
+                    "Stopping old room %s because camera source %s is reused by %s",
+                    existing_room,
+                    requested_source,
+                    room_id,
+                )
+                self.stop_worker(existing_room, wait=True)
             try:
                 worker = StreamWorker(source=source, room=room_id)
                 self._workers[room_id] = worker
@@ -534,8 +588,11 @@ def hello():
     })
 
 
-@app.post("/detect")
+@app.route("/detect", methods=["POST", "OPTIONS"])
 def detect_plate():
+    if request.method == "OPTIONS":
+        return ("", 204)
+
     try:
         if 'image' not in request.files:
             return jsonify({"EM": "image is required", "EC": -1, "DT": []}), 400
@@ -547,24 +604,42 @@ def detect_plate():
         if img is None:
             return jsonify({"EM": "invalid image", "EC": -1, "DT": []}), 400
 
-        yolo_LP_detect, yolo_license_plate = get_plate_models()
-        plates = yolo_LP_detect(img, size=640)
-        list_plates = plates.pandas().xyxy[0].values.tolist()
+        reader = get_plate_reader()
+        predictions = reader.read_plates_from_frame(
+            img,
+            fast_mode=False,
+            enable_full_fallback=True,
+            max_vehicles=2,
+        )
+        logger.info(
+            "Plate reader finished: predictions=%d image=%dx%d",
+            len(predictions),
+            img.shape[1],
+            img.shape[0],
+        )
         lp = "unknown"
+        vehicle_type = "Xe máy"
+        confidence = 0.0
 
-        if len(list_plates) > 0:
-            x1, y1, x2, y2 = map(int, list_plates[0][:4])
-            crop_img = img[y1:y2, x1:x2]
-
-            for cc in range(0, 2):
-                for ct in range(0, 2):
-                    lp = helper.read_plate(yolo_license_plate, utils_rotate.deskew(crop_img, cc, ct))
-                    if lp != "unknown":
-                        cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2)
-                        cv2.putText(img, lp, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (36, 255, 12), 2)
-                        break
-                if lp != "unknown":
-                    break
+        if predictions:
+            predictions.sort(
+                key=lambda p: (len(p.plate_number) >= 7, len(p.plate_number), p.ocr_confidence),
+                reverse=True,
+            )
+            best = predictions[0]
+            lp = best.plate_number
+            vehicle_type = getattr(best, "vehicle_type", "Xe máy")
+            confidence = float(best.ocr_confidence)
+            logger.info(
+                "Plate detected: %s confidence=%.3f vehicle=%s method=%s",
+                lp,
+                confidence,
+                vehicle_type,
+                getattr(best, "method", "unknown"),
+            )
+            box = best.plate_box
+            cv2.rectangle(img, (box.x1, box.y1), (box.x2, box.y2), (0, 0, 255), 2)
+            cv2.putText(img, lp, (box.x1, max(25, box.y1 - 10)), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (36, 255, 12), 2)
 
         _, buffer = cv2.imencode('.jpg', img)
         jpg_as_text = base64.b64encode(buffer).decode('utf-8')
@@ -573,10 +648,15 @@ def detect_plate():
         # đồng thời trả DT cho các client dùng response envelope chung.
         return jsonify({
             "EM": "ok",
-            "EC": 1,
+            "EC": 1 if lp != "unknown" else -1,
             "plate": lp,
             "image": jpg_as_text,
-            "DT": {"plate": lp, "image": jpg_as_text},
+            "vehicle": {"type": vehicle_type, "score": confidence},
+            "DT": {
+                "plate": lp,
+                "image": jpg_as_text,
+                "vehicle": {"type": vehicle_type, "score": confidence},
+            },
         })
     except Exception as e:
         logger.exception("detect_plate failed")

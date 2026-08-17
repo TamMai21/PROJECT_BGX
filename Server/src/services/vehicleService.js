@@ -1,5 +1,6 @@
 // services/vehicleServices.js
 import { VehicleInfo } from "../modelsMongo/VehicleInfo";
+import { UserDetail } from "../modelsMongo/UserDetail";
 import fs from "fs";
 import path from "path";
 import multer from "multer";
@@ -948,6 +949,44 @@ const checkVehicleIn = async (licensePlate) => {
         };
     }
 };
+
+// Tim chu xe va phuong tien bang bien so (dung cho scanner tu dong).
+const findUserByLicensePlate = async (licensePlate) => {
+    try {
+        const normalizedPlate = normalizeLicensePlate(licensePlate);
+        const vehicleDocument = await VehicleInfo.findOne({
+            vehicles: {
+                $elemMatch: {
+                    licensePlate: normalizedPlate,
+                    status: "active"
+                }
+            }
+        }).lean();
+
+        if (!vehicleDocument) {
+            return { EC: 0, EM: "Vehicle not found", DT: null };
+        }
+
+        const userData = await UserDetail.findOne({
+            userCode: vehicleDocument.userCode
+        }).lean();
+        const vehicleData = vehicleDocument.vehicles.find(
+            (vehicle) => normalizeLicensePlate(vehicle.licensePlate) === normalizedPlate && vehicle.status === "active"
+        );
+
+        return {
+            EC: 1,
+            EM: "User and vehicle found",
+            DT: {
+                userData: userData || { userCode: vehicleDocument.userCode },
+                vehicleData
+            }
+        };
+    } catch (error) {
+        console.log("Error in findUserByLicensePlate service:", error);
+        return { EC: -1, EM: "Error occurred", DT: null };
+    }
+};
 // Hàm check xe ra
 const checkVehicleOut = async (licensePlate) => {
     try {
@@ -995,5 +1034,6 @@ export default {
     liveRecognition,
     upload,
     checkVehicleIn,
-    checkVehicleOut
-};
+    checkVehicleOut,
+    findUserByLicensePlate
+};

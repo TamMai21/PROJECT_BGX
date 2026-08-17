@@ -1,8 +1,8 @@
 const express = require("express");
 const cors = require("cors");
+require('dotenv').config();
 const app = express();
 const PORT = Number(process.env.PORT || 8386);
-require('dotenv').config();
 
 //connect redis
 require("./config/connecRedis");

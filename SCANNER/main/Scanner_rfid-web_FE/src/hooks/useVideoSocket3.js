@@ -16,6 +16,9 @@ function useVideoSocket3(serverUrl, roomId, maxFps = 25) {
     const fpsGateRef = useRef(0);
 
     useEffect(() => {
+        let active = true;
+        let currentSocket = null;
+
         const loadSocketIO = () => {
             return new Promise((resolve, reject) => {
                 if (window.io) {
@@ -32,13 +35,15 @@ function useVideoSocket3(serverUrl, roomId, maxFps = 25) {
         };
 
         loadSocketIO().then((io) => {
+            if (!active) return;
             const s = io(serverUrl, {
-                transports: ['websocket'],
+                transports: ['websocket', 'polling'],
                 timeout: 10000,
                 reconnection: true,
                 reconnectionAttempts: 5,
                 reconnectionDelay: 2000,
             });
+            currentSocket = s;
             setSocket(s);
 
             s.on('connect', () => {
@@ -103,18 +108,20 @@ function useVideoSocket3(serverUrl, roomId, maxFps = 25) {
             s.on('vehicle_arrival', onArrival);
             s.on('pong', (d) => console.log('pong:', d));
 
-            return () => {
-                s.off('status', onStatus);
-                s.off('error', onError);
-                s.off('frame', onFrame);
-                s.off('detections', onDetections);
-                s.off('vehicle_arrival', onArrival);
-                s.disconnect();
-            };
         }).catch((error) => {
+            if (!active) return;
             console.error('Failed to load Socket.IO:', error);
             setLastError({ msg: 'Failed to load Socket.IO library' });
         });
+
+        return () => {
+            active = false;
+            if (currentSocket) {
+                currentSocket.removeAllListeners();
+                currentSocket.disconnect();
+                currentSocket = null;
+            }
+        };
     }, [serverUrl, roomId, maxFps]);
 
     return {

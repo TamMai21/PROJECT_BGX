@@ -6,7 +6,11 @@ const detailTransactionSchema = new mongoose.Schema({
     balance: { type: Number, required: true },
     type: { type: String, required: true }, // 'send' | 'receive'
     amount: { type: Number, required: true },
-    description: { type: String }
+    description: { type: String },
+    packageName: { type: String },
+    parkingLotName: { type: String },
+    licensePlate: { type: String },
+    referenceId: { type: String }
   }, { _id: false });  
 
 const historySchema = new mongoose.Schema({

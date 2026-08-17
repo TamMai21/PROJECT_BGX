@@ -10,7 +10,7 @@ import {
 import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 import axios from 'axios';
-import { NOTIFICATION_URL } from '@env';
+import { API_URL, NOTIFICATION_URL } from '@env';
 import { fetchUserAccount, updateBalance } from '../redux/slice/userSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -45,7 +45,8 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
         .catch(err => console.log('❌ Error saving active membership:', err));
 
       if (userInfo.userCode) {
-        axios.post('http://192.168.0.105:1014/api/user/package/register', {
+        const apiBaseUrl = API_URL || 'http://192.168.1.79:1014';
+        axios.post(`${apiBaseUrl}/api/user/package/register`, {
           userCode: userInfo.userCode,
           packageId: targetPackageId,
           packageName: targetPkgName,
@@ -57,9 +58,9 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
     }
 
     if (userInfo.userCode && type !== 'topup') {
-      const NOTIFY_API = (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined' && !NOTIFICATION_URL.includes('192.168.0.105')) 
-        ? `${NOTIFICATION_URL}/api/notifications` 
-        : 'http://172.20.10.2:3001/api/notifications';
+      const notificationBaseUrl = NOTIFICATION_URL ||
+        (API_URL ? API_URL.replace(':1014', ':3001') : 'http://192.168.1.79:3001');
+      const NOTIFY_API = `${notificationBaseUrl}/api/notifications`;
       const formattedAmount = amount ? amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + 'đ' : '0đ';
       const isMembership = type === 'membership' || packageId;
       const pkgTitleName = route.params?.packageName || description || 'Gói đỗ xe';

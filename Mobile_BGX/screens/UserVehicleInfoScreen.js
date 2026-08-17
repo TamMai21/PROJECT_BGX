@@ -50,10 +50,9 @@ export default function UserVehicleInfoScreen() {
       setLoading(true);
       const response = await getAllVehicles(user?.userData?.userData?.userCode);
       if (response?.EC === 1) {
-        const vehicles =
-          Array.isArray(response?.DT) 
-            ? (response.DT[0]?.vehicles ?? [])
-            : (response?.DT?.vehicles ?? []);
+        const vehicles = Array.isArray(response?.DT)
+          ? response.DT
+          : (response?.DT?.vehicles ?? []);
         setData({ vehicles: vehicles });
       } else if (Array.isArray(response)) {
         setData({ vehicles: response });

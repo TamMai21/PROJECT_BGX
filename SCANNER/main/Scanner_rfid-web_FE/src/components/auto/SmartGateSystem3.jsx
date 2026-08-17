@@ -3,6 +3,7 @@ import { Camera, Play, Square, Wifi, WifiOff, Zap, Settings, AlertCircle, CheckC
 import { useSelector } from 'react-redux';
 import { base64ToBlob } from '../../util/convertImgFile';
 import { recognizePlateAutomatic } from '../../services/api';
+import { haandleGetParkingLotInfo } from '../../services/employeeServices';
 import { toast } from 'react-toastify';
 
 function useVideoSocket(serverUrl, roomId, maxFps = 25) {
@@ -19,6 +20,8 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
     const fpsGateRef = useRef(0);
 
     useEffect(() => {
+        let disposed = false;
+        let activeSocket = null;
         const loadSocketIO = () => {
             return new Promise((resolve, reject) => {
                 if (window.io) {
@@ -35,6 +38,7 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
         };
 
         loadSocketIO().then((io) => {
+            if (disposed) return;
             const s = io(serverUrl, {
                 transports: ['websocket'],
                 timeout: 10000,
@@ -42,6 +46,7 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
                 reconnectionAttempts: 5,
                 reconnectionDelay: 2000,
             });
+            activeSocket = s;
             setSocket(s);
 
             s.on('connect', () => {
@@ -102,18 +107,20 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
             s.on('vehicle_arrival', onArrival);
             s.on('pong', (d) => console.log('pong:', d));
 
-            return () => {
-                s.off('status', onStatus);
-                s.off('error', onError);
-                s.off('frame', onFrame);
-                s.off('detections', onDetections);
-                s.off('vehicle_arrival', onArrival);
-                s.disconnect();
-            };
         }).catch((error) => {
+            if (disposed) return;
             console.error('Failed to load Socket.IO:', error);
             setLastError({ msg: 'Failed to load Socket.IO library' });
         });
+
+        return () => {
+            disposed = true;
+            if (activeSocket) {
+                activeSocket.removeAllListeners();
+                activeSocket.disconnect();
+                activeSocket = null;
+            }
+        };
     }, [serverUrl, roomId, maxFps]);
 
     return {
@@ -150,6 +157,7 @@ export default function SmartGateSystem({
     const canvasRef = useRef(null);
     const streamRef = useRef(null);
     const frameBufferRef = useRef([]);
+    const processedArrivalRef = useRef(null);
     const receivedFrameRef = useRef(null); // Ref để lưu receivedFrame mới nhất
     const maxFrameBufferSize = 5;
 
@@ -162,6 +170,7 @@ export default function SmartGateSystem({
     const [showSettings, setShowSettings] = useState(false);
 
     const [imageBack, setImageBack] = useState(null);
+    const [stationaryData, setStationaryData] = useState({});
 
     const [availableCameras, setAvailableCameras] = useState([]);
     const [selectedCamera, setSelectedCamera] = useState('0');
@@ -177,6 +186,7 @@ export default function SmartGateSystem({
     const [latestCatchEvent, setLatestCatchEvent] = useState(null);
 
     const [isDetectingPlate, setIsDetectingPlate] = useState(false);
+    const [isProcessingEvent, setIsProcessingEvent] = useState(false);
     const [lastPlateResult, setLastPlateResult] = useState(null);
 
     const [config, setConfig] = useState({
@@ -199,6 +209,23 @@ export default function SmartGateSystem({
         receivedFrameRef.current = receivedFrame;
     }, [receivedFrame]);
 
+    const refreshStationaryData = useCallback(async () => {
+        if (!stationaryId) return {};
+        try {
+            const response = await haandleGetParkingLotInfo(stationaryId);
+            const value = response?.DT || {};
+            setStationaryData(value);
+            return value;
+        } catch (stationError) {
+            console.error('Không lấy được thông tin máy trạm/bãi đỗ:', stationError);
+            return {};
+        }
+    }, [stationaryId]);
+
+    useEffect(() => {
+        refreshStationaryData();
+    }, [refreshStationaryData]);
+
     // chụp frame từ local video stream
     const captureFrameAsBase64 = useCallback(() => {
         if (!localVideoRef.current || !canvasRef.current || !isLocalStreaming) {
@@ -210,8 +237,11 @@ export default function SmartGateSystem({
             const video = localVideoRef.current;
             const context = canvas.getContext("2d");
 
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
+            const sourceWidth = video.videoWidth;
+            const sourceHeight = video.videoHeight;
+            const scale = Math.min(1, 640 / sourceWidth);
+            canvas.width = Math.round(sourceWidth * scale);
+            canvas.height = Math.round(sourceHeight * scale);
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
             return canvas.toDataURL("image/jpeg", 0.8);
@@ -271,7 +301,7 @@ export default function SmartGateSystem({
                         setIsDetectingPlate(false);
                         resolve(null);
                     }
-                }, "image/jpeg", 0.95);
+                }, "image/jpeg", 0.8);
             });
         } catch (err) {
             console.error("Lỗi khi chụp ảnh:", err);
@@ -340,6 +370,8 @@ export default function SmartGateSystem({
     // SỬA
     const runCatchEvent = useCallback(async (eventData) => {
         console.log('runCatchEvent triggered:', eventData);
+        setIsProcessingEvent(true);
+        try {
 
         // Chụp imageFront: Ảnh từ Camera Local (biển số xe)
         const imageFront = captureFrameAsBase64();
@@ -354,7 +386,12 @@ export default function SmartGateSystem({
         let plateInfo = null;
         if (config.autoDetectPlate && isLocalStreaming) {
             console.log('Đang chụp ảnh và detect biển số...');
-            plateInfo = await captureAndDetectPlate();
+            try {
+                plateInfo = await captureAndDetectPlate();
+            } catch (plateError) {
+                console.error('Detect biển số lỗi, vẫn tiếp tục ghi nhận sự kiện xe:', plateError);
+                plateInfo = null;
+            }
         }
 
         const eventInfo = {
@@ -369,6 +406,8 @@ export default function SmartGateSystem({
             plateImage: plateInfo?.image || null,
             imageFront: imageFront,      // Ảnh từ camera local
             imageBack: imageBackData,    // Ảnh từ YOLO processing
+            stationId: stationaryId,
+            station: stationaryData,
             rawData: eventData
         };
 
@@ -441,6 +480,16 @@ export default function SmartGateSystem({
             }
 
             // gửi reqest check ra vào
+            const normalizedPlate = String(captureData.plateNumber)
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, '');
+            if (!/^\d{2}[A-Z0-9]{1,2}\d{4,6}$/.test(normalizedPlate)) {
+                toast.error(`Biá»ƒn sá»‘ khÃ´ng há»£p lá»‡: ${captureData.plateNumber}. Vui lÃ²ng quÃ©t láº¡i.`);
+                return;
+            }
+            captureData.plateNumber = normalizedPlate;
+            formData.set("data", JSON.stringify(captureData));
+
             let response = await recognizePlateAutomatic(formData);
             console.log('res: ', response);
 
@@ -448,6 +497,33 @@ export default function SmartGateSystem({
                 toast.error('Loi khong xac dinh')
                 return;
             }
+
+            const responseData = response?.DT || {};
+            const rawUserInfo = responseData?.userInfo || responseData?.dataUser?.userInfo;
+            const eventUser = rawUserInfo?.userData ||
+                (rawUserInfo && typeof rawUserInfo === 'object' ? rawUserInfo : null);
+            const activePackage = eventUser?.activePackage;
+            const packageActive = activePackage &&
+                ['ACTIVE', 'APPROVED'].includes(String(activePackage.status || '').toUpperCase()) &&
+                activePackage.expiresAt && new Date(activePackage.expiresAt) >= new Date();
+            const newestStationData = await refreshStationaryData();
+            const eventResult = {
+                mode: responseData?.mode || null,
+                user: eventUser,
+                customerType: eventUser ? (packageActive ? 'Hội viên' : 'Có tài khoản') : 'Khách vãng lai',
+                timeIn: responseData?.timeIn || null,
+                timeOut: responseData?.timeOut || null,
+                fee: responseData?.amount ?? responseData?.totalFee ?? responseData?.parkingFee ?? null,
+                paymentMethod: responseData?.paymentMethod || (packageActive
+                    ? (activePackage.packageName || 'Gói hội viên')
+                    : (eventUser ? 'Ví điện tử' : 'Tiền mặt / QR')),
+                stationId: stationaryId,
+                station: newestStationData
+            };
+            setCatchEventHistory(prev => prev.map(item =>
+                item.id === eventInfo.id ? { ...item, ...eventResult } : item
+            ));
+            setLatestCatchEvent(prev => prev?.id === eventInfo.id ? { ...prev, ...eventResult } : prev);
 
             if (+response.EC === 1) {
                 toast.success(`${captureData.plateNumber} - ${response.EM} `)
@@ -457,7 +533,7 @@ export default function SmartGateSystem({
             }
             else if (+response.EC === 2) {
                 toast.success(`${captureData.plateNumber} - ${response.EM} `)
-                toast.warning('Khách vãng lai. Hãy kiểm tra và thu phí thủ công - 5000VND.')
+                toast.warning('Khách vãng lai. Hãy kiểm tra và thu phí thủ công - 4000VND.')
                 await new Promise(resolve => setTimeout(resolve, 7000)); // chờ 7s trước khi tiếp tục
                 toast.info('Mời xe tiếp theo')
                 return;
@@ -482,8 +558,12 @@ export default function SmartGateSystem({
         if (config.enableSound) {
             playVehicleArrivalSound();
         }
+        } finally {
+            setIsProcessingEvent(false);
+        }
     }, [config.enableCatchEventAlert, config.enableSound, config.autoDetectPlate,
-        isLocalStreaming, roomId, selectedCamera, captureAndDetectPlate, captureFrameAsBase64]);
+        isLocalStreaming, roomId, selectedCamera, captureAndDetectPlate, captureFrameAsBase64,
+        stationaryId, stationaryData, refreshStationaryData]);
     // BỎ receivedFrame khỏi dependencies vì nó thay đổi liên tục (mỗi frame mới từ YOLO)
     // receivedFrame sẽ được đọc trực tiếp khi hàm chạy
 
@@ -510,8 +590,14 @@ export default function SmartGateSystem({
 
     useEffect(() => {
         if (!arrival) return;
+        const arrivalKey = `${arrival.room_id || roomId}-${arrival.timestamp || ''}`;
+        if (processedArrivalRef.current === arrivalKey) {
+            console.log('Duplicate vehicle_arrival ignored:', arrivalKey);
+            return;
+        }
+        processedArrivalRef.current = arrivalKey;
         runCatchEvent(arrival);
-    }, [arrival, runCatchEvent]);
+    }, [arrival, roomId, runCatchEvent]);
 
     useEffect(() => {
         if (socket && isConnected) {
@@ -720,6 +806,17 @@ export default function SmartGateSystem({
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-6">
+            {isProcessingEvent && (
+                <div className="fixed inset-0 z-[100] bg-slate-900/35 backdrop-blur-[1px] flex items-center justify-center">
+                    <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 px-8 py-6 flex flex-col items-center gap-4">
+                        <div className="w-12 h-12 rounded-full border-4 border-blue-100 border-t-blue-600 animate-spin" />
+                        <div className="text-center">
+                            <div className="font-bold text-slate-800">Đã phát hiện xe</div>
+                            <div className="text-sm text-slate-500 mt-1">Đang nhận diện và xử lý lượt xe...</div>
+                        </div>
+                    </div>
+                </div>
+            )}
             <div className="max-w-7xl mx-auto">
                 <div className="text-center mb-8">
                     <h1 className="text-4xl font-bold text-slate-800 mb-2 flex items-center justify-center gap-3">
@@ -1182,11 +1279,38 @@ export default function SmartGateSystem({
                     </div>
                 </div>
 
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-6">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-center">
+                        <div className="bg-slate-50 rounded-lg p-3">
+                            <div className="text-xs text-slate-500">Mã máy trạm</div>
+                            <div className="font-bold text-slate-800 mt-1">{stationaryId || '---'}</div>
+                        </div>
+                        <div className="bg-slate-50 rounded-lg p-3">
+                            <div className="text-xs text-slate-500">Tên bãi đỗ</div>
+                            <div className="font-bold text-slate-800 mt-1">
+                                {stationaryData?.parkingLotName || stationaryData?.description || '---'}
+                            </div>
+                        </div>
+                        <div className="bg-slate-50 rounded-lg p-3">
+                            <div className="text-xs text-slate-500">Chỗ còn trống</div>
+                            <div className="font-bold text-blue-600 mt-1">{stationaryData?.capacity ?? '---'}</div>
+                        </div>
+                        <div className="bg-slate-50 rounded-lg p-3">
+                            <div className="text-xs text-slate-500">Trạng thái</div>
+                            <div className={`font-bold mt-1 ${stationaryData?.capacity > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                {stationaryData?.capacity == null
+                                    ? '---'
+                                    : (stationaryData.capacity > 0 ? 'Còn chỗ' : 'Đầy chỗ')}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 {catchEventHistory.length > 0 && (
                     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
                         <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
                             <Car size={20} className="text-orange-600" />
-                            Lịch sử sự kiện xe vào ({catchEventHistory.length})
+                            Lịch sử sự kiện xe ra/vào ({catchEventHistory.length})
                         </h3>
                         <div className="space-y-3 max-h-64 overflow-y-auto">
                             {catchEventHistory.map((event) => (
@@ -1198,6 +1322,26 @@ export default function SmartGateSystem({
                                         </div>
                                         <div className="text-sm text-slate-500 mt-1">
                                             {event.fullTimestamp} | {event.inferenceTime.toFixed(2)}ms | Camera {parseInt(selectedCamera) + 1}
+                                        </div>
+                                        <div className="text-sm text-slate-700 mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                                            <span><strong>Lượt:</strong> {event.mode || 'Đang xử lý'}</span>
+                                            <span><strong>Khách hàng:</strong> {event.customerType || 'Đang tra cứu'}</span>
+                                        </div>
+                                        <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                                            {event.user && <>
+                                                <span><strong>Họ tên:</strong> {event.user.name || '---'}</span>
+                                                <span><strong>Mã người dùng:</strong> {event.user.userCode || '---'}</span>
+                                                <span><strong>SĐT:</strong> {event.user.phoneNumber || '---'}</span>
+                                                <span><strong>Email:</strong> {event.user.email || '---'}</span>
+                                                <span><strong>Vai trò:</strong> {event.user.role || '---'}</span>
+                                                <span><strong>Gói:</strong> {event.user.activePackage?.packageName || 'Không có'}</span>
+                                            </>}
+                                        </div>
+                                        <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                                            <span><strong>Vào:</strong> {event.timeIn ? new Date(event.timeIn).toLocaleString('vi-VN') : '---'}</span>
+                                            <span><strong>Ra:</strong> {event.timeOut ? new Date(event.timeOut).toLocaleString('vi-VN') : '---'}</span>
+                                            <span><strong>Phương thức:</strong> {event.paymentMethod || '---'}</span>
+                                            <span><strong>Phí:</strong> {event.fee == null ? '---' : `${Number(event.fee).toLocaleString('vi-VN')} VNĐ`}</span>
                                         </div>
                                     </div>
                                 </div>

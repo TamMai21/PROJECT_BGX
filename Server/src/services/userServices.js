@@ -1047,6 +1047,10 @@ const registerUserPackage = async (data) => {
       { new: true }
     );
 
+    if (!updatedUser) {
+      return { EC: -1, EM: "Không tìm thấy người dùng để đăng ký gói", DT: null };
+    }
+
     return {
       EC: 1,
       EM: "Kích hoạt gói thành viên thành công vào Database",

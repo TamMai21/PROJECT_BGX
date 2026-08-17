@@ -8,6 +8,7 @@ import { HistoryInOut } from '../modelsMongo/HistoryInOut'
 const Sequelize = require("sequelize");
 const { Op } = Sequelize;
 import parkingLotService from "./parkingLotService";
+import axios from "axios";
 
 const getUserInfoFromPlateVehicle = async (data) => {
   try {
@@ -1177,7 +1178,22 @@ const handleSaveInOutHistory = async (data) => {
   try {
     console.log("data save to history: ", data);
 
-    const userData = data?.userData;
+    // Ho tro ca payload userData moi va payload phang tu backend Auto Detect.
+    const userData = data?.userData || {
+      userInfo: data?.userInfo?.userData || (data?.userInfo && typeof data.userInfo === "object" ? data.userInfo : null) || {
+        userCode: "GUEST_KHACH_VANGLAI",
+        name: "Khach vang lai",
+      },
+      vehicleInfo: data?.licensePlate ? [{
+        plate: data.licensePlate,
+        vehicle: { type: data?.vehicleType || "Unknown" },
+      }] : [],
+      timeIn: data?.timeIn,
+      timeOut: data?.timeOut,
+      type: data?.type,
+      stationId: data?.stationId,
+      skipSlotUpdate: true,
+    };
     const userInfo = userData?.userInfo || { userCode: "GUEST_KHACH_VANGLAI", name: "Khách vãng lai" };
     const vehicleInfo = userData?.vehicleInfo?.[0]; // lấy xe đầu tiên
     console.log("vehicle info: ", vehicleInfo);
@@ -1235,6 +1251,71 @@ const handleSaveInOutHistory = async (data) => {
         });
         await historyDoc.save();
       }
+
+      // Ghi nhận mỗi lượt sử dụng gói trong lịch sử giao dịch ví (số tiền 0đ).
+      // referenceId giúp tránh tạo trùng nếu cùng một lượt quét được gửi lại.
+      if (isPkgActive && userInfo?.userCode) {
+        try {
+          const userAccount = await db.UserAccount.findOne({
+            where: { userCode: userInfo.userCode },
+            attributes: ["ewalletId"],
+            raw: true,
+          });
+
+          if (userAccount?.ewalletId) {
+            const wallet = await db.Ewallet.findOne({
+              where: { ewalletId: userAccount.ewalletId },
+              attributes: ["balance"],
+              raw: true,
+            });
+            const usageTime = new Date(detail.timeIn);
+            const normalizedPlate = String(detail.vehicle?.plate || "unknown")
+              .replace(/[^a-zA-Z0-9]/g, "")
+              .toLowerCase();
+            const referenceId = [
+              "package_usage",
+              userInfo.userCode,
+              detail.stationary,
+              normalizedPlate,
+              usageTime.toISOString(),
+            ].join(":");
+
+            const alreadyLogged = await HistoryTransaction.exists({
+              ewalletId: userAccount.ewalletId.toString(),
+              detailTransaction: {
+                $elemMatch: { type: "package_usage", referenceId },
+              },
+            });
+
+            if (!alreadyLogged) {
+              await HistoryTransaction.updateOne(
+                { ewalletId: userAccount.ewalletId.toString() },
+                {
+                  $push: {
+                    detailTransaction: {
+                      date: usageTime,
+                      balance: Number(wallet?.balance || 0),
+                      type: "package_usage",
+                      amount: 0,
+                      description: `Thanh toán phí gửi xe bằng ${calculatedPkgName}`,
+                      packageName: calculatedPkgName,
+                      parkingLotName: detail.parkingLotName,
+                      licensePlate: detail.vehicle?.plate || "N/A",
+                      referenceId,
+                    },
+                  },
+                },
+                { upsert: true }
+              );
+              console.log("Đã ghi lịch sử sử dụng gói:", referenceId);
+            }
+          } else {
+            console.log("Chưa ghi lịch sử sử dụng gói: không tìm thấy ví của", userInfo.userCode);
+          }
+        } catch (packageHistoryError) {
+          console.log("Lỗi ghi lịch sử sử dụng gói:", packageHistoryError.message);
+        }
+      }
     } else if (userData.type === "OUT") {
       console.log("run userData.type === OUT");
 
@@ -1270,7 +1351,7 @@ const handleSaveInOutHistory = async (data) => {
 
     // Cập nhật sức chứa bãi đỗ xe (capacity)
     try {
-      if (userData.stationId) {
+      if (userData.stationId && !userData.skipSlotUpdate) {
         await parkingLotService.handleUpdateSlot({
           id: userData.stationId,
           type: userData.type,

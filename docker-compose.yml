@@ -79,167 +79,170 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  adminvite2:
-    build:
-      context: ./AdminVite2
-      dockerfile: Dockerfile
-    container_name: adminvite2
-    restart: unless-stopped
-    ports:
-      - "4000:4000"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-    networks:
-      - bgx-network
+  # adminvite2:
+  #   build:
+  #     context: ./AdminVite2
+  #     dockerfile: Dockerfile
+  #   container_name: adminvite2
+  #   restart: unless-stopped
+  #   ports:
+  #     - "4000:4000"
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     mongodb:
+  #       condition: service_healthy
+  #   networks:
+  #     - bgx-network
 
-  server:
-    build:
-      context: ./Server
-      dockerfile: Dockerfile
-    container_name: server
-    restart: unless-stopped
-    ports:
-      - "1014:1014"
-    env_file:
-      - ./Server/.env
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-    networks:
-      - bgx-network
+  # server:
+  #   build:
+  #     context: ./Server
+  #     dockerfile: Dockerfile
+  #   container_name: server
+  #   restart: unless-stopped
+  #   ports:
+  #     - "1014:1014"
+  #   env_file:
+  #     - ./Server/.env
+  #   environment:
+  #     DB_HOST: mariadb-server
+  #     DB_PORT: 3306
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     mongodb:
+  #       condition: service_healthy
+  #   networks:
+  #     - bgx-network
 
-  server_notification:
-    build:
-      context: ./server_notification
-      dockerfile: Dockerfile
-    container_name: server_notification
-    restart: unless-stopped
-    ports:
-      - "3001:3001"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-    networks:
-      - bgx-network
+  # server_notification:
+  #   build:
+  #     context: ./server_notification
+  #     dockerfile: Dockerfile
+  #   container_name: server_notification
+  #   restart: unless-stopped
+  #   ports:
+  #     - "3001:3001"
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     mongodb:
+  #       condition: service_healthy
+  #   networks:
+  #     - bgx-network
 
-  uservite2:
-    build:
-      context: ./UserVite2
-      dockerfile: Dockerfile
-    container_name: uservite2
-    restart: unless-stopped
-    ports:
-      - "3000:3000"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-    networks:
-      - bgx-network
+  # uservite2:
+  #   build:
+  #     context: ./UserVite2
+  #     dockerfile: Dockerfile
+  #   container_name: uservite2
+  #   restart: unless-stopped
+  #   ports:
+  #     - "3000:3000"
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     mongodb:
+  #       condition: service_healthy
+  #   networks:
+  #     - bgx-network
 
-  vnpay_service:
-    build:
-      context: ./VNPAY_SERVICES
-      dockerfile: Dockerfile
-    container_name: vnpay_service
-    restart: unless-stopped
-    ports:
-      - "8888:8888"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-    networks:
-      - bgx-network
+  # vnpay_service:
+  #   build:
+  #     context: ./VNPAY_SERVICES
+  #     dockerfile: Dockerfile
+  #   container_name: vnpay_service
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8888:8888"
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     mongodb:
+  #       condition: service_healthy
+  #   networks:
+  #     - bgx-network
 
-  scanner_vision:
-    build:
-      context: ./SCANNER/main/Scanner_BE_yolo_DUC
-      dockerfile: Dockerfile
-    container_name: scanner_vision
-    restart: unless-stopped
-    ports:
-      - "8000:8000"
-    networks:
-      - bgx-network
+  # scanner_vision:
+  #   build:
+  #     context: ./SCANNER/main/Scanner_BE_yolo_DUC
+  #     dockerfile: Dockerfile
+  #   container_name: scanner_vision
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8000:8000"
+  #   networks:
+  #     - bgx-network
 
-  scanner_auto_api:
-    build:
-      context: ./SCANNER/main/Scanner_BE_yolo_DUC
-      dockerfile: Dockerfile.node
-    container_name: scanner_auto_api
-    restart: unless-stopped
-    environment:
-      PORT: 8386
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    env_file:
-      - ./SCANNER/main/Scanner_BE_yolo_DUC/.env
-    ports:
-      - "8386:8386"
-    depends_on:
-      redis:
-        condition: service_healthy
-    networks:
-      - bgx-network
+  # scanner_auto_api:
+  #   build:
+  #     context: ./SCANNER/main/Scanner_BE_yolo_DUC
+  #     dockerfile: Dockerfile.node
+  #   container_name: scanner_auto_api
+  #   restart: unless-stopped
+  #   environment:
+  #     PORT: 8386
+  #     REDIS_HOST: redis
+  #     REDIS_PORT: 6379
+  #   env_file:
+  #     - ./SCANNER/main/Scanner_BE_yolo_DUC/.env
+  #   ports:
+  #     - "8386:8386"
+  #   depends_on:
+  #     redis:
+  #       condition: service_healthy
+  #   networks:
+  #     - bgx-network
 
-  scanner_rfid:
-    build:
-      context: ./SCANNER/main/SCANNER_SERVICES_BE
-      dockerfile: Dockerfile
-    container_name: scanner_rfid
-    restart: unless-stopped
-    environment:
-      PORT: 8385
-      RFID_WS_PORT: 8384
-      RFID_SERIAL_ENABLED: "false"
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    ports:
-      - "8385:8385"
-      - "8384:8384"
-    depends_on:
-      redis:
-        condition: service_healthy
-    networks:
-      - bgx-network
+  # scanner_rfid:
+  #   build:
+  #     context: ./SCANNER/main/SCANNER_SERVICES_BE
+  #     dockerfile: Dockerfile
+  #   container_name: scanner_rfid
+  #   restart: unless-stopped
+  #   environment:
+  #     PORT: 8385
+  #     RFID_WS_PORT: 8384
+  #     RFID_SERIAL_ENABLED: "false"
+  #     REDIS_HOST: redis
+  #     REDIS_PORT: 6379
+  #   ports:
+  #     - "8385:8385"
+  #     - "8384:8384"
+  #   depends_on:
+  #     redis:
+  #       condition: service_healthy
+  #   networks:
+  #     - bgx-network
 
-  scanner_rfid_web:
-    build:
-      context: ./SCANNER/main/Scanner_rfid-web_FE
-      dockerfile: Dockerfile
-    container_name: scanner_rfid_web
-    restart: unless-stopped
-    ports:
-      - "3002:3002"
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      mongodb:
-        condition: service_healthy
-    networks:
-      - bgx-network
+  # scanner_rfid_web:
+  #   build:
+  #     context: ./SCANNER/main/Scanner_rfid-web_FE
+  #     dockerfile: Dockerfile
+  #   container_name: scanner_rfid_web
+  #   restart: unless-stopped
+  #   ports:
+  #     - "3002:3002"
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     mongodb:
+  #       condition: service_healthy
+  #   networks:
+  #     - bgx-network
 
 volumes:
   redis-data:

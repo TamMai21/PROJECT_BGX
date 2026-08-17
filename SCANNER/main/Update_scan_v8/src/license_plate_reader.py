@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from itertools import combinations
 from dataclasses import asdict, dataclass
 from typing import List, Optional, Tuple
 
@@ -62,13 +63,13 @@ class LicensePlateReader:
         # ── 1. ultralytics YOLO (local dev, needs torch) ──────────────
         if YOLO is not None:
             try:
-                self.vehicle_model = YOLO(vehicle_model_path)
+                self.vehicle_model = YOLO(vehicle_model_path, task="detect")
             except Exception:
                 self.vehicle_model = None
 
             if plate_model_path:
                 try:
-                    self.plate_model = YOLO(plate_model_path)
+                    self.plate_model = YOLO(plate_model_path, task="detect")
                 except Exception:
                     self.plate_model = None
 
@@ -230,7 +231,7 @@ class LicensePlateReader:
 
         return predictions
 
-    def _full_image_ocr_fallback(self, frame: np.ndarray, fast_mode: bool) -> List[PlatePrediction]:
+    def _full_image_ocr_fallback_legacy(self, frame: np.ndarray, fast_mode: bool) -> List[PlatePrediction]:
         predictions = []
         # Chạy OCR quét có bật Detection để tự mò biển số
         # Chỉ chạy mảng grayscale để tăng tốc
@@ -278,6 +279,70 @@ class LicensePlateReader:
             ))
 
         return predictions
+
+    def _full_image_ocr_fallback(self, frame: np.ndarray, fast_mode: bool) -> List[PlatePrediction]:
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        gray_bgr = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+        lines = []
+        if self.rapid_ocr is not None:
+            try:
+                result, _ = self.rapid_ocr(gray_bgr)
+                for item in result or []:
+                    lines.append({"box": item[0], "text": str(item[1]), "conf": float(item[2])})
+            except Exception:
+                return []
+        if not lines:
+            return []
+
+        def normalize(value: str) -> str:
+            return re.sub(r"[^A-Z0-9]", "", value.upper())
+
+        def plate_score(value: str) -> int:
+            if re.fullmatch(r"\d{2}[A-Z]\d{5,6}", value):
+                return 3
+            if re.fullmatch(r"\d{2}[A-Z0-9]{1,2}\d{4,6}", value):
+                return 2
+            return 1 if re.fullmatch(r"\d{2}[A-Z0-9]{5,7}", value) else 0
+
+        ordered = sorted(
+            lines[:20],
+            key=lambda item: (
+                min(float(point[1]) for point in item["box"]),
+                min(float(point[0]) for point in item["box"]),
+            ),
+        )
+        candidates = []
+        for size in range(1, min(3, len(ordered)) + 1):
+            for group in combinations(ordered, size):
+                value = normalize("".join(item["text"] for item in group))
+                score = plate_score(value)
+                if score == 0:
+                    continue
+                xs = [float(point[0]) for item in group for point in item["box"]]
+                ys = [float(point[1]) for item in group for point in item["box"]]
+                aspect = (max(xs) - min(xs)) / max(1.0, max(ys) - min(ys))
+                if not 0.55 <= aspect <= 7.0:
+                    continue
+                confidence = sum(float(item["conf"]) for item in group) / len(group)
+                candidates.append((score, confidence, len(value), value, xs, ys))
+
+        if not candidates:
+            return []
+        candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+        _, confidence, _, value, xs, ys = candidates[0]
+        plate_box = Detection(int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)), 0.1)
+        height, width = frame.shape[:2]
+        vehicle_box = Detection(
+            max(0, plate_box.x1 - 10), max(0, plate_box.y1 - 10),
+            min(width, plate_box.x2 + 10), min(height, plate_box.y2 + 10), 0.1,
+        )
+        return [PlatePrediction(
+            vehicle_box=vehicle_box,
+            plate_box=plate_box,
+            plate_number=value,
+            ocr_confidence=confidence,
+            method="full_image_ocr_grouped",
+        )]
 
     def visualize_frame(self, frame: np.ndarray, predictions: List[PlatePrediction]) -> np.ndarray:
         return self._draw_predictions(frame, predictions)
@@ -474,8 +539,8 @@ class LicensePlateReader:
     def _is_valid_plate_number(self, text: str) -> bool:
         # Hỗ trợ ký tự A-Z và số, có thể có khoảng trống trước đó
         # Thường từ 4 đến 15 ký tự -> vd 29G133333 = 9 ký tự
-        text = text.replace(' ', '').replace('-', '').replace('.', '')
-        return bool(re.fullmatch(r"[A-Z0-9]{4,15}", text))
+        text = re.sub(r"[^A-Z0-9]", "", text.upper())
+        return bool(re.fullmatch(r"\d{2}[A-Z0-9]{1,2}\d{4,6}", text))
 
     def _extract_ocr_candidates(self, ocr_result: object) -> List[Tuple[str, float]]:
         parsed: List[Tuple[str, float]] = []
