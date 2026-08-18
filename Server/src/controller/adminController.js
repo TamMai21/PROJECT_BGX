@@ -504,6 +504,16 @@ const updateVehicleStatus = async (req, res) => {
     }
 };
 
+const updateRegisteredVehicle = async (req, res) => {
+    try {
+        const response = await adminUserServices.updateRegisteredVehicle(req.body);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at updateRegisteredVehicle at adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi cập nhật phương tiện', EC: -1, DT: null });
+    }
+};
+
 const updateEWalletStatus = async (req, res) => {
     try {
         let response = await adminUserServices.updateEWalletStatus(req.body);
@@ -535,5 +545,6 @@ module.exports = {
     adminRechargeEWallet,
     getListRegisteredVehicles,
     updateVehicleStatus,
+    updateRegisteredVehicle,
     updateEWalletStatus
 }

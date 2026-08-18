@@ -45,6 +45,16 @@ const handleGetInforEmployee = async (req, res) => {
   }
 };
 
+const handleGetAssignedParkingLotHistory = async (req, res) => {
+  try {
+    const data = await employeeService.getAssignedParkingLotHistory(req.query);
+    return res.status(data.EC === -2 ? 403 : 200).json(data);
+  } catch (error) {
+    console.log('Error at handleGetAssignedParkingLotHistory:', error);
+    return res.status(500).json({ EM: 'Error at server', EC: -1, DT: [] });
+  }
+};
+
 // Cập nhật phần này
 const handleAddTicket = async (req, res) => {
   try {
@@ -257,6 +267,7 @@ const handleSaveInOutHistory = async (req, res) => {
 module.exports = {
   handleGetInforManageVehicle,
   handleGetInforEmployee,
+  handleGetAssignedParkingLotHistory,
   handleAddTicket,
   handleUpdateTicketAndUser,
   handleAddTicketMongo,

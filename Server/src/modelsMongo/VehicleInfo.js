@@ -28,6 +28,11 @@ const vehicleInfoSchema = new mongoose.Schema({
     timestamps: true
 });
 
+vehicleInfoSchema.index(
+    { "vehicles.licensePlate": 1 },
+    { unique: true, sparse: true, name: "unique_registered_license_plate" }
+);
+
 const VehicleInfo = mongoose.model("VehicleInfo", vehicleInfoSchema);
 
 export { VehicleInfo };

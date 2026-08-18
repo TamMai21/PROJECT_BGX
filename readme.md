@@ -8,14 +8,13 @@
 
 ```text
 PROJECT_BGX/
-├── AdminVite2/              # Frontend Quản trị viên Admin (React + Vite)
-├── UserVite2/               # Frontend Người dùng User / Sinh viên (React + Vite)  
+├── UI/
+│   ├── admin/               # Frontend Quản trị viên Admin (React + Vite)
+│   ├── user/                # Frontend Người dùng User / Sinh viên (React + Vite)
+│   └── mobile/              # Ứng dụng Mobile (Expo / React Native)
 ├── SCANNER/
-│   ├── main/               # Các module Scanner đang hoạt động (Vision AI, RFID, Auto Detect)
-│   └── reference/          # Phiên bản thử nghiệm và tài liệu tham khảo
-├── Server/                  # Main Backend API Server (Node.js, Express, Sequelize, MongoDB)
-├── server_notification/     # Service Thông báo Realtime (Socket.io)
-├── VNPAY_SERVICES/         # Service Thanh toán Ví điện tử VNPay
+│   └── main/               # Scanner_BE, Scanner_FE, Plate Reader và Auto Detect
+├── Server/                  # API chính + Notification REST/Socket.IO + VNPay
 └── docker-compose.yml      # Cấu hình containerization toàn bộ hệ thống
 ```
 
@@ -28,12 +27,10 @@ PROJECT_BGX/
 | **User Frontend** | `3000` | Giao diện đăng ký xe, xem ví, lịch sử đỗ xe | [http://localhost:3000](http://localhost:3000) |
 | **Admin Frontend** | `4000` | Giao diện quản trị viên, doanh thu, quản lý xe | [http://localhost:4000](http://localhost:4000) |
 | **RFID Scanner FE** | `3002` | Giao diện cho nhân viên soát vé tại cổng | [http://localhost:3002](http://localhost:3002) |
-| **Main API Server** | `1014` | Backend Server xử lý logic chính & Auth | [http://localhost:1014](http://localhost:1014) |
-| **Notification Service**| `3001` | Server gửi thông báo đẩy Socket.io | `http://localhost:3001` |
+| **Main API Server** | `1014` | API chính, Notification REST và VNPay | [http://localhost:1014](http://localhost:1014) |
+| **Notification Socket.IO**| `3001` | Socket realtime do tiến trình Server mở | `http://localhost:3001` |
 | **Vision AI Engine** | `8000` | Engine AI nhận diện biển số & nhận diện khuôn mặt | `http://localhost:8000` |
-| **Auto Detect API** | `8386` | Backend tự động quét & trích xuất biển số | `http://localhost:8386` |
-| **RFID Backend** | `8385` | Backend xử lý giao tiếp đầu đọc thẻ RFID | `http://localhost:8385` |
-| **VNPay Payment** | `8888` | Gate xử lý nạp tiền & thanh toán VNPay | `http://localhost:8888` |
+| **Scanner Backend** | `8386` | Backend hợp nhất RFID và Auto Detect | `http://localhost:8386` |
 | **MariaDB Database**| `3307` | Cơ sở dữ liệu quan hệ (MariaDB) | `localhost:3307` |
 | **MongoDB Database**| `27018`| Cơ sở dữ liệu tài liệu (MongoDB) | `localhost:27018` |
 | **Redis Server** | `6379` | Cache bộ nhớ tạm & Session | `localhost:6379` |
@@ -97,12 +94,12 @@ Trong quá trình phát triển hoặc chỉnh sửa code ở 1 module cụ th�
 docker rm -f server ; docker compose -p bgx-final up -d --no-deps --build server
 ```
 
-### 🔹 **Cập nhật User Frontend (`UserVite2`):**
+### 🔹 **Cập nhật User Frontend (`UI/user`):**
 ```powershell
 docker rm -f uservite2 ; docker compose -p bgx-final up -d --no-deps --build uservite2
 ```
 
-### 🔹 **Cập nhật Admin Frontend (`AdminVite2`):**
+### 🔹 **Cập nhật Admin Frontend (`UI/admin`):**
 ```powershell
 docker rm -f adminvite2 ; docker compose -p bgx-final up -d --no-deps --build adminvite2
 ```
@@ -247,39 +244,30 @@ Mỗi thư mục Node.js có `package.json` riêng, vì vậy phải chạy `npm
 cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\Server"
 npm install
 
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\server_notification"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UI\user"
 npm install
 
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UserVite2"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UI\admin"
 npm install
 
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\AdminVite2"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_FE"
 npm install
 
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_rfid-web_FE"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE"
 npm install
 
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\SCANNER_SERVICES_BE"
-npm install
-
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
-npm install
-
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\VNPAY_SERVICES"
-npm install
-
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\Mobile_BGX"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UI\mobile"
 npm install
 ```
 
 Các lệnh này chỉ cần chạy lần đầu, hoặc chạy lại khi `package.json`/`package-lock.json` thay đổi.
 
-### 4. Cài Python `Update_scan_v8` (cổng 5000)
+### 4. Cài Python `Scanner_Detect_plate_v8` (cổng 5000)
 
-Python phải chạy trong virtual environment. Tạo `.venv` riêng cho `Update_scan_v8`:
+Python phải chạy trong virtual environment. Tạo `.venv` riêng cho `Scanner_Detect_plate_v8`:
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Update_scan_v8"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_Detect_plate_v8"
 python -m venv .venv
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
@@ -291,7 +279,7 @@ python -m pip install onnx onnxruntime
 Mỗi lần chạy lại service này:
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Update_scan_v8"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_Detect_plate_v8"
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 python src\python_server.py
@@ -308,23 +296,23 @@ Kiểm tra: [http://localhost:5000/health](http://localhost:5000/health).
 
 ### 5. Cài Python SmartGate YOLO/Socket (cổng 8000)
 
-Service cổng 8000 import engine từ `Update_scan_v8`, nhưng sử dụng `.venv` riêng trong `Scanner_BE_yolo_DUC`. Vì vậy cần cài cả dependencies của SmartGate và dependencies nhận diện biển số vào môi trường này:
+Service cổng 8000 import engine từ `Scanner_Detect_plate_v8`, nhưng sử dụng `.venv` riêng trong `Scanner_auto_detect`. Vì vậy cần cài cả dependencies của SmartGate và dependencies nhận diện biển số vào môi trường này:
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_auto_detect"
 python -m venv .venv
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirement.txt
-python -m pip install -r "..\Update_scan_v8\requirements.txt"
+python -m pip install -r "..\Scanner_Detect_plate_v8\requirements.txt"
 python -m pip install onnx onnxruntime
 ```
 
 Mỗi lần chạy lại SmartGate:
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_auto_detect"
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 python detect.py
@@ -343,26 +331,19 @@ Kiểm tra: [http://localhost:8000/health](http://localhost:8000/health).
 
 Sau khi đã cài dependencies và bật ba database, mở lần lượt các Terminal sau.
 
-#### Terminal 1 — Main API Server (cổng 1014)
+#### Terminal 1 — Main Server (HTTP 1014, Notification Socket.IO 3001)
 
 ```powershell
 cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\Server"
 npm start
 ```
 
-Phải thấy MariaDB và MongoDB kết nối thành công.
-
-#### Terminal 2 — Notification Service (cổng 3001)
-
-```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\server_notification"
-npm start
-```
+Phải thấy MariaDB, MongoDB kết nối thành công và Socket.IO chạy ở cổng `3001`.
 
 #### Terminal 3 — User Frontend (cổng 3000)
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UserVite2"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UI\user"
 npm run dev
 ```
 
@@ -371,16 +352,16 @@ Truy cập [http://localhost:3000](http://localhost:3000).
 #### Terminal 4 — Admin Frontend (cổng 4000)
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\AdminVite2"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UI\admin"
 npm run dev
 ```
 
 Truy cập [http://localhost:4000](http://localhost:4000).
 
-#### Terminal 5 — `Update_scan_v8` Plate Reader (cổng 5000)
+#### Terminal 5 — `Scanner_Detect_plate_v8` Plate Reader (cổng 5000)
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Update_scan_v8"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_Detect_plate_v8"
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 python src\python_server.py
@@ -389,18 +370,16 @@ python src\python_server.py
 #### Terminal 6 — SmartGate YOLO + Socket.IO (cổng 8000)
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_auto_detect"
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 python detect.py
 ```
 
-#### Terminal 7 — Auto Detect Node API (cổng 8386)
-
-Terminal này vẫn dùng thư mục `Scanner_BE_yolo_DUC`, nhưng chạy Node.js, không cần kích hoạt `.venv`:
+#### Terminal 7 — Scanner Backend hợp nhất RFID + Auto Detect (cổng 8386)
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE_yolo_DUC"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_BE"
 npm start
 ```
 
@@ -411,12 +390,7 @@ Server is running at http://localhost:8386
 Redis connected
 ```
 
-#### Terminal 8 — RFID Backend (cổng 8385, WebSocket 8384)
-
-```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\SCANNER_SERVICES_BE"
-npm start
-```
+RFID WebSocket chạy chung tại `ws://localhost:8386/rfid`.
 
 Nếu dùng đầu đọc RFID thật, kiểm tra `RFID_SERIAL_PORT` trong `.env` đúng với cổng COM của máy, ví dụ `COM9`. Nếu không có đầu đọc, đặt:
 
@@ -427,25 +401,18 @@ RFID_SERIAL_ENABLED=false
 #### Terminal 9 — Scanner Web Frontend (cổng 3002)
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_rfid-web_FE"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\SCANNER\main\Scanner_FE"
 npm start
 ```
 
 Truy cập [http://localhost:3002](http://localhost:3002). Giao diện này chứa cả tab RFID Scan và Auto Detect.
 
-#### Terminal 10 — VNPay Service (cổng 8888, chỉ cần khi nạp tiền)
-
-```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\VNPAY_SERVICES"
-npm start
-```
-
 #### Terminal 11 — Mobile Expo (tùy chọn)
 
-Trước tiên cấu hình `Mobile_BGX/.env` theo IP LAN như phần hướng dẫn mobile bên dưới, sau đó chạy:
+Trước tiên cấu hình `UI/mobile/.env` theo IP LAN như phần hướng dẫn mobile bên dưới, sau đó chạy:
 
 ```powershell
-cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\Mobile_BGX"
+cd "D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_BGX_F2\PROJECT_BGX\UI\mobile"
 npx expo start -c
 ```
 
@@ -453,12 +420,12 @@ npx expo start -c
 
 | Chức năng cần chạy | Service bắt buộc |
 |:---|:---|
-| Website User | Database + Server 1014 + UserVite2 3000 |
-| Website Admin | Database + Server 1014 + AdminVite2 4000 |
+| Website User | Database + Server 1014 + UI/user 3000 |
+| Website Admin | Database + Server 1014 + UI/admin 4000 |
 | Thông báo mobile/realtime | MongoDB + Notification 3001 + Server 1014 |
-| RFID Scan | Database + Redis + Server 1014 + Update_scan_v8 5000 + RFID Backend 8385 + Scanner FE 3002 |
-| Auto Detect | Database + Redis + Server 1014 + Notification 3001 + Update_scan_v8 5000 + Python SmartGate 8000 + Auto API 8386 + Scanner FE 3002 |
-| Nạp tiền VNPay | Server 1014 + UserVite2/Mobile + VNPay 8888 |
+| RFID Scan | Database + Redis + Server 1014 + Scanner_Detect_plate_v8 5000 + Scanner_BE 8386 + Scanner_FE 3002 |
+| Auto Detect | Database + Redis + Server 1014/3001 + Scanner_Detect_plate_v8 5000 + Scanner_auto_detect 8000 + Scanner_BE 8386 + Scanner_FE 3002 |
+| Nạp tiền VNPay | Server 1014 + UI/user/UI/mobile |
 
 ### 8. Dừng dịch vụ
 
@@ -473,7 +440,7 @@ docker compose -p bgx-final stop db mongodb redis
 
 ---
 
-## 📱 6. Hướng Dẫn Chạy Ứng Dụng Mobile (`Mobile_BGX`)
+## 📱 6. Hướng Dẫn Chạy Ứng Dụng Mobile (`UI/mobile`)
 
 Ứng dụng di động được phát triển bằng **React Native + Expo**. Vì điện thoại (thiết bị thật hoặc máy ảo) **không thể dùng `localhost`** để kết nối tới server trên máy tính, bạn cần **cấu hình đúng địa chỉ IP nội bộ (LAN)**.
 
@@ -498,14 +465,15 @@ Wireless LAN adapter Wi-Fi:
 
 ---
 
-### 📌 Bước 2: Tạo file `.env` trong thư mục `Mobile_BGX`
+### 📌 Bước 2: Tạo file `.env` trong thư mục `UI/mobile`
 
-Tạo file `.env` tại `Mobile_BGX/.env` với nội dung sau (**thay `192.168.x.x` bằng IP thực của bạn**):
+Tạo file `.env` tại `UI/mobile/.env` với nội dung sau (**thay `192.168.x.x` bằng IP thực của bạn**):
 
 ```env
 API_URL="http://192.168.x.x:1014"
 NOTIFICATION_URL="http://192.168.x.x:3001"
-VNPAY_URL="http://192.168.x.x:8888"
+VNPAY_URL="http://192.168.x.x:1014"
+PAYMENT_URL="http://192.168.x.x:1014"
 ```
 
 **Ví dụ thực tế** (nếu IP của bạn là `192.168.1.42`):
@@ -513,14 +481,16 @@ VNPAY_URL="http://192.168.x.x:8888"
 ```env
 API_URL="http://192.168.1.42:1014"
 NOTIFICATION_URL="http://192.168.1.42:3001"
-VNPAY_URL="http://192.168.1.42:8888"
+VNPAY_URL="http://192.168.1.42:1014"
+PAYMENT_URL="http://192.168.1.42:1014"
 ```
 
 | Biến môi trường | Cổng | Dịch vụ tương ứng |
 |:---|:---:|:---|
 | `API_URL` | `1014` | Main Backend API (đăng nhập, dữ liệu bãi xe, ví) |
-| `NOTIFICATION_URL` | `3001` | Notification Service (Socket.io thông báo realtime) |
-| `VNPAY_URL` | `8888` | VNPay Payment Gateway (nạp tiền, thanh toán) |
+| `NOTIFICATION_URL` | `3001` | Notification Socket.IO realtime |
+| `VNPAY_URL` | `1014` | VNPay routes trong Main Server |
+| `PAYMENT_URL` | `1014` | Trang thanh toán trong Main Server |
 
 > 💡 **Lưu ý**: Nếu **không có file `.env`**, ứng dụng sẽ dùng IP fallback mặc định `192.168.1.40` được khai báo trong `customize/axios.js`. Nếu IP này không đúng, bạn sẽ **không thể đăng nhập**.
 
@@ -529,7 +499,7 @@ VNPAY_URL="http://192.168.1.42:8888"
 ### 📌 Bước 3: Cài đặt dependencies (chỉ cần làm lần đầu)
 
 ```bash
-cd Mobile_BGX
+cd UI\mobile
 npm install
 ```
 

@@ -90,6 +90,10 @@ const initApiRoutes = (app) => {
     "/employee/getInforEmployee/",
     employeeController.handleGetInforEmployee
   );
+  router.get(
+    "/employee/parking-lot-history/",
+    employeeController.handleGetAssignedParkingLotHistory
+  );
   router.post("/employee/addTicket/", employeeController.handleAddTicket);
   router.put(
     "/employee/updateTicketAndUser/",
@@ -151,6 +155,7 @@ const initApiRoutes = (app) => {
   router.put("/admin/ewallet/status", adminController.updateEWalletStatus);
   router.get("/admin/registered-vehicles", adminController.getListRegisteredVehicles);
   router.put("/admin/vehicle/status", adminController.updateVehicleStatus);
+  router.put("/admin/vehicle/update", adminController.updateRegisteredVehicle);
   router.post("/user/package/register", userController.registerUserPackage);
   router.post("/admin/package/cancel", userController.cancelUserPackage);
   router.put("/admin/updateAdminInfo", adminController.updateAdminInfo);

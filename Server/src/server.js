@@ -7,12 +7,23 @@ import configCors from './config/cors'
 import { createJWT, verifyToken } from './middleware/jwtConfig'
 import cookieParser from 'cookie-parser'
 import connectMongo from "./config/connectMongo";
+import http from "http";
+
+const notificationRoutes = require("./routes/notificationRoute");
+const vnpayRoutes = require("./routes/vnpayRoute");
+const { setupSocket, userSockets } = require("./socket/notificationSocket");
 
 require("dotenv").config()
 
 
 const app = express()
 const port = process.env.PORT || 1000
+const notificationSocketPort = Number(process.env.NOTIFICATION_SOCKET_PORT || 3001)
+const notificationHttpServer = http.createServer()
+const notificationIo = require('socket.io')(notificationHttpServer, {
+    cors: { origin: '*', methods: ['GET', 'POST', 'PUT'] }
+})
+app.set('socketio', notificationIo)
 
 configCors(app)
 
@@ -25,10 +36,24 @@ app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')))
 //config cookie parser
 app.use(cookieParser())
 
+// Notification REST và VNPay dùng chung HTTP port với API chính.
+// Hai route này được mount trước middleware JWT vì Scanner/VNPay callback không có JWT.
+app.use((req, res, next) => {
+    req.userSockets = userSockets
+    req.io = notificationIo
+    next()
+})
+app.use('/api/notifications', notificationRoutes)
+app.use('/order', vnpayRoutes)
+
 
 //test connection to db
 connection()
 connectMongo()
+
+// Socket.IO vẫn giữ cổng 3001 để tương thích các client realtime hiện tại,
+// nhưng được khởi động trong cùng tiến trình Server.
+setupSocket(notificationIo)
 
 initApiRoutes(app)
 
@@ -38,4 +63,8 @@ app.use((req, res) => {
 
 app.listen(port, () => {
     console.log(`Server is running on http://localhost:${port}`)
+})
+
+notificationHttpServer.listen(notificationSocketPort, () => {
+    console.log(`Notification Socket.IO is running on http://localhost:${notificationSocketPort}`)
 })

@@ -204,6 +204,51 @@ const getEmployeeInfo = async (data) => {
   }
 };
 
+const getAssignedParkingLotHistory = async (data) => {
+  try {
+    const employeeCode = String(data.employeeCode || '').trim();
+    const requestedParkingLotId = String(data.parkingLotId || '').trim();
+    if (!employeeCode || !requestedParkingLotId) {
+      return { EM: 'Missing employeeCode or parkingLotId', EC: -1, DT: [] };
+    }
+
+    const employee = await db.User.findOne({
+      where: { userCode: employeeCode },
+      include: { model: db.ParkingLot, as: 'ParkingLot' }
+    });
+    const assignedLot = employee?.ParkingLot;
+    if (!assignedLot || String(assignedLot.parkingLotId) !== requestedParkingLotId) {
+      return { EM: 'Bạn không được phân công phụ trách bãi xe này', EC: -2, DT: [] };
+    }
+
+    const stationKeys = [String(assignedLot.parkingLotId)];
+    if (assignedLot.parkingLotName) stationKeys.push(String(assignedLot.parkingLotName));
+    const historyDocs = await HistoryInOut.find({ stationId: { $in: stationKeys } })
+      .sort({ updatedAt: -1 })
+      .lean();
+
+    const history = historyDocs.flatMap(doc => doc.detailInOut.map(detail => ({
+      userCode: doc.userCode,
+      stationId: doc.stationId,
+      parkingLotId: assignedLot.parkingLotId,
+      parkingLotName: detail.parkingLotName || assignedLot.description || assignedLot.parkingLotName,
+      timeIn: detail.timeIn,
+      timeOut: detail.timeOut,
+      type: detail.type,
+      vehicle: detail.vehicle,
+      cost: detail.cost,
+      paymentMethod: detail.paymentMethod,
+      packageName: detail.packageName
+    })));
+
+    history.sort((a, b) => new Date(b.timeOut || b.timeIn) - new Date(a.timeOut || a.timeIn));
+    return { EM: 'Success', EC: 1, DT: history };
+  } catch (error) {
+    console.log('Error at getAssignedParkingLotHistory:', error);
+    return { EM: 'Error at getAssignedParkingLotHistory', EC: -1, DT: [] };
+  }
+};
+
 // Cập nhật phần này
 const addTicket = async (data) => {
   const t = await db.sequelize.transaction(); // Bắt đầu giao dịch
@@ -1362,7 +1407,7 @@ const handleSaveInOutHistory = async (data) => {
       console.log("Chưa cập nhật slot bãi xe từ handleSaveInOutHistory:", errSlot.message);
     }
 
-    // Gửi thông báo xe vào/ra realtime tới server_notification (port 3001)
+    // Lưu thông báo qua HTTP 1014; Socket.IO tích hợp phát realtime qua cổng 3001
     if (userInfo?.userCode) {
       try {
         const notiTitle = userData.type === "IN" ? "Thông báo xe vào bãi đỗ" : "Thông báo xe ra khỏi bãi đỗ";
@@ -1377,8 +1422,7 @@ const handleSaveInOutHistory = async (data) => {
           type: userData.type === "IN" ? "PARKING_IN" : "PARKING_OUT"
         };
 
-        axios.post("http://server_notification:3001/api/notifications", notiPayload)
-          .catch(() => axios.post("http://localhost:3001/api/notifications", notiPayload))
+        axios.post(`${process.env.NOTIFICATION_API_URL || "http://localhost:1014"}/api/notifications`, notiPayload)
           .catch(e => console.log("Chưa gửi được thông báo xe vào/ra:", e.message));
 
         console.log("✅ Đã phát thông báo xe vào/ra tới userCode:", userInfo.userCode);
@@ -1410,6 +1454,7 @@ const handleSaveInOutHistory = async (data) => {
 module.exports = {
   getUserInfoFromPlateVehicle,
   getEmployeeInfo,
+  getAssignedParkingLotHistory,
   addTicket,
   updateTicketAndUser,
   addTicketMongo,

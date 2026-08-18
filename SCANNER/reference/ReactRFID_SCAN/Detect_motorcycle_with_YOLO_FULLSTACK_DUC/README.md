@@ -1,1 +1,0 @@
-# Detect_motorcycle_with_YOLO_FULLSTACK

@@ -6,7 +6,7 @@ const configCors = (app) => {
     //     process.env.ADMIN_URL,
     //     process.env.MOBILE_URL,
     //     process.env.EMAILJS_URL,
-    //     'http://localhost:8385'
+    //     'http://localhost:8386'
     // ]
     const allowedOrigin = [
         process.env.SCANNER_URL,
@@ -14,7 +14,7 @@ const configCors = (app) => {
         process.env.ADMIN_URL,
         process.env.MOBILE_URL,
         process.env.EMAILJS_URL,
-        'http://localhost:8385',
+        'http://localhost:8386',
         'http://localhost:3000',   // UserVite2
         'http://localhost:5173',   // AdminVite2
         'http://localhost:5174',   // AdminVite2 (alt port)

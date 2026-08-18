@@ -1550,6 +1550,38 @@ const updateVehicleStatus = async (data) => {
     }
 };
 
+const updateRegisteredVehicle = async (data) => {
+    try {
+        const { userCode, vehicleId, updateData = {} } = data || {};
+        if (!userCode || !vehicleId) {
+            return { EM: 'Thiếu mã người dùng hoặc mã phương tiện', EC: 0, DT: null };
+        }
+
+        const doc = await VehicleInfo.findOne({ userCode });
+        const vehicle = doc?.vehicles?.id(vehicleId);
+        if (!vehicle) {
+            return { EM: 'Không tìm thấy phương tiện', EC: 0, DT: null };
+        }
+
+        const allowedFields = [
+            'ownerName', 'address', 'engineNumber', 'chassisNumber', 'brand',
+            'modelCode', 'color', 'capacity', 'firstRegistrationDate',
+            'issuingAuthority', 'issuedDate'
+        ];
+        allowedFields.forEach(field => {
+            if (updateData[field] !== undefined && updateData[field] !== '') {
+                vehicle[field] = updateData[field];
+            }
+        });
+
+        await doc.save();
+        return { EM: 'Cập nhật phương tiện thành công', EC: 1, DT: vehicle };
+    } catch (error) {
+        console.log('Error at updateRegisteredVehicle in admin_userServices: ', error);
+        return { EM: 'Lỗi khi cập nhật phương tiện', EC: -1, DT: null };
+    }
+};
+
 const updateEWalletStatus = async (data) => {
     try {
         const { userCode, status } = data || {};
@@ -1607,5 +1639,6 @@ module.exports = {
     adminRechargeEWallet,
     getListRegisteredVehicles,
     updateVehicleStatus,
+    updateRegisteredVehicle,
     updateEWalletStatus
 }

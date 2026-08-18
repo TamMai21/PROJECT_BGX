@@ -30,7 +30,7 @@ COPY . .
 
 COPY init/init.sql /app/init/init.sql
 
-EXPOSE 1014
+EXPOSE 1014 3001
 
 COPY start.sh ./
 RUN sed -i 's/\r$//' start.sh && chmod +x start.sh

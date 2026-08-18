@@ -344,6 +344,8 @@ const registerVehicle = async (vehicleData, files) => {
 
     } catch (error) {
         console.error('❌ Error in registerVehicle service:', error);
+        const isDuplicatePlate = error?.code === 11000 &&
+            (error?.keyPattern?.['vehicles.licensePlate'] || error?.keyValue?.['vehicles.licensePlate']);
 
         // Xóa tất cả files tạm nếu có lỗi
         if (files) {
@@ -359,11 +361,17 @@ const registerVehicle = async (vehicleData, files) => {
             });
         }
 
-        return {
-            EC: -1,
-            EM: "Đăng ký thất bại: " + error.message,
-            DT: null
-        };
+        return isDuplicatePlate
+            ? {
+                EC: -1,
+                EM: `Biển số ${vehicleData?.licensePlate || ''} đã được đăng ký trong hệ thống`,
+                DT: null
+            }
+            : {
+                EC: -1,
+                EM: "Đăng ký thất bại: " + error.message,
+                DT: null
+            };
     }
 };
 const recognizePlate = async (file) => {

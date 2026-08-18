@@ -51,6 +51,9 @@ const getUserDetail = async (userCode) => {
     }
 
     if (userDetail) {
+      const group = user?.groupId
+        ? await db.Group.findOne({ where: { id: user.groupId }, attributes: ['id', 'name', 'description'] })
+        : null;
       // Lấy chỉ những field cần thiết từ user (Sequelize)
       const userBasicInfo = {
         userId: user.userId,
@@ -71,6 +74,8 @@ const getUserDetail = async (userCode) => {
         dateOfBirth: userDetail.dateOfBirth,
         address: userDetail.address,
         role: userDetail.role,
+        groupName: group?.name || '',
+        groupDescription: group?.description || '',
         activePackage: userDetail.activePackage,
         faceImage: userDetail.faceImage
       };
@@ -554,7 +559,7 @@ const updateEwalletUser = async (data) => {
       }
 
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_URL || "http://server_notification:3001";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1014";
       if (targetUserCode) {
         axios.post(`${notifyServer}/api/notifications`, {
           userId: targetUserCode,
@@ -744,10 +749,10 @@ const transferEwallet = async (data) => {
     // Commit transaction nếu không có lỗi
     await t.commit();
 
-    // Gửi thông báo chuyển tiền qua server_notification
+    // Gửi thông báo chuyển tiền qua Notification API tích hợp trong Server
     try {
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_URL || "http://server_notification:3001";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1014";
       axios.post(`${notifyServer}/api/notifications`, {
         userId: senderId,
         title: "Chuyển tiền thành công!",
@@ -944,10 +949,10 @@ const deductAmount = async ({ userCode, amount }) => {
 
     await t.commit(); // Commit transaction nếu không lỗi
 
-    // Gửi thông báo trừ tiền gửi xe qua server_notification
+    // Gửi thông báo trừ tiền gửi xe qua Notification API tích hợp trong Server
     try {
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_URL || "http://server_notification:3001";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1014";
       axios.post(`${notifyServer}/api/notifications`, {
         userId: userCode,
         title: "Thanh toán phí gửi xe",

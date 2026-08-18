@@ -1,8 +1,0 @@
-D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_baixe_f1\ReactRFID_SCAN\rfid_app_desktop_FE\WinFormsApp1\WinFormsApp1\obj\Debug\net8.0-windows\WinFormsApp1.LoginForm.resources
-D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_baixe_f1\ReactRFID_SCAN\rfid_app_desktop_FE\WinFormsApp1\WinFormsApp1\obj\Debug\net8.0-windows\WinFormsApp1.RunApplication.resources
-D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_baixe_f1\ReactRFID_SCAN\rfid_app_desktop_FE\WinFormsApp1\WinFormsApp1\obj\Debug\net8.0-windows\WinFormsApp1.csproj.GenerateResource.cache
-D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_baixe_f1\ReactRFID_SCAN\rfid_app_desktop_FE\WinFormsApp1\WinFormsApp1\obj\Debug\net8.0-windows\WinFormsApp1.GeneratedMSBuildEditorConfig.editorconfig
-D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_baixe_f1\ReactRFID_SCAN\rfid_app_desktop_FE\WinFormsApp1\WinFormsApp1\obj\Debug\net8.0-windows\WinFormsApp1.AssemblyInfoInputs.cache
-D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_baixe_f1\ReactRFID_SCAN\rfid_app_desktop_FE\WinFormsApp1\WinFormsApp1\obj\Debug\net8.0-windows\WinFormsApp1.AssemblyInfo.cs
-D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_baixe_f1\ReactRFID_SCAN\rfid_app_desktop_FE\WinFormsApp1\WinFormsApp1\obj\Debug\net8.0-windows\WinFormsApp1.csproj.CoreCompileInputs.cache
-D:\Project - BaiXe_nodejs\PRJ_BGX_MAIN\PRJ_baixe_f1\ReactRFID_SCAN\rfid_app_desktop_FE\WinFormsApp1\WinFormsApp1\obj\Debug\net8.0-windows\WinFormsApp1.sourcelink.json
