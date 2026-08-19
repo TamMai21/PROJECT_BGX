@@ -534,7 +534,7 @@ export default function SmartGateSystem({
                 (rawUserInfo && typeof rawUserInfo === 'object' ? rawUserInfo : null);
             const activePackage = eventUser?.activePackage;
             const packageActive = activePackage &&
-                ['ACTIVE', 'APPROVED'].includes(String(activePackage.status || '').toUpperCase()) &&
+                ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePackage.status || '').toUpperCase()) &&
                 activePackage.expiresAt && new Date(activePackage.expiresAt) >= new Date();
             const newestStationData = await refreshStationaryData();
             const eventResult = {

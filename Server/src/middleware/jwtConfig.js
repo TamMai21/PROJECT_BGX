@@ -1,114 +1,107 @@
 require("dotenv").config()
 import jwt from 'jsonwebtoken'
 
-const nonSecurePath = ['/login', '/logout', '/admin/login', '/', '/stationary/login', '/emp/login', '/forgotPassword', '/verifyEmail', '/submitVerifyCode',
+const nonSecurePath = [
+    '/login', '/logout', '/admin/login', '/', '/stationary/login', '/emp/login', '/forgotPassword', '/verifyEmail', '/submitVerifyCode',
     '/admin/revenueStats', '/api/admin/revenueStats', '/admin/ewallets', '/api/admin/ewallets', '/admin/registered-vehicles', '/api/admin/registered-vehicles',
     '/admin/ewallet/status', '/api/admin/ewallet/status', '/user/toggleEwalletSelf', '/api/user/toggleEwalletSelf',
     '/admin/package/cancel', '/api/admin/package/cancel', '/user/package/register', '/api/user/package/register',
-    '/vehicles-by-usercode', '/api/vehicles-by-usercode'
+    '/user/package/cancel', '/api/user/package/cancel',
+    '/vehicles-by-usercode', '/api/vehicles-by-usercode',
+    '/user/infomation', '/api/user/infomation',
+    '/user/deductEwallet', '/api/user/deductEwallet',
+    '/employee/handleSaveInOutHistory', '/api/employee/handleSaveInOutHistory',
+    '/parking-lot', '/api/parking-lot'
 ]
-//    '/user/infomation' '/user/deductEwallet',
+
+const isNonSecurePath = (reqPath) => {
+    return nonSecurePath.some(path => {
+        if (path === '/') return reqPath === '/';
+        return reqPath === path || reqPath.startsWith(path);
+    });
+}
+
 const createJWT = (payload) => {
-    //console.log('run into createJWT');
-    let key = process.env.JWT_SECRET
+    let key = process.env.JWT_SECRET || 'jwt_secret_key_bgx_2024';
+    let expiresIn = process.env.JWT_EXPIRES_IN || '1d';
     let token = null;
     try {
-        token = jwt.sign(payload, key, {
-            expiresIn: process.env.JWT_EXPIRES_IN
-        })
+        token = jwt.sign(payload, key, { expiresIn });
     } catch (error) {
-        //console.log('Error occured when create token at jwtConfig: ', error)
+        console.error('Lỗi tạo JWT token:', error.message);
     }
-    //console.log('ran createJWT. Now token is: ', token);
-    return token
+    return token;
 }
 
 
 const verifyToken = (token) => {
-    //console.log('run into verify Token');
-    let key = process.env.JWT_SECRET
-    let decoded = null; //giải mã hóa, verify token từ client
+    let key = process.env.JWT_SECRET || 'jwt_secret_key_bgx_2024';
+    let decoded = null;
     try {
-        decoded = jwt.verify(token, key)
+        if (token && token !== 'null' && token !== 'undefined') {
+            decoded = jwt.verify(token, key);
+        }
     } catch (error) {
-        //console.log('Error occured when verify token at jwtConfig: ', error)
+        console.log('Xác thực JWT token thất bại:', error.message);
     }
     return decoded;
 }
 
 const extractToken = (req) => {
-    //console.log('run into extract token');
-    ////console.log('Req in extract token: ', JSON.stringify(req.headers));
-    //token đc gửi từ phần header có tag 'Authorization' ở phần header của http req trong network
-    if (req.headers.authorization.split(' ')[0] === 'Bearer') {
-        ////console.log('token is: ', req.headers.authorization.split(' ')[1]);
-        return req.headers.authorization.split(' ')[1]  //lấy phần token ở sau
+    if (req.headers.authorization && req.headers.authorization.split(' ')[0] === 'Bearer') {
+        const token = req.headers.authorization.split(' ')[1];
+        if (token && token !== 'null' && token !== 'undefined') {
+            return token;
+        }
     }
-    //console.log('token is null');
-    return null
+    return null;
 }
 
 const checkTokenUserJWT = (req, res, next) => {
-    // //console.log('run into checkTokenJWT');
-    //ở đây ktra JWT trong cookie khi đc đưa lên server sau khi đã đăng nhập
-
-    console.log('RUN checkTokenUserJWT');
+    console.log('RUN checkTokenUserJWT:', req.path);
 
     try {
-        // //console.log(' Req.path is: ', req.path);
-        if (nonSecurePath.includes(req.path)) {
-            // //console.log('run into next in checkTokenUserJWT. Req.path is: ', req.path);
-            //neu url hien tai thuoc nonSecurePath (nhung route ko can kiem tra) thi cho di tiep
-            return next()
+        if (isNonSecurePath(req.path)) {
+            return next();
         }
-        let cookies = req.cookies       //lay cookie
-        const tokenFromHeader = extractToken(req)
-        ////console.log('token from header of checkTokenUserJWT: ', tokenFromHeader);
-        //ở đây nếu thuộc về case đăng nhập lần đầu thì sẽ trích jwt từ cookies, còn nếu đã đăng nhập trc đó mà jwt còn sống thì lấy ở đó
-        if ((cookies && cookies.jwt) || tokenFromHeader) {
-            ////console.log('run into decode stage. \ncookie: ', cookies.jwt, '\ntokenFromHeader: ', tokenFromHeader);  
-            let token = cookies && cookies.jwt ? cookies.jwt : tokenFromHeader
-            let decoded = verifyToken(token)
-            // xac thuc token
+        const tokenFromHeader = extractToken(req);
+        let cookies = req.cookies;
+        const tokenFromCookie = (cookies && cookies.jwt && cookies.jwt !== 'null' && cookies.jwt !== 'undefined') ? cookies.jwt : null;
+        
+        let token = tokenFromHeader || tokenFromCookie;
+
+        if (token) {
+            let decoded = verifyToken(token);
             if (decoded) {
-                req.user = decoded //req.user se chua toan bo data cua user
-                req.token = token
-                //console.log('passed checkTokenUserJWT');
-                next()      //di tiep
-            }
-            else {
-                //console.log('Token khong hop le')
+                req.user = decoded;
+                req.token = token;
+                return next();
+            } else {
                 return res.status(401).json({
-                    EM: 'Người dùng không hợp lệ.',
+                    EM: 'Phiên làm việc đã hết hạn hoặc không hợp lệ.',
                     EC: -1,
                     DT: ''
-                })
+                });
             }
-        }
-        else {
+        } else {
             return res.status(401).json({
-                EM: 'Người dùng không hợp lệ.',
+                EM: 'Chưa cung cấp token xác thực.',
                 EC: -1,
                 DT: ''
-            })
+            });
         }
     } catch (error) {
-        //console.log('Error at checkTokenUserJWT: ', error)
         return res.status(401).json({
-            EM: 'Người dùng không hợp lệ.',
+            EM: 'Lỗi xác thực người dùng.',
             EC: -1,
             DT: ''
-        })
+        });
     }
 }
 
 const checkUserPermission = (req, res, next) => {
     try {
-        ////console.log(`run into checkPermission. Req is: ${req}`);
-        ////console.log('check req.user from checkTokenUserJWT: ', JSON.stringify(req.user));
-        //  || req.path === '/account'
-        if (nonSecurePath.includes(req.path) || req.path === '/account' || req.path.startsWith('/admin/') || req.path.startsWith('/api/admin/')) {
-            //neu url hien tai thuoc nonSecurePath (nhung route ko can kiem tra) thi cho di tiep
+        if (isNonSecurePath(req.path) || req.path === '/account' || req.path.startsWith('/admin/') || req.path.startsWith('/api/admin/')) {
             return next()
         }
         if (req.user) {   //nếu middleware checkJWT thành công, req.user sẽ khác null

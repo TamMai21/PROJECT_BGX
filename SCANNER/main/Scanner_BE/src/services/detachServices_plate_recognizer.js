@@ -265,7 +265,7 @@ const recognizePlate = async (req, res) => {
                 // KIỂM TRA GÓI GIỮ XE THÀNH VIÊN (activePackage)
                 const activePkg = userInfo?.activePackage;
                 const isPkgActive = activePkg &&
-                                    (activePkg.status === 'ACTIVE' || activePkg.status === 'APPROVED') &&
+                                    ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePkg.status || '').toUpperCase()) &&
                                     new Date(activePkg.expiresAt) >= new Date();
 
                 let responseDeduct = null;
@@ -328,27 +328,6 @@ const recognizePlate = async (req, res) => {
                     });
                 } catch (err) {
                     console.log('Chưa lưu lịch sử xe vào (Server 1014):', err.message);
-                }
-
-                // LƯU THÔNG BÁO QUA MAIN SERVER (PORT 1014)
-                if (userInfo && (userInfo.userCode || userInfo.userId)) {
-                    const notiUrls = [`${process.env.NOTIFICATION_API_URL || 'http://localhost:1014'}/api/notifications`];
-                    const targetUserCode = userInfo.userCode || String(userInfo.userId);
-                    for (const notiUrl of notiUrls) {
-                        try {
-                            await axios.post(notiUrl, {
-                                userId: targetUserCode,
-                                mirrorUserId: String(userInfo.userId),
-                                title: 'Xe vào bãi thành công',
-                                message: `Xe (${dataDetached[0]?.plate || ''}) đã vào bãi thành công lúc ${new Date().toLocaleTimeString('vi-VN')}`,
-                                type: 'PARKING_IN'
-                            }, { timeout: 3000 });
-                            console.log('🔔 [SERVER NOTIFICATION] Đã gửi thông báo XE VÀO cho userCode/userId:', targetUserCode);
-                            break;
-                        } catch (notiErr) {
-                            console.log('❌ Gửi notification thất bại:', notiUrl, notiErr.message);
-                        }
-                    }
                 }
 
                 return res.status(200).json({
@@ -444,24 +423,7 @@ const recognizePlate = async (req, res) => {
 
 
 
-                    // LƯU THÔNG BÁO QUA MAIN SERVER (PORT 1014)
-                    if (userInfo && (userInfo.userCode || userInfo.userId)) {
-                        const notiUrls = [`${process.env.NOTIFICATION_API_URL || 'http://localhost:1014'}/api/notifications`];
-                        const targetUserCode = userInfo.userCode || String(userInfo.userId);
-                        for (const notiUrl of notiUrls) {
-                            try {
-                                await axios.post(notiUrl, {
-                                    userId: targetUserCode,
-                                    mirrorUserId: String(userInfo.userId),
-                                    title: 'Xe ra khỏi bãi thành công',
-                                    message: `Xe (${detachedPlate || existedPlate || ''}) đã rời bãi xe thành công lúc ${new Date().toLocaleTimeString('vi-VN')}`,
-                                    type: 'PARKING_OUT'
-                                }, { timeout: 3000 });
-                                console.log('🔔 [SERVER NOTIFICATION] Đã gửi thông báo XE RA cho userCode/userId:', targetUserCode);
-                                break;
-                            } catch (notiErr) { }
-                        }
-                    }
+
 
                     return res.status(200).json({
                         EM: "Cho phép xe ra!",

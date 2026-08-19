@@ -962,7 +962,7 @@ const Scan = () => {
                       const uInfo = userDetached?.dataUser?.userInfo || userDetached?.userInfo;
                       if (!uInfo?.userId && !uInfo?.userCode) return "Khách vãng lai";
                       const pkg = uInfo?.activePackage;
-                      const isPkgActive = pkg && (pkg.status === 'ACTIVE' || pkg.status === 'APPROVED') && new Date(pkg.expiresAt) >= new Date();
+                      const isPkgActive = pkg && ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(pkg.status || '').toUpperCase()) && new Date(pkg.expiresAt) >= new Date();
                       return isPkgActive ? `Thành viên (${pkg.packageName || "ĐÃ ĐĂNG KÝ GÓI"})` : "Thành viên đăng ký";
                     })()}
                   </strong>
@@ -975,21 +975,21 @@ const Scan = () => {
                       const uInfo = userDetached?.dataUser?.userInfo || userDetached?.userInfo;
                       if (!uInfo?.userId && !uInfo?.userCode) return "Tiền mặt / QR";
                       const pkg = uInfo?.activePackage;
-                      const isPkgActive = pkg && (pkg.status === 'ACTIVE' || pkg.status === 'APPROVED') && new Date(pkg.expiresAt) >= new Date();
-                      return isPkgActive ? "Gói xe thành viên" : "Trừ ví điện tử";
+                      const isPkgActive = pkg && ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(pkg.status || '').toUpperCase()) && new Date(pkg.expiresAt) >= new Date();
+                      return isPkgActive ? (pkg.packageName || "Gói xe thành viên (Miễn phí)") : "Trừ ví điện tử";
                     })()}
                   </strong>
                 </div>
                 <div className="col-12 pt-2 border-top">
                   <div className="d-flex justify-content-between align-items-center">
                     <span className="fw-bold text-muted">TỔNG PHÍ ĐỖ XE:</span>
-                    <span className="fs-4 fw-bold text-danger">
+                    <span className={`fs-4 fw-bold ${userDetached?.dataUser?.userInfo?.activePackage && ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(userDetached?.dataUser?.userInfo?.activePackage?.status || '').toUpperCase()) && new Date(userDetached?.dataUser?.userInfo?.activePackage?.expiresAt) >= new Date() ? 'text-success' : 'text-danger'}`}>
                       {(() => {
                         if (!userDetached) return "---";
                         const uInfo = userDetached?.dataUser?.userInfo || userDetached?.userInfo;
                         if (!uInfo?.userId && !uInfo?.userCode) return "4.000 VNĐ";
                         const pkg = uInfo?.activePackage;
-                        const isPkgActive = pkg && (pkg.status === 'ACTIVE' || pkg.status === 'APPROVED') && new Date(pkg.expiresAt) >= new Date();
+                        const isPkgActive = pkg && ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(pkg.status || '').toUpperCase()) && new Date(pkg.expiresAt) >= new Date();
                         return isPkgActive ? "0 VNĐ (Miễn phí gói)" : "4.000 VNĐ";
                       })()}
                     </span>

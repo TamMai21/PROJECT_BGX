@@ -14,7 +14,7 @@ const recentAutomaticRequests = new Map();
 const hasActiveParkingPackage = (userInfo) => {
     const activePackage = userInfo?.userData?.activePackage;
     if (!activePackage) return false;
-    const validStatus = ['ACTIVE', 'APPROVED'].includes(String(activePackage.status || '').toUpperCase());
+    const validStatus = ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePackage.status || '').toUpperCase());
     const expiresAt = activePackage.expiresAt ? new Date(activePackage.expiresAt) : null;
     return validStatus && expiresAt instanceof Date && !Number.isNaN(expiresAt.getTime()) && expiresAt >= new Date();
 };

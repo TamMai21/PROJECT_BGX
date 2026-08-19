@@ -104,20 +104,34 @@ const handleAdminLogout = async (req, res) => {
 }
 
 const getUserAccount = async (req, res) => {
-    // console.log('req.user getUserAccount: ', req.user.userCode);
-    let resp = await accountServices.handleRefreshAccount({ valueLogin: req.user.userCode })
-    // console.log('res getUserAccount: ', resp);
-
-    return res.status(200).json({
-        EM: 'Got account',
-        EC: 1,
-        DT: {
-            access_token: resp.DT.access_token,
-            groupWithRoles: resp.DT.groupWithRoles,
-            userCode: resp.DT.userCode,
-            userData: resp.DT.userData
+    try {
+        if (!req.user || !req.user.userCode) {
+            return res.status(401).json({
+                EM: 'Chưa đăng nhập hoặc phiên đăng nhập hết hạn.',
+                EC: -1,
+                DT: ''
+            });
         }
-    })
+        let resp = await accountServices.handleRefreshAccount({ valueLogin: req.user.userCode })
+
+        return res.status(200).json({
+            EM: 'Got account',
+            EC: 1,
+            DT: {
+                access_token: resp?.DT?.access_token,
+                groupWithRoles: resp?.DT?.groupWithRoles,
+                userCode: resp?.DT?.userCode,
+                userData: resp?.DT?.userData
+            }
+        })
+    } catch (error) {
+        console.log('Error at getUserAccount in apiController:', error);
+        return res.status(500).json({
+            EM: 'Lỗi máy chủ khi lấy thông tin tài khoản',
+            EC: -1,
+            DT: ''
+        })
+    }
 }
 
 const getAdminAccount = async (req, res) => {

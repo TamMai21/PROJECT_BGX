@@ -27,26 +27,25 @@ const UserProvider = ({ children }) => {
     }
 
     const fetchUser = async () => {
-        // console.log('run into context');
-        let response = await getUserAccount()
-        // console.log('response: ', response.EC);
-        if (response && response.EC === 1) {
-            let groupWithRoles = response.DT.groupWithRoles
-            let userData = response.DT
-            let token = response.DT.access_token
-            let data = {
-                isAuthenticated: true,
-                token: token,
-                account: { groupWithRoles },
-                userData: userData,
-                isLoading: false
+        try {
+            let response = await getUserAccount()
+            if (response && response.EC === 1) {
+                let groupWithRoles = response.DT.groupWithRoles
+                let userData = response.DT
+                let token = response.DT.access_token
+                let data = {
+                    isAuthenticated: true,
+                    token: token,
+                    account: { groupWithRoles },
+                    userData: userData,
+                    isLoading: false
+                }
+                setUser(data)
+            } else {
+                setUser({ ...userDefault, isLoading: false })
             }
-            // console.log('userData in server: ', userData);
-            // console.log('data in context: ', data);
-            setUser(data)
-            dispatch()
-        }
-        else {   //ko co nguoi dung
+        } catch (err) {
+            console.log('Error fetching user account on refresh:', err)
             setUser({ ...userDefault, isLoading: false })
         }
     }

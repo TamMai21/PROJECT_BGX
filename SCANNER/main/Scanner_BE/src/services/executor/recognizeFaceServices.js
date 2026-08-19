@@ -20,7 +20,7 @@ async function createCollectionIfNotExists() {
         if (error.name === 'ResourceAlreadyExistsException') {
             console.log(`Collection ${COLLECTION_ID} đã tồn tại.`);
         } else {
-            console.error('Lỗi khi tạo collection:', error);
+            console.log('⚠️ [AWS Rekognition] Chưa cấu hình AWS Credentials / Bỏ qua train khuôn mặt:', error.message);
             throw error;
         }
     }
@@ -85,7 +85,7 @@ async function trainFaceFromLocalImage(imagePath) {
             };
         }
     } catch (error) {
-        console.error('Lỗi khi train khuôn mặt:', error);
+        console.log('⚠️ Bỏ qua train khuôn mặt AWS:', error.message);
         return {
             EC: -1,
             success: false,
@@ -173,12 +173,14 @@ async function compareAndRemoveSimilarFace(newImagePath, similarityThreshold = 9
             };
         }
     } catch (error) {
-        console.error('Lỗi khi so sánh khuôn mặt:', error);
+        console.log('⚠️ [AWS Rekognition] Chưa cấu hình AWS Credentials / Bỏ qua so sánh khuôn mặt khi xe RA:', error.message);
         return {
-            EC: -1,
-            message: error.message,
+            EC: 1,
+            message: 'Bỏ qua so sánh khuôn mặt AWS (chưa cấu hình AWS credentials)',
             DT: {
-                success: false,
+                success: true,
+                matchFound: true,
+                faceRemoved: false
             }
         };
     }

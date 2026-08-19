@@ -192,6 +192,14 @@ const updateVehicle = (userCode, vehicleId, updateData) => {
     }
 };
 
+const cancelPackage = (data) => {
+    try {
+        return axios.post('/api/user/package/cancel', data);
+    } catch (error) {
+        console.log('Error at cancelPackage in userServices: ', error);
+    }
+};
+
 export {
     loginUser,
     loginEmployee,
@@ -215,4 +223,5 @@ export {
     getTransactionHistory,
     deleteVehicle,
     updateVehicle,
+    cancelPackage,
 }

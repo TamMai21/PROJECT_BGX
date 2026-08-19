@@ -157,6 +157,7 @@ const initApiRoutes = (app) => {
   router.put("/admin/vehicle/status", adminController.updateVehicleStatus);
   router.put("/admin/vehicle/update", adminController.updateRegisteredVehicle);
   router.post("/user/package/register", userController.registerUserPackage);
+  router.post("/user/package/cancel", userController.cancelUserPackage);
   router.post("/admin/package/cancel", userController.cancelUserPackage);
   router.put("/admin/updateAdminInfo", adminController.updateAdminInfo);
   router.put("/admin/updateUserInfo", adminController.updateUserInfo);

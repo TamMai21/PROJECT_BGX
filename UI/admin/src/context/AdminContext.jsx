@@ -25,26 +25,27 @@ const AdminProvider = ({ children }) => {
     }
 
     const fetchAdmin = async () => {
-        // console.log('run into context');
-        let response = await getUserAccount()
-        console.log('run into admin context, response: ', response.EC, '.\nresponse.data: ', response);
-        if (response && response.EC === 1) {
-            let adminCode = response.DT.userCode
-            let groupWithRoles = response.DT.groupWithRoles
-            let adminData = { ...response.DT.userData, adminCode }
-            let token = response.DT.access_token
-            let data = {
-                isAuthenticated: true,
-                token: token,
-                account: { groupWithRoles },
-                adminData: adminData,
-                isLoading: false
+        try {
+            let response = await getUserAccount()
+            console.log('run into admin context, response: ', response?.EC, '.\nresponse.data: ', response);
+            if (response && response.EC === 1) {
+                let adminCode = response.DT.userCode
+                let groupWithRoles = response.DT.groupWithRoles
+                let adminData = { ...response.DT.userData, adminCode }
+                let token = response.DT.access_token
+                let data = {
+                    isAuthenticated: true,
+                    token: token,
+                    account: { groupWithRoles },
+                    adminData: adminData,
+                    isLoading: false
+                }
+                setAdmin(data)
+            } else {
+                setAdmin({ ...adminDefault, isLoading: false })
             }
-            // console.log('userData in server: ', userData);
-            console.log('data in context: ', data);
-            setAdmin(data)
-        }
-        else {   //ko co nguoi dung
+        } catch (err) {
+            console.log('Error fetching admin account on refresh:', err)
             setAdmin({ ...adminDefault, isLoading: false })
         }
     }

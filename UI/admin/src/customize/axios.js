@@ -7,12 +7,13 @@ const instance = axios.create({
 
 instance.defaults.withCredentials = true    //cho phép trao đổi cookie giữa client và server
 
-instance.defaults.headers.common['Authorization'] = `Bearer ${localStorage.getItem("jwt")}`
-
-instance.interceptors.request.use((config)=>{
-  
+instance.interceptors.request.use((config) => {
+    const token = localStorage.getItem("jwt");
+    if (token && token !== 'null' && token !== 'undefined') {
+        config.headers.Authorization = `Bearer ${token}`;
+    }
     return config
-}, (error)=>{
+}, (error) => {
     return Promise.reject(error)
 })
 

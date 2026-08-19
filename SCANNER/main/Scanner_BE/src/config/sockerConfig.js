@@ -87,7 +87,7 @@ const startRfidSocket = (httpServer) => {
 
     const serialEnabled = process.env.RFID_SERIAL_ENABLED !== "false";
     if (serialEnabled) {
-        const serialPath = process.env.RFID_SERIAL_PORT || "COM5";
+        const serialPath = process.env.RFID_SERIAL_PORT || "COM11";
         const baudRate = Number(process.env.RFID_BAUD_RATE || 115200);
 
         try {

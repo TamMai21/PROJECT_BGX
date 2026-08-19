@@ -1,10 +1,10 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, StatusBar } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, StatusBar, Alert } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
-import { getUserAccount } from '../services/userServices';
+import { getUserAccount, cancelPackage } from '../services/userServices';
 
 // Membership data from the JSON file
 const membershipData = {
@@ -152,6 +152,7 @@ const membershipData = {
 
 const MembershipScreen = ({ navigation, route }) => {
     const [currentActivePackageId, setCurrentActivePackageId] = useState(route?.params?.activePackageId || null);
+    const [activePkgObj, setActivePkgObj] = useState(null);
     const [selectedType, setSelectedType] = useState(membershipData.membershipTypes[0]);
     const [selectedPackage, setSelectedPackage] = useState(null);
     const [showTerms, setShowTerms] = useState(false);
@@ -168,17 +169,15 @@ const MembershipScreen = ({ navigation, route }) => {
                     } else {
                         const res = await getUserAccount();
                         const activePkg = res?.DT?.activePackage || res?.data?.DT?.activePackage || res?.DT?.userData?.activePackage;
-                        if (activePkg && activePkg.packageId && activePkg.status === 'ACTIVE') {
+                        if (isMounted) setActivePkgObj(activePkg);
+                        const isCancelled = activePkg?.status === 'CANCELLED' || activePkg?.status === 'CANCELED';
+                        const isNotExpired = activePkg?.expiresAt ? new Date(activePkg.expiresAt) >= new Date() : true;
+                        if (activePkg && activePkg.packageId && (activePkg.status === 'ACTIVE' || activePkg.status === 'APPROVED' || isCancelled) && isNotExpired) {
                             if (isMounted) setCurrentActivePackageId(activePkg.packageId);
                             await AsyncStorage.setItem('@user_active_membership', activePkg.packageId);
-                        } else if (activePkg && activePkg.status === 'CANCELLED') {
+                        } else {
                             if (isMounted) setCurrentActivePackageId(null);
                             await AsyncStorage.removeItem('@user_active_membership');
-                        } else {
-                            const savedPackage = await AsyncStorage.getItem('@user_active_membership');
-                            if (savedPackage && isMounted) {
-                                setCurrentActivePackageId(savedPackage);
-                            }
                         }
                     }
                 } catch (e) {
@@ -189,6 +188,48 @@ const MembershipScreen = ({ navigation, route }) => {
             return () => { isMounted = false; };
         }, [route?.params?.activePackageId])
     );
+
+    const handleCancelPackage = async () => {
+        try {
+            const resAcc = await getUserAccount();
+            const userData = resAcc?.DT || resAcc?.data?.DT;
+            const userCode = userData?.userCode || userData?.userData?.userCode;
+            if (!userCode) {
+                Alert.alert('Thông báo', 'Không tìm thấy mã người dùng.');
+                return;
+            }
+
+            const expDateStr = activePkgObj?.expiresAt ? new Date(activePkgObj.expiresAt).toLocaleDateString('vi-VN') : '';
+            Alert.alert(
+                'Xác nhận hủy gói cước',
+                `Bạn có chắc chắn muốn hủy gói cước này?\n\nLưu ý: Sau khi hủy, gói cước vẫn giữ hiệu lực sử dụng miễn phí gửi xe đến hết ngày ${expDateStr || 'hết thời hạn'}.`,
+                [
+                    { text: 'Hủy bỏ', style: 'cancel' },
+                    {
+                        text: 'Xác nhận hủy',
+                        style: 'destructive',
+                        onPress: async () => {
+                            try {
+                                const res = await cancelPackage({ userCode, reason: "Người dùng chủ động hủy gói cước" });
+                                if (res && (res.EC === 1 || res.data?.EC === 1)) {
+                                    Alert.alert('Thành công', `Đã hủy gói cước thành công!\nGói của bạn vẫn được sử dụng miễn phí đến ngày ${expDateStr || 'hết hạn'}.`);
+                                    const freshAcc = await getUserAccount();
+                                    const newPkg = freshAcc?.DT?.activePackage || freshAcc?.data?.DT?.activePackage;
+                                    setActivePkgObj(newPkg);
+                                } else {
+                                    Alert.alert('Lỗi', res?.EM || res?.data?.EM || 'Hủy gói thất bại!');
+                                }
+                            } catch (err) {
+                                Alert.alert('Lỗi', 'Lỗi kết nối khi gửi yêu cầu hủy gói cước!');
+                            }
+                        }
+                    }
+                ]
+            );
+        } catch (err) {
+            console.log('Error canceling package:', err);
+        }
+    };
 
     // Format currency
     const formatCurrency = (amount) => {
@@ -237,6 +278,9 @@ const MembershipScreen = ({ navigation, route }) => {
                 <View style={styles.packagesContainer}>
                     {selectedType.packages.map((pkg) => {
                         const isPkgActive = currentActivePackageId ? pkg.id === currentActivePackageId : pkg.isActive;
+                        const isPkgCancelled = activePkgObj?.status === 'CANCELLED' || activePkgObj?.status === 'CANCELED';
+                        const expDateStr = activePkgObj?.expiresAt ? new Date(activePkgObj.expiresAt).toLocaleDateString('vi-VN') : '';
+
                         return (
                         <TouchableOpacity
                             key={pkg.id}
@@ -247,8 +291,10 @@ const MembershipScreen = ({ navigation, route }) => {
                             onPress={() => setSelectedPackage(pkg)}
                         >
                             {isPkgActive && (
-                                <View style={styles.activeTag}>
-                                    <Text style={styles.activeTagText}>Đang sử dụng</Text>
+                                <View style={[styles.activeTag, isPkgCancelled && { backgroundColor: '#D97706' }]}>
+                                    <Text style={styles.activeTagText}>
+                                        {isPkgCancelled ? 'Đã hủy gia hạn' : 'Đang sử dụng'}
+                                    </Text>
                                 </View>
                             )}
                             <Text style={styles.packageName}>{pkg.name}</Text>
@@ -299,21 +345,56 @@ const MembershipScreen = ({ navigation, route }) => {
                                 >
                                     <Text style={styles.registerButtonText}>Đăng ký ngay</Text>
                                 </TouchableOpacity>
+                            ) : isPkgCancelled ? (
+                                <View style={{ marginTop: 10 }}>
+                                    <Text style={{ fontSize: 12, color: '#B45309', marginBottom: 6, fontWeight: '600', textAlign: 'center' }}>
+                                        Hiệu lực sử dụng đến: {expDateStr}
+                                    </Text>
+                                    <TouchableOpacity
+                                        style={[styles.registerButton, { backgroundColor: '#1565C0' }]}
+                                        onPress={() => {
+                                            navigation.navigate('Payment', {
+                                                amount: pkg.price,
+                                                description: `Đăng ký lại ${pkg.name} - ${pkg.duration} ${pkg.durationUnit}`,
+                                                packageId: pkg.id,
+                                                packageName: pkg.name,
+                                                type: 'membership'
+                                            });
+                                        }}
+                                    >
+                                        <Text style={styles.registerButtonText}>Đăng ký lại / Gia hạn</Text>
+                                    </TouchableOpacity>
+                                </View>
                             ) : (
-                                <TouchableOpacity
-                                    style={[styles.registerButton, { backgroundColor: '#2E7D32' }]}
-                                    onPress={() => {
-                                        navigation.navigate('Payment', {
-                                            amount: pkg.price,
-                                            description: `Gia hạn ${pkg.name} - ${pkg.duration} ${pkg.durationUnit}`,
-                                            packageId: pkg.id,
-                                            packageName: pkg.name,
-                                            type: 'membership'
-                                        });
-                                    }}
-                                >
-                                    <Text style={styles.registerButtonText}>Gia hạn gói</Text>
-                                </TouchableOpacity>
+                                <View style={{ marginTop: 10 }}>
+                                    {expDateStr ? (
+                                        <Text style={{ fontSize: 12, color: '#2E7D32', marginBottom: 6, fontWeight: '600', textAlign: 'center' }}>
+                                            Hạn dùng: {expDateStr}
+                                        </Text>
+                                    ) : null}
+                                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                                        <TouchableOpacity
+                                            style={[styles.registerButton, { backgroundColor: '#2E7D32', flex: 1 }]}
+                                            onPress={() => {
+                                                navigation.navigate('Payment', {
+                                                    amount: pkg.price,
+                                                    description: `Gia hạn ${pkg.name} - ${pkg.duration} ${pkg.durationUnit}`,
+                                                    packageId: pkg.id,
+                                                    packageName: pkg.name,
+                                                    type: 'membership'
+                                                });
+                                            }}
+                                        >
+                                            <Text style={styles.registerButtonText}>Gia hạn</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            style={[styles.registerButton, { backgroundColor: '#D32F2F', flex: 1 }]}
+                                            onPress={handleCancelPackage}
+                                        >
+                                            <Text style={styles.registerButtonText}>Hủy gói</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
                             )}
                         </TouchableOpacity>
                     );

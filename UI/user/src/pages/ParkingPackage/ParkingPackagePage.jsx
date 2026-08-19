@@ -3,7 +3,7 @@ import { Helmet } from 'react-helmet-async';
 import { useSelector, useDispatch } from 'react-redux';
 import { toast } from 'react-toastify';
 import { updateBalance, fetchUserAccount } from '../../redux/slice/userSlice';
-import { registerPackage } from '../../services/userServices';
+import { registerPackage, cancelPackage } from '../../services/userServices';
 import './ParkingPackagePage.scss';
 
 // Synchronized Membership Data (identical to Mobile_BGX)
@@ -190,6 +190,7 @@ const ParkingPackagePage = () => {
     const [activeTab, setActiveTab] = useState('student');
     const [selectedPackage, setSelectedPackage] = useState(null);
     const [confirming, setConfirming] = useState(false);
+    const [cancellingModal, setCancellingModal] = useState(false);
 
     // Active package ID loaded from DB / Redux or localStorage fallback
     const dbPackage = user?.userData?.userData?.activePackage || user?.userData?.activePackage;
@@ -197,9 +198,12 @@ const ParkingPackagePage = () => {
         return dbPackage?.packageId || localStorage.getItem('@user_active_membership') || null;
     });
 
+    const isPkgCancelled = dbPackage?.status === 'CANCELLED' || dbPackage?.status === 'CANCELED';
+    const isNotExpired = dbPackage?.expiresAt ? new Date(dbPackage.expiresAt) >= new Date() : true;
+
     useEffect(() => {
-        if (dbPackage) {
-            if (dbPackage.packageId && dbPackage.status === 'ACTIVE') {
+        if (dbPackage && dbPackage.packageId) {
+            if ((dbPackage.status === 'ACTIVE' || dbPackage.status === 'APPROVED' || isPkgCancelled) && isNotExpired) {
                 setActivePackageId(dbPackage.packageId);
                 localStorage.setItem('@user_active_membership', dbPackage.packageId);
             } else {
@@ -207,7 +211,29 @@ const ParkingPackagePage = () => {
                 localStorage.removeItem('@user_active_membership');
             }
         }
-    }, [dbPackage]);
+    }, [dbPackage, isPkgCancelled, isNotExpired]);
+
+    const handleCancelPackage = async () => {
+        const userCode = user?.userData?.userData?.userCode || user?.userData?.userCode;
+        if (!userCode) {
+            toast.error("Không tìm thấy thông tin tài khoản.");
+            return;
+        }
+        try {
+            const res = await cancelPackage({ userCode, reason: "Người dùng chủ động hủy gói cước" });
+            if (res && (res.EC === 1 || res.data?.EC === 1)) {
+                const expDateStr = dbPackage?.expiresAt ? new Date(dbPackage.expiresAt).toLocaleDateString('vi-VN') : '';
+                toast.success(`Đã hủy gia hạn gói thành công! Gói cước vẫn có hiệu lực sử dụng đến ${expDateStr || 'hết thời hạn'}.`);
+                dispatch(fetchUserAccount());
+            } else {
+                toast.error(res?.EM || res?.data?.EM || "Hủy gói thất bại!");
+            }
+        } catch (err) {
+            toast.error("Lỗi hệ thống khi gửi yêu cầu hủy gói cước!");
+        } finally {
+            setCancellingModal(false);
+        }
+    };
 
     const activeMembershipType = MEMBERSHIP_DATA.membershipTypes.find((t) => t.id === activeTab);
 
@@ -440,9 +466,15 @@ const ParkingPackagePage = () => {
                                 className={`package-card ${selectedPackage?.id === pkg.id ? 'selected' : ''} ${isPkgActive ? 'active-pkg' : ''}`}
                             >
                                 {isPkgActive ? (
-                                    <div className="package-badge" style={{ background: '#16a34a', color: '#ffffff' }}>
-                                        <i className="bi bi-check-circle-fill me-1"></i> ĐANG SỬ DỤNG
-                                    </div>
+                                    isPkgCancelled ? (
+                                        <div className="package-badge" style={{ background: '#d97706', color: '#ffffff' }}>
+                                            <i className="bi bi-exclamation-triangle-fill me-1"></i> ĐÃ HỦY GIA HẠN
+                                        </div>
+                                    ) : (
+                                        <div className="package-badge" style={{ background: '#16a34a', color: '#ffffff' }}>
+                                            <i className="bi bi-check-circle-fill me-1"></i> ĐANG SỬ DỤNG
+                                        </div>
+                                    )
                                 ) : pkg.badge ? (
                                     <div className="package-badge">
                                         {pkg.badge}
@@ -479,18 +511,48 @@ const ParkingPackagePage = () => {
 
                                 <div className="package-card-footer text-center">
                                     {isPkgActive ? (
-                                        <div>
-                                            <div className="btn-active-status mb-2 p-2 rounded-3 text-white fw-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #15803d 0%, #16a34a 100%)' }}>
-                                                <i className="bi bi-check-circle-fill me-2"></i>
-                                                Gói đang hoạt động
+                                        isPkgCancelled ? (
+                                            <div>
+                                                <div className="btn-active-status mb-2 p-2 rounded-3 text-white fw-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #b45309 0%, #d97706 100%)' }}>
+                                                    <i className="bi bi-clock-history me-2"></i>
+                                                    Gói đã hủy gia hạn
+                                                </div>
+                                                <div className="text-muted small mb-2">
+                                                    <i className="bi bi-info-circle me-1"></i>
+                                                    Vẫn được sử dụng đến: <strong>{dbPackage?.expiresAt ? new Date(dbPackage.expiresAt).toLocaleDateString('vi-VN') : ''}</strong>
+                                                </div>
+                                                <button
+                                                    className="btn btn-outline-primary btn-sm w-100 rounded-3"
+                                                    onClick={() => handleSelectPackage(pkg)}
+                                                >
+                                                    <i className="bi bi-arrow-repeat me-1"></i> Đăng ký lại / Gia hạn
+                                                </button>
                                             </div>
-                                            <button
-                                                className="btn btn-link btn-sm text-decoration-none text-muted"
-                                                onClick={() => handleSelectPackage(pkg)}
-                                            >
-                                                <i className="bi bi-arrow-repeat me-1"></i> Gia hạn thêm thời hạn
-                                            </button>
-                                        </div>
+                                        ) : (
+                                            <div>
+                                                <div className="btn-active-status mb-2 p-2 rounded-3 text-white fw-bold shadow-sm" style={{ background: 'linear-gradient(135deg, #15803d 0%, #16a34a 100%)' }}>
+                                                    <i className="bi bi-check-circle-fill me-2"></i>
+                                                    Gói đang hoạt động
+                                                </div>
+                                                <div className="text-muted small mb-2">
+                                                    Hạn dùng: <strong>{dbPackage?.expiresAt ? new Date(dbPackage.expiresAt).toLocaleDateString('vi-VN') : ''}</strong>
+                                                </div>
+                                                <div className="d-flex gap-2">
+                                                    <button
+                                                        className="btn btn-outline-primary btn-sm flex-fill rounded-3"
+                                                        onClick={() => handleSelectPackage(pkg)}
+                                                    >
+                                                        <i className="bi bi-arrow-repeat me-1"></i> Gia hạn
+                                                    </button>
+                                                    <button
+                                                        className="btn btn-outline-danger btn-sm flex-fill rounded-3"
+                                                        onClick={() => setCancellingModal(true)}
+                                                    >
+                                                        <i className="bi bi-x-circle me-1"></i> Hủy gói
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )
                                     ) : (
                                         <button
                                             className="btn-register-package"
@@ -506,6 +568,33 @@ const ParkingPackagePage = () => {
                         );
                     })}
                 </div>
+
+                {/* Cancel Confirmation Modal */}
+                {cancellingModal && (
+                    <div className="modal-backdrop-custom">
+                        <div className="confirm-modal-box border-top border-4 border-danger">
+                            <div className="confirm-header text-danger fw-bold fs-5">
+                                <i className="bi bi-exclamation-triangle-fill me-2"></i>
+                                Xác nhận hủy gói cước
+                            </div>
+                            <div className="confirm-body py-3">
+                                <p className="mb-2">Bạn có chắc chắn muốn <strong>hủy gia hạn gói cước</strong> này?</p>
+                                <div className="alert alert-warning py-2 mb-2 small">
+                                    <i className="bi bi-shield-check me-1"></i>
+                                    <strong>Quyền lợi được giữ nguyên:</strong> Gói cước của bạn vẫn sẽ <strong>được tiếp tục sử dụng gửi xe miễn phí đến hết ngày {dbPackage?.expiresAt ? new Date(dbPackage.expiresAt).toLocaleDateString('vi-VN') : 'hết thời hạn'}</strong>.
+                                </div>
+                            </div>
+                            <div className="confirm-footer d-flex justify-content-end gap-2">
+                                <button className="btn btn-light rounded-3" onClick={() => setCancellingModal(false)}>
+                                    Hủy bỏ
+                                </button>
+                                <button className="btn btn-danger rounded-3" onClick={handleCancelPackage}>
+                                    <i className="bi bi-x-circle me-1"></i> Đồng ý hủy gói
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 {/* Info Section */}
                 <div className="info-section mt-5">

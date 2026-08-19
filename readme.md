@@ -541,6 +541,37 @@ npx expo start --clear
 
 > Cờ `--clear` sẽ xóa cache Metro bundler, đảm bảo `.env` mới được nạp đúng.
 
+### 🧹 Hướng dẫn xóa dữ liệu tạm Redis (Clear Redis Cache)
+
+Trong quá trình kiểm thử quẹt thẻ RFID nhiều lần (Xe VÀO / Xe RA), nếu cần **xóa vết xe tạm lưu trong Redis** để test lại từ đầu, bạn có thể thực hiện theo các cách sau:
+
+#### Cách 1: Xóa toàn bộ dữ liệu Redis (Khuyên dùng khi test)
+- **Nếu đang chạy Redis qua Docker Container**:
+  ```bash
+  docker exec -it <tên_container_redis> redis-cli FLUSHALL
+  ```
+  *(Ví dụ: `docker exec -it redis redis-cli FLUSHALL` hoặc `docker exec -it redis-container redis-cli FLUSHALL`)*
+
+- **Nếu chạy Redis trực tiếp trên máy**:
+  ```bash
+  redis-cli FLUSHALL
+  ```
+
+#### Cách 2: Xóa vết xe của một thẻ RFID cụ thể
+- **Xem danh sách các thẻ đang lưu tạm trong Redis**:
+  ```bash
+  docker exec -it <tên_container_redis> redis-cli KEYS "*"
+  ```
+- **Xóa vết xe của thẻ RFID cụ thể (Ví dụ UID `F464DE00`)**:
+  ```bash
+  docker exec -it <tên_container_redis> redis-cli DEL "F464DE00"
+  ```
+
+#### Cách 3: Restart lại Docker Container Redis
+```bash
+docker restart <tên_container_redis>
+```
+
 ---
 
 ## 📝 Bản Quyền

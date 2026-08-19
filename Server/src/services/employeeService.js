@@ -1256,7 +1256,7 @@ const handleSaveInOutHistory = async (data) => {
       // Kiểm tra Gói giữ xe thành viên (activePackage)
       const activePkg = userInfo?.activePackage;
       const isPkgActive = activePkg &&
-                          (activePkg.status === 'ACTIVE' || activePkg.status === 'APPROVED') &&
+                          ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePkg.status || '').toUpperCase()) &&
                           new Date(activePkg.expiresAt) >= new Date();
 
       const calculatedCost = userData?.cost !== undefined 
