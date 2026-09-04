@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { DeviceEventEmitter, View, Text } from 'react-native';
+import { DeviceEventEmitter, StyleSheet, TouchableOpacity, View, Text } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -45,6 +45,7 @@ import TransferScreen from '../screens/TransferScreen';
 import TransferSuccessScreen from '../screens/TransferSuccessScreen';
 import UserRegisterVehicleScreen from '../screens/UserRegisterVehicleScreen';
 import UserVehicleInfoScreen from '../screens/UserVehicleInfoScreen';
+import AIChatScreen from '../screens/AIChatScreen';
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -133,11 +134,12 @@ const ParkingLocationStackNavigator = () => {
 };
 
 // Tab Navigator
-const TabNavigator = ({ promotions, announcements }) => {
+const TabNavigator = ({ navigation, promotions, announcements }) => {
   const unreadCount = useSelector(state => state.user.unreadNotificationCount || 0);
 
   return (
-    <Tab.Navigator
+    <View style={styles.tabContainer}>
+      <Tab.Navigator
       screenOptions={({ route }) => ({
         tabBarIcon: ({ focused, color, size }) => {
           let iconName;
@@ -218,7 +220,19 @@ const TabNavigator = ({ promotions, announcements }) => {
         options={{ tabBarLabel: 'Tài khoản' }}
         listeners={createTabResetListener('Profile', 'ProfileMain')}
       />
-    </Tab.Navigator>
+      </Tab.Navigator>
+      <View pointerEvents="box-none" style={styles.aiFloatingLayer}>
+        <TouchableOpacity
+          style={styles.aiFloatingButton}
+          onPress={() => navigation.navigate('AIChat')}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Mở Trợ lý IUH Parking"
+        >
+          <MaterialIcons name="smart-toy" size={28} color="#FFFFFF" />
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 };
 
@@ -274,6 +288,12 @@ const AppNavigator = ({ promotions, announcements }) => {
               )}
             </Stack.Screen>
 
+            <Stack.Screen
+              name="AIChat"
+              component={AIChatScreen}
+              options={{ presentation: 'modal', gestureEnabled: true }}
+            />
+
             {/* Các màn hình dùng chung */}
             <Stack.Screen
               name="PaymentMethods"
@@ -308,5 +328,31 @@ const AppNavigator = ({ promotions, announcements }) => {
     </NavigationContainer>
   );
 };
+
+const styles = StyleSheet.create({
+  tabContainer: {
+    flex: 1,
+  },
+  aiFloatingLayer: {
+    position: 'absolute',
+    right: 16,
+    bottom: 88,
+  },
+  aiFloatingButton: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#078ACB',
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+    elevation: 10,
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 5 },
+    shadowOpacity: 0.28,
+    shadowRadius: 7,
+  },
+});
 
 export default AppNavigator;

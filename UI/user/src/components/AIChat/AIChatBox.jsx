@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
-import { sendChatMessage } from "../../services/chatServices";
+import { useNavigate } from "react-router-dom";
+import { createSupportTicket, sendChatMessage } from "../../services/chatServices";
 import "./AIChatBox.scss";
 
 const initialMessage = {
@@ -15,13 +16,63 @@ const quickQuestions = [
   "Lịch sử gửi xe gần đây",
 ];
 
+const formatMoney = (value) => `${Number(value || 0).toLocaleString("vi-VN")} đ`;
+
+const ChatCard = ({ card }) => {
+  if (card.type === "wallet") {
+    return <div className="ai-chat__card"><strong>{card.title}</strong><b>{formatMoney(card.balance)}</b><span>{card.status}</span></div>;
+  }
+  if (card.type === "vehicle") {
+    return <div className="ai-chat__card"><strong>{card.title}</strong><span>{card.subtitle}</span><span>{card.inStation ? `Đang ở bãi ${card.inStation}` : "Không ở trong bãi"}</span></div>;
+  }
+  if (card.type === "parking_lot") {
+    return <div className="ai-chat__card"><strong>{card.title}</strong><b>{card.capacity} chỗ trống</b><span>{card.status}</span></div>;
+  }
+  if (card.type === "membership") {
+    return <div className="ai-chat__card"><strong>{card.title}</strong><span>{card.status}</span><span>Hết hạn: {new Date(card.expiresAt).toLocaleDateString("vi-VN")}</span></div>;
+  }
+  if (card.type === "support_ticket") {
+    return <div className="ai-chat__card ai-chat__card--success"><strong>{card.ticketCode}</strong><span>{card.category} · {card.status}</span></div>;
+  }
+  if (card.type === "transactions" || card.type === "parking_history") {
+    return <div className="ai-chat__card"><strong>{card.title}</strong><span>{card.items?.length || 0} bản ghi được tìm thấy</span></div>;
+  }
+  if (card.type === "incident") {
+    return <div className="ai-chat__card"><strong>{card.title}</strong><span>Nhóm sự cố: {card.category}</span></div>;
+  }
+  return null;
+};
+
 const AIChatBox = () => {
-  const isAuthenticated = useSelector((state) => state.user?.isAuthenticated);
+  const userState = useSelector((state) => state.user);
+  const isAuthenticated = userState?.isAuthenticated;
+  const userCode = userState?.userData?.userCode || userState?.userData?.userData?.userCode || "";
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([initialMessage]);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
+  const [historyOwner, setHistoryOwner] = useState(null);
+  const [executingAction, setExecutingAction] = useState("");
+  const [completedActions, setCompletedActions] = useState([]);
   const endRef = useRef(null);
+
+  useEffect(() => {
+    if (!userCode || historyOwner === userCode) return;
+    try {
+      const stored = JSON.parse(sessionStorage.getItem(`iuh-parking-chat:${userCode}`));
+      setMessages(Array.isArray(stored) && stored.length ? stored : [initialMessage]);
+    } catch (error) {
+      setMessages([initialMessage]);
+    }
+    setHistoryOwner(userCode);
+  }, [userCode, historyOwner]);
+
+  useEffect(() => {
+    if (userCode && historyOwner === userCode) {
+      sessionStorage.setItem(`iuh-parking-chat:${userCode}`, JSON.stringify(messages.slice(-30)));
+    }
+  }, [messages, userCode, historyOwner]);
 
   useEffect(() => {
     if (isOpen) endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -43,7 +94,12 @@ const AIChatBox = () => {
       const history = nextMessages.slice(-8).map(({ role, content: text }) => ({ role, content: text }));
       const response = await sendChatMessage(content, history);
       const answer = response?.DT?.answer || response?.EM || "Mình chưa thể trả lời câu hỏi này.";
-      setMessages((current) => [...current, { role: "assistant", content: answer }]);
+      setMessages((current) => [...current, {
+        role: "assistant",
+        content: answer,
+        cards: response?.DT?.cards || [],
+        actions: response?.DT?.actions || [],
+      }]);
     } catch (error) {
       setMessages((current) => [
         ...current,
@@ -59,6 +115,48 @@ const AIChatBox = () => {
     sendMessage(input);
   };
 
+  const handleAction = async (action, messageIndex, actionIndex) => {
+    const actionKey = `${messageIndex}-${actionIndex}`;
+    if (completedActions.includes(actionKey) || executingAction) return;
+
+    if (action.type === "navigate" && action.route) {
+      navigate(action.route);
+      setIsOpen(false);
+      return;
+    }
+
+    if (action.type === "create_support_ticket") {
+      const confirmed = window.confirm(`Tạo phiếu hỗ trợ với nội dung:\n\n${action.payload?.description || "Sự cố cần hỗ trợ"}?`);
+      if (!confirmed) return;
+
+      setExecutingAction(actionKey);
+      try {
+        const response = await createSupportTicket(action.payload?.category, action.payload?.description);
+        if (response?.EC !== 1) throw new Error(response?.EM || "Không thể tạo phiếu");
+        setCompletedActions((current) => [...current, actionKey]);
+        setMessages((current) => [...current, {
+          role: "assistant",
+          content: `Đã tạo phiếu hỗ trợ ${response.DT.ticketCode}. Nhân viên sẽ kiểm tra yêu cầu của bạn.`,
+          cards: [{ type: "support_ticket", ...response.DT }],
+          actions: [],
+        }]);
+      } catch (error) {
+        setMessages((current) => [...current, {
+          role: "assistant",
+          content: error?.response?.data?.EM || error?.message || "Không thể tạo phiếu hỗ trợ lúc này.",
+        }]);
+      } finally {
+        setExecutingAction("");
+      }
+    }
+  };
+
+  const clearConversation = () => {
+    setMessages([initialMessage]);
+    setCompletedActions([]);
+    if (userCode) sessionStorage.removeItem(`iuh-parking-chat:${userCode}`);
+  };
+
   return (
     <div className="ai-chat">
       {isOpen && (
@@ -68,6 +166,9 @@ const AIChatBox = () => {
               <strong>Trợ lý IUH Parking</strong>
               <span><i className="bi bi-circle-fill" /> Đang hoạt động</span>
             </div>
+            <button type="button" onClick={clearConversation} aria-label="Xóa lịch sử chat" title="Xóa lịch sử chat">
+              <i className="bi bi-trash3" />
+            </button>
             <button type="button" onClick={() => setIsOpen(false)} aria-label="Đóng trợ lý">
               <i className="bi bi-x-lg" />
             </button>
@@ -75,8 +176,30 @@ const AIChatBox = () => {
 
           <div className="ai-chat__messages" aria-live="polite">
             {messages.map((message, index) => (
-              <div key={`${message.role}-${index}`} className={`ai-chat__message ai-chat__message--${message.role}`}>
-                {message.content}
+              <div key={`${message.role}-${index}`} className={`ai-chat__entry ai-chat__entry--${message.role}`}>
+                <div className={`ai-chat__message ai-chat__message--${message.role}`}>{message.content}</div>
+                {!!message.cards?.length && (
+                  <div className="ai-chat__cards">
+                    {message.cards.slice(0, 6).map((card, cardIndex) => <ChatCard key={`${card.type}-${cardIndex}`} card={card} />)}
+                  </div>
+                )}
+                {!!message.actions?.length && (
+                  <div className="ai-chat__actions">
+                    {message.actions.map((action, actionIndex) => {
+                      const actionKey = `${index}-${actionIndex}`;
+                      return (
+                        <button
+                          key={actionKey}
+                          type="button"
+                          onClick={() => handleAction(action, index, actionIndex)}
+                          disabled={executingAction === actionKey || completedActions.includes(actionKey)}
+                        >
+                          {completedActions.includes(actionKey) ? "Đã thực hiện" : executingAction === actionKey ? "Đang xử lý..." : action.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             ))}
             {isSending && <div className="ai-chat__message ai-chat__message--assistant ai-chat__typing">Đang kiểm tra...</div>}

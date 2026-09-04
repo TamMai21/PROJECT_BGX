@@ -6,15 +6,122 @@
 
 Web người dùng có chatbot hỗ trợ tra cứu chỉ đọc: số dư và giao dịch ví, phương tiện, lịch sử gửi xe, gói thành viên, chỗ trống bãi xe và hướng dẫn xử lý lỗi RFID/camera. Danh tính người dùng luôn được lấy từ JWT; chatbot không tự chuyển tiền, mở cổng hoặc sửa/xóa dữ liệu.
 
-Chatbot hoạt động ngay với bộ xử lý nghiệp vụ nội bộ. Có thể bật thêm model Ollama miễn phí bằng cách thêm vào `Server/.env`:
+Chatbot còn hỗ trợ câu hỏi nối tiếp theo ngữ cảnh, hiển thị card dữ liệu và nút mở nhanh đúng màn hình. Khi người dùng báo sự cố, chatbot chuẩn bị phiếu hỗ trợ và chỉ gửi sau khi người dùng xác nhận. Lịch sử chat được lưu riêng theo tài khoản trong phiên trình duyệt. Backend giới hạn tần suất gọi API và ghi audit vào MongoDB trong 90 ngày.
+
+Các API liên quan:
+
+- `POST /api/user/chat`: gửi câu hỏi (tối đa 20 yêu cầu/phút/tài khoản).
+- `POST /api/user/support-tickets`: tạo phiếu sau khi xác nhận (tối đa 5 phiếu/10 phút/tài khoản).
+- `GET /api/user/support-tickets`: lấy 20 phiếu gần nhất của chính tài khoản đăng nhập.
+
+Chạy test nhận diện ý định và ngữ cảnh:
+
+```powershell
+npm --prefix Server test
+```
+
+### Cài đặt chatbot AI miễn phí với Ollama trên Windows
+
+Chatbox đã được tích hợp sẵn trong `UI/user`. Các chức năng tra cứu dữ liệu nội bộ vẫn hoạt động khi chưa cài model. Ollama được dùng để bổ sung khả năng trả lời các câu hỏi tự do mà bộ nhận diện ý định nội bộ chưa xử lý được.
+
+#### 1. Cài Ollama
+
+Tải `OllamaSetup.exe` tại [trang tải Ollama cho Windows](https://ollama.com/download/windows), sau đó chạy file cài đặt.
+
+Muốn cài chương trình sang ổ khác, mở PowerShell tại thư mục chứa bộ cài và chạy, ví dụ:
+
+```powershell
+.\OllamaSetup.exe /DIR="E:\Ollama\App"
+```
+
+Sau khi cài xong, đóng và mở lại PowerShell rồi kiểm tra:
+
+```powershell
+ollama --version
+```
+
+#### 2. Chuyển nơi lưu model sang ổ khác (khuyến nghị)
+
+Model chiếm phần lớn dung lượng. Ví dụ, để lưu model tại ổ E:
+
+```powershell
+New-Item -ItemType Directory -Force "E:\Ollama\Models"
+setx OLLAMA_MODELS "E:\Ollama\Models"
+```
+
+Thoát hoàn toàn Ollama ở khay hệ thống, mở lại Ollama từ Start Menu, sau đó mở một cửa sổ PowerShell mới và kiểm tra:
+
+```powershell
+$env:OLLAMA_MODELS
+```
+
+Kết quả mong đợi là `E:\Ollama\Models`.
+
+#### 3. Tải model miễn phí
+
+Cấu hình khuyến nghị cho máy có khoảng 16 GB RAM:
+
+```powershell
+ollama pull qwen3:4b
+```
+
+Nếu máy có RAM thấp hoặc phản hồi chậm, có thể dùng model nhẹ hơn:
+
+```powershell
+ollama pull qwen2.5:1.5b
+```
+
+Kiểm tra model đã tải:
+
+```powershell
+ollama list
+ollama run qwen3:4b
+```
+
+Nhập một câu hỏi để thử, sau đó gõ `/bye` để thoát chế độ trò chuyện.
+
+#### 4. Kết nối Ollama với Backend
+
+Thêm hoặc cập nhật các biến sau trong `Server/.env`:
 
 ```env
 OLLAMA_ENABLED=true
 OLLAMA_BASE_URL=http://127.0.0.1:11434
-OLLAMA_MODEL=qwen2.5:3b
+OLLAMA_MODEL=qwen3:4b
+OLLAMA_TIMEOUT_MS=120000
 ```
 
-Sau khi cài Ollama, tải model một lần bằng `ollama pull qwen2.5:3b`. Nếu Ollama chưa chạy hoặc phản hồi lỗi, chatbot tự quay về câu trả lời nội bộ và các chức năng tra cứu vẫn hoạt động.
+Tên trong `OLLAMA_MODEL` phải trùng với model hiển thị bởi `ollama list`. Nếu dùng model nhẹ, thay giá trị thành `qwen2.5:1.5b`.
+
+Khởi động lại backend để nhận cấu hình mới:
+
+```powershell
+npm --prefix Server start
+```
+
+Sau đó chạy giao diện người dùng nếu chưa chạy:
+
+```powershell
+npm --prefix UI/user run dev
+```
+
+Đăng nhập tại [http://localhost:3000](http://localhost:3000), mở biểu tượng chat ở góc màn hình và gửi câu hỏi kiểm tra.
+
+Trên ứng dụng Expo mobile, sau khi đăng nhập nhấn nút robot AI nổi ở góc dưới bên phải, phía trên thanh điều hướng để mở Trợ lý. Mobile dùng chung API và JWT với website, lưu tối đa 30 tin nhắn gần nhất theo từng tài khoản trong `AsyncStorage`, hỗ trợ card dữ liệu, điều hướng nhanh và xác nhận tạo phiếu hỗ trợ. Khi kiểm tra trên điện thoại thật, `API_URL` trong `UI/mobile/.env` phải là IP LAN của máy chạy Backend, không dùng `localhost`.
+
+#### 5. Kiểm tra và xử lý lỗi
+
+Kiểm tra Ollama đang cung cấp API tại cổng `11434`:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:11434/api/tags
+```
+
+- Nếu không nhận diện lệnh `ollama`, đóng PowerShell và mở lại.
+- Nếu không kết nối được cổng `11434`, mở Ollama từ Start Menu. Chỉ chạy `ollama serve` khi ứng dụng nền chưa chạy.
+- Nếu báo không tìm thấy model, kiểm tra `ollama list` và sửa `OLLAMA_MODEL` cho đúng tên.
+- Nếu lần trả lời đầu tiên bị timeout, giữ `OLLAMA_TIMEOUT_MS=120000`; lần đầu thường chậm hơn vì Ollama phải nạp model vào bộ nhớ.
+- Nếu Ollama gặp lỗi hoặc đang tắt, chatbot tự chuyển về bộ xử lý nghiệp vụ nội bộ; các chức năng tra cứu dữ liệu vẫn sử dụng được.
 
 ---
 
@@ -591,3 +698,9 @@ docker restart <tên_container_redis>
 ## 📝 Bản Quyền
 
 © **IUH Parking** — Hệ thống Quản lý Bãi đỗ xe Thông minh Trường Đại học Công nghiệp TP.HCM.
+
+### Tác giả
+
+- Mai Chí Tâm
+- Trương Thành Tùng
+- Vũ Nguyễn Minh Đức

@@ -83,7 +83,7 @@ const HelpScreen = ({ navigation }) => {
             icon: 'chat',
             color: '#FF9800',
             action: () => {
-                Alert.alert('Thông báo', 'Tính năng chat trực tuyến đang được phát triển.');
+                navigation.navigate('AIChat');
             }
         },
         {

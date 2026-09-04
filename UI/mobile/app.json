@@ -4,14 +4,8 @@
     "slug": "iuh-parking",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/Logo_IUH.png",
+    "icon": "./assets/favicon.png",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/Logo_IUH.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
@@ -29,7 +23,7 @@
         "android.permission.RECORD_AUDIO"
       ],
       "adaptiveIcon": {
-        "foregroundImage": "./assets/Logo_IUH.png",
+        "foregroundImage": "./assets/favicon.png",
         "backgroundColor": "#ffffff"
       },
       "softwareKeyboardLayoutMode": "resize"
@@ -40,7 +34,18 @@
     "plugins": [
       "expo-font",
       "expo-camera",
-      "expo-image-picker"
+      "expo-image-picker",
+      "@react-native-community/datetimepicker",
+      "expo-status-bar",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/favicon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
+        }
+      ]
     ],
     "assetBundlePatterns": [
       "**/*"

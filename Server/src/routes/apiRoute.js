@@ -14,6 +14,7 @@ import {
 import { upload, dynamicUpload } from "../config/multerConfig";
 import employeeController from "../controller/employeeController";
 import chatController from "../controller/chatController";
+const { chatRateLimit, supportRateLimit } = require("../middleware/rateLimit");
 
 const router = express.Router();
 
@@ -33,7 +34,9 @@ const initApiRoutes = (app) => {
   router.post("/submitVerifyCode", apiController.submitVerifyCode);
 
   // AI assistant: read-only, identity is always taken from the verified JWT.
-  router.post("/user/chat", chatController.chat);
+  router.post("/user/chat", chatRateLimit, chatController.chat);
+  router.post("/user/support-tickets", supportRateLimit, chatController.createSupportTicket);
+  router.get("/user/support-tickets", chatController.listSupportTickets);
 
   //userController
   router.post("/user/infomation", userController.getUserInfomation);  // Bỏ /:userCode parameter
