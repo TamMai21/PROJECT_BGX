@@ -11,6 +11,7 @@ import { UserContext } from './context/UserContext';
 import { useDispatch, useSelector } from 'react-redux';
 import Footer from './components/Footer/Footer';
 import { fetchUserAccount } from './redux/slice/userSlice';
+import AIChatBox from './components/AIChat/AIChatBox';
 
 
 function App() {
@@ -57,6 +58,7 @@ function App() {
             <AppRoute />
           </div>
           <Footer />
+          <AIChatBox />
         </>
       }
 

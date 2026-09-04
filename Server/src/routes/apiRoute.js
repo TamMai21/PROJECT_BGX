@@ -13,6 +13,7 @@ import {
 } from "../middleware/jwtConfig";
 import { upload, dynamicUpload } from "../config/multerConfig";
 import employeeController from "../controller/employeeController";
+import chatController from "../controller/chatController";
 
 const router = express.Router();
 
@@ -30,6 +31,9 @@ const initApiRoutes = (app) => {
   router.post("/forgotPassword", apiController.forgotPassword);
   router.post("/verifyEmail", apiController.verifyEmail);
   router.post("/submitVerifyCode", apiController.submitVerifyCode);
+
+  // AI assistant: read-only, identity is always taken from the verified JWT.
+  router.post("/user/chat", chatController.chat);
 
   //userController
   router.post("/user/infomation", userController.getUserInfomation);  // Bỏ /:userCode parameter

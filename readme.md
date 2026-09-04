@@ -2,6 +2,20 @@
 
 > Hệ thống quản lý bãi giữ xe thông minh tích hợp công nghệ **Nhận diện biển số xe AI (Computer Vision)**, **Thẻ từ RFID**, **Ví điện tử tự động** và **Socket.io Realtime Notifications** dành cho Trường Đại học Công nghiệp TP.HCM (IUH).
 
+## Trợ lý AI IUH Parking
+
+Web người dùng có chatbot hỗ trợ tra cứu chỉ đọc: số dư và giao dịch ví, phương tiện, lịch sử gửi xe, gói thành viên, chỗ trống bãi xe và hướng dẫn xử lý lỗi RFID/camera. Danh tính người dùng luôn được lấy từ JWT; chatbot không tự chuyển tiền, mở cổng hoặc sửa/xóa dữ liệu.
+
+Chatbot hoạt động ngay với bộ xử lý nghiệp vụ nội bộ. Có thể bật thêm model Ollama miễn phí bằng cách thêm vào `Server/.env`:
+
+```env
+OLLAMA_ENABLED=true
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen2.5:3b
+```
+
+Sau khi cài Ollama, tải model một lần bằng `ollama pull qwen2.5:3b`. Nếu Ollama chưa chạy hoặc phản hồi lỗi, chatbot tự quay về câu trả lời nội bộ và các chức năng tra cứu vẫn hoạt động.
+
 ---
 
 ## 📐 Cấu Trúc Dự Án
