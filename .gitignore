@@ -24,3 +24,6 @@ build/
 # Python virtual environments
 **/.venv/
 **/venv/
+
+note.md
+guide.md
