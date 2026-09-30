@@ -21,6 +21,8 @@ build/
 # Bỏ file môi trường
 .env
 .env.local
+.env.deploy
+.env.production
 # Python virtual environments
 **/.venv/
 **/venv/

@@ -8,6 +8,8 @@ const request = require("request");
 const moment = require("moment");
 const config = require("config");
 
+const getClientUrl = () => (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, "");
+
 const getVnpConfig = (key) => {
   const envKeys = {
     vnp_TmnCode: "VNP_TMN_CODE",
@@ -88,7 +90,7 @@ const handlePaymentUrl = (req, res) => {
     let orderId = moment(new Date()).format("DDHHmmss");
 
     const host = req.headers.host || "localhost:1014";
-    const protocol = req.protocol || "http";
+    const protocol = req.get("x-forwarded-proto")?.split(",")[0] || req.protocol || "http";
     const gatewayUrl = `${protocol}://${host}/order/pay_gateway?amount=${amount}&orderId=${orderId}`;
 
     const platform = req.query.platform || req.body.platform;
@@ -240,7 +242,7 @@ router.get("/vnpay_return_gateway", function (req, res) {
     <div class="icon">${isSuccess ? '✅' : '❌'}</div>
     <h2>${isSuccess ? 'Thanh toán thành công!' : 'Giao dịch bị hủy'}</h2>
     <p>${isSuccess ? 'Hệ thống đang chuyển bạn về trang ví điện tử để cập nhật số dư...' : 'Bạn đã hủy giao dịch thanh toán qua VNPAY.'}</p>
-    <a href="http://localhost:3000/user/ewalletFund?code=${code}&amount=${rawAmount}&vnp_TxnRef=${txnRef}" class="btn">Quay về ví điện tử</a>
+    <a href="${getClientUrl()}/user/ewalletFund?code=${code}&amount=${rawAmount}&vnp_TxnRef=${txnRef}" class="btn">Quay về ví điện tử</a>
   </div>
   <script>
     setTimeout(function() {
@@ -252,7 +254,7 @@ router.get("/vnpay_return_gateway", function (req, res) {
           txnRef: "${txnRef}"
         }));
       } else {
-        window.location.href = "http://localhost:3000/user/ewalletFund?code=${code}&amount=${rawAmount}&vnp_TxnRef=${txnRef}";
+        window.location.href = "${getClientUrl()}/user/ewalletFund?code=${code}&amount=${rawAmount}&vnp_TxnRef=${txnRef}";
       }
     }, 1500);
   </script>
@@ -300,7 +302,7 @@ router.get("/vnpay_return", function (req, res, next) {
     // );
 
     return res.redirect(
-      "http://localhost:3000/user/withdraw?code=" +
+      getClientUrl() + "/user/withdraw?code=" +
         vnp_Params["vnp_ResponseCode"] + "&amount=" + vnp_Params["vnp_Amount"]
     );
   } else {

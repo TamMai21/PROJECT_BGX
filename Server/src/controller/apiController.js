@@ -1,13 +1,20 @@
 import loginService from '../services/loginService'
 import accountServices from '../services/advanceServices/accountServices'
 
+const authCookieOptions = {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+}
+
 const handleLogin = async (req, res) => {
     try {
 
         let data = await loginService.loginAction(req.body)
         //set cookie
         if (data && data.DT && data.DT.access_token) {
-            res.cookie("jwt", data.DT.access_token, { httpOnly: true, maxAge: 60 * 600 * 1000 })
+            res.cookie("jwt", data.DT.access_token, { ...authCookieOptions, maxAge: 60 * 600 * 1000 })
         }
         return res.status(200).json({
             EM: data.EM,
@@ -28,7 +35,7 @@ const handleLoginAtStationary = async (req, res) => {
     try {
         let data = await loginService.loginStationaryAction(req.body)
         if (data && data.DT && data.DT.access_token) {
-            res.cookie("jwt", data.DT.access_token, { httpOnly: true, maxAge: 60 * 600 * 1000 })
+            res.cookie("jwt", data.DT.access_token, { ...authCookieOptions, maxAge: 60 * 600 * 1000 })
         }
         return res.status(200).json({
             EM: data.EM,
@@ -47,7 +54,7 @@ const handleLoginAtStationary = async (req, res) => {
 
 const handleLogout = (req, res) => {
     try {
-        res.clearCookie("jwt")
+        res.clearCookie("jwt", authCookieOptions)
         return res.status(200).json({
             EM: 'Đã đăng xuất',
             EC: 1,
@@ -68,7 +75,7 @@ const handleAdminLogin = async (req, res) => {
         let data = await loginService.loginAdminAction(req.body)
         //set cookie
         if (data && data.DT && data.DT.access_token) {
-            res.cookie("jwt", data.DT.access_token, { httpOnly: true, maxAge: 60 * 60 * 1000 })
+            res.cookie("jwt", data.DT.access_token, { ...authCookieOptions, maxAge: 60 * 60 * 1000 })
         }
         return res.status(200).json({
             EM: data.EM,
@@ -87,7 +94,7 @@ const handleAdminLogin = async (req, res) => {
 
 const handleAdminLogout = async (req, res) => {
     try {
-        res.clearCookie("jwt")
+        res.clearCookie("jwt", authCookieOptions)
         return res.status(200).json({
             EM: 'Logout!',
             EC: 1,

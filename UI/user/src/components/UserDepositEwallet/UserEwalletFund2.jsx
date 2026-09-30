@@ -44,7 +44,7 @@ const UserEwalletFund2 = () => {
       return;
     }
 
-    const baseURL = "http://localhost:1014/order/create_payment_url";
+    const baseURL = "/order/create_payment_url";
     const queryParams = new URLSearchParams({
       amount: rawPrice,
       bankCode: "NCB",

@@ -1,0 +1,145 @@
+name: bgx
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    networks:
+      - bgx-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 128m
+    logging: &default-logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  mariadb:
+    image: mariadb:12.0
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?set MARIADB_ROOT_PASSWORD in .env.deploy}
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-DatabaseParking2}
+      MARIADB_USER: ${MARIADB_USER:-bgx_app}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?set MARIADB_PASSWORD in .env.deploy}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    networks:
+      - bgx-network
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    mem_limit: 640m
+    logging: *default-logging
+
+  mongodb:
+    image: mongo:7.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set MONGO_ROOT_PASSWORD in .env.deploy}
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - bgx-network
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --username "$${MONGO_INITDB_ROOT_USERNAME}"
+          --password "$${MONGO_INITDB_ROOT_PASSWORD}"
+          --authenticationDatabase admin
+          --eval "quit(db.adminCommand('ping').ok ? 0 : 1)"
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    mem_limit: 512m
+    logging: *default-logging
+
+  server:
+    build:
+      context: ./Server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./Server/.env
+    environment:
+      NODE_ENV: production
+      PORT: 1014
+      NOTIFICATION_SOCKET_PORT: 3001
+      DB_HOST: mariadb
+      DB_PORT: 3306
+      DB_DATABASE_NAME: ${MARIADB_DATABASE:-DatabaseParking2}
+      DB_USERNAME: ${MARIADB_USER:-bgx_app}
+      DB_PASSWORD: ${MARIADB_PASSWORD:?set MARIADB_PASSWORD in .env.deploy}
+      MONGO_HOST: mongodb
+      MONGO_PORT: 27017
+      DBADMIN: mongodb://${MONGO_ROOT_USERNAME:-root}:${MONGO_ROOT_PASSWORD}@mongodb:27017/${MARIADB_DATABASE:-DatabaseParking2}?authSource=admin
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      CLIENT_URL: https://smartpark.cellvany.id.vn
+      ADMIN_URL: https://employee.smartpark.cellvany.id.vn
+      NOTIFICATION_API_URL: http://server:1014
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.deploy}
+    ports:
+      - "127.0.0.1:11014:1014"
+      - "127.0.0.1:13001:3001"
+    volumes:
+      - server-uploads:/app/uploads
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - bgx-network
+    mem_limit: 640m
+    logging: *default-logging
+
+  user:
+    build:
+      context: ./UI/user
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:13000:3000"
+    networks:
+      - bgx-network
+    mem_limit: 128m
+    logging: *default-logging
+
+  employee:
+    build:
+      context: ./UI/employee
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:14000:4000"
+    networks:
+      - bgx-network
+    mem_limit: 128m
+    logging: *default-logging
+
+networks:
+  bgx-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+  mariadb-data:
+  mongo-data:
+  server-uploads:
+

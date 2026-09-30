@@ -22,7 +22,7 @@ const configCors = (app) => {
         'http://127.0.0.1:3000',
         'http://127.0.0.1:4000',
         'http://127.0.0.1:5173',
-    ]
+    ].filter(Boolean)
 
     app.use(function (req, res, next) {
 

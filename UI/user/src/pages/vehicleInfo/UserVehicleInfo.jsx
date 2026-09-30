@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { Modal, Button, Badge, Form } from "react-bootstrap";
 import "./UserVehicleInfo.css";
 
-const SERVER_API_URL = 'http://localhost:1014';
+const SERVER_API_URL = import.meta.env.VITE_API_URL || '';
 const getImageUrl = (url) => {
   if (!url) return '';
   if (url.startsWith('http')) return url;

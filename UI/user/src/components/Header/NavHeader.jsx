@@ -31,7 +31,7 @@ const NavHeader = () => {
     }
 
     // Fetch initial notification list from Main Server
-    fetch(`http://localhost:1014/api/notifications/${userCode}`)
+    fetch(`/api/notifications/${userCode}`)
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data)) {
@@ -42,7 +42,7 @@ const NavHeader = () => {
       })
       .catch((err) => console.log("Error fetching notifications:", err));
 
-    const socket = io("http://localhost:3001", {
+    const socket = io(import.meta.env.VITE_SOCKET_URL || window.location.origin, {
       transports: ["websocket"],
       autoConnect: true,
     });
@@ -84,7 +84,7 @@ const NavHeader = () => {
 
     if (!userCode) return;
     try {
-      await fetch(`http://localhost:1014/api/notifications/mark-all-read/${userCode}`, {
+      await fetch(`/api/notifications/mark-all-read/${userCode}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
       });
@@ -113,7 +113,7 @@ const NavHeader = () => {
 
     if (targetId) {
       try {
-        await fetch(`http://localhost:1014/api/notifications/${targetId}/read`, {
+        await fetch(`/api/notifications/${targetId}/read`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
         });

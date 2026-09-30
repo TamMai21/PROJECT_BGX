@@ -2,7 +2,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 
 const instance = axios.create({
-    baseURL: 'http://localhost:1014'
+    baseURL: import.meta.env.VITE_API_URL || ''
 })
 
 instance.defaults.withCredentials = true    //cho phép trao đổi cookie giữa client và server

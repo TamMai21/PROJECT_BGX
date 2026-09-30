@@ -8,7 +8,7 @@ const process = require('process');
 const basename = path.basename(__filename);
 const env = process.env.NODE_ENV || 'development';
 // const config = require(__dirname + '/config/config.json')[env];
-const fileConfig = require(path.join(__dirname, '..', 'config', 'config.json'))[env];
+const fileConfig = require(path.join(__dirname, '..', 'config', 'databaseConfig.js'))[env];
 const config = {
   ...fileConfig,
   host: process.env.DB_HOST || fileConfig.host,

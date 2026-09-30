@@ -2,8 +2,8 @@ import axios from "axios";
 import { toast } from "react-toastify";
 
 const instance = axios.create({
-  // baseURL: 'https://bgx-server.onrender.com'
-  baseURL: 'http://localhost:1014'
+  // Empty in production so requests use the current Smart Parking domain.
+  baseURL: import.meta.env.VITE_API_URL || ''
 })
 
 instance.defaults.withCredentials = true    //cho phép trao đổi cookie giữa client và server

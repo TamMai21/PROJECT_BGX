@@ -6,7 +6,7 @@ import { toast } from 'react-toastify';
 import './AdminVehicles.css';
 
 // Server API base URL for serving static files (vehicle images)
-const SERVER_API_URL = 'http://localhost:1014';
+const SERVER_API_URL = import.meta.env.VITE_API_URL || '';
 const getImageUrl = (url) => {
     if (!url) return '';
     if (url.startsWith('http')) return url;

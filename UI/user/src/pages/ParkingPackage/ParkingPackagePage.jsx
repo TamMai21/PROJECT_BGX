@@ -296,7 +296,7 @@ const ParkingPackagePage = () => {
             const formattedAmount = selectedPackage.price.toLocaleString('vi-VN') + ' đ';
 
             // Registration Notification
-            fetch('http://localhost:1014/api/notifications', {
+            fetch('/api/notifications', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -312,7 +312,7 @@ const ParkingPackagePage = () => {
                 .catch((err) => console.log('❌ Error sending notification:', err));
 
             // Expiry Reminder Notification
-            fetch('http://localhost:1014/api/notifications', {
+            fetch('/api/notifications', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({

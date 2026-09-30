@@ -225,7 +225,7 @@ const AdminMembershipManage = () => {
     );
 
     // 1. Cancel in MongoDB Backend Database
-    fetch('http://localhost:1014/api/admin/package/cancel', {
+    fetch('/api/admin/package/cancel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -238,7 +238,7 @@ const AdminMembershipManage = () => {
       .catch((err) => console.log('❌ Error cancelling in Mongo DB:', err));
 
     // 2. Send Notification to User
-    fetch('http://localhost:1014/api/notifications', {
+    fetch('/api/notifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -278,7 +278,7 @@ const AdminMembershipManage = () => {
       })
     );
 
-    fetch('http://localhost:1014/api/notifications', {
+    fetch('/api/notifications', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

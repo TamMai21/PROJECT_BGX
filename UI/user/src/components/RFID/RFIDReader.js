@@ -7,7 +7,13 @@ function RFIDReader() {
   const [logs, setLogs] = useState([]);
 
   useEffect(() => {
-    const ws = new WebSocket("ws://localhost:8386/rfid");
+    const scannerUrl = import.meta.env.VITE_SCANNER_WS_URL;
+    if (!scannerUrl) {
+      console.info("RFID scanner is disabled because VITE_SCANNER_WS_URL is not configured");
+      return undefined;
+    }
+
+    const ws = new WebSocket(scannerUrl);
 
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);

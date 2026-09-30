@@ -1,6 +1,6 @@
 import axios from '../customize/axios';
 
-const API_BASE_URL = 'http://localhost:1014';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '';
 
 export const fetchUID = async () => {
   return axios.get(`${API_BASE_URL}/uid`);
