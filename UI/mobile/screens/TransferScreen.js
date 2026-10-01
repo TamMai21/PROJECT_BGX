@@ -20,7 +20,7 @@ import {
   getDataUser,
 } from "../services/userServices";
 import { fetchUserAccount } from '../redux/slice/userSlice';
-import { API_URL } from '@env';
+import api from '../customize/axios';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FullScreenLoader from '../components/FullScreenLoader';
 
@@ -62,8 +62,8 @@ const TransferScreen = ({ navigation }) => {
       setRecipientError("");
       getDataUser(code)
         .then((res) => {
-          const uData = res?.DT?.userData || res?.data?.DT?.userData || res?.DT || res?.data?.DT;
-          if (res && (res.EC === 1 || res.data?.EC === 1) && uData && (uData.name || uData.userCode)) {
+          const uData = res?.data?.userData || res?.data;
+          if (res?.ok && uData && (uData.name || uData.userCode)) {
             setRecipientInfo({
               name: uData.name || uData.fullName || "Người dùng IUH",
               userCode: uData.userCode || code,
@@ -116,9 +116,9 @@ const TransferScreen = ({ navigation }) => {
     try {
       setLoading(true);
       const response = await checkAccountExist(recipientId);
-      const { EC, EM, DT } = response || {};
-      if (EC !== 1 || DT !== true) {
-        Toast.show({ type: 'error', text1: EM || "Tài khoản người nhận không tồn tại." });
+      const { ok, message, data } = response || {};
+      if (!ok || data !== true) {
+        Toast.show({ type: 'error', text1: message || "Tài khoản người nhận không tồn tại." });
         return;
       }
       setShowModal(true);
@@ -134,8 +134,8 @@ const TransferScreen = ({ navigation }) => {
     try {
       setLoading(true);
       const response = await checkPassword({ userCode: senderId, password: pwd });
-      if (response?.EC !== 1) {
-        Toast.show({ type: 'error', text1: response?.EM || "Mật khẩu không đúng." });
+      if (!response?.ok) {
+        Toast.show({ type: 'error', text1: response?.message || "Mật khẩu không đúng." });
         return;
       }
 
@@ -148,7 +148,7 @@ const TransferScreen = ({ navigation }) => {
       };
 
       const res = await transferMoney(data);
-      if (res?.EC === 1) {
+      if (res?.ok) {
         Toast.show({ type: 'success', text1: "Chuyển tiền thành công!" });
 
         const notifications = [
@@ -156,13 +156,9 @@ const TransferScreen = ({ navigation }) => {
           { userId: senderId, title: "Chuyển tiền thành công", message: `Chuyển ${parsedAmount}đ đến ${recipientId}`, type: "transfer" },
         ];
 
-        const NOTIFY_API = `${(API_URL && API_URL !== 'undefined') ? API_URL : 'http://172.20.10.2:1014'}/api/notifications`;
+        const NOTIFY_API = '/api/notifications';
         await Promise.all(notifications.map(noti =>
-          fetch(NOTIFY_API, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(noti)
-          }).catch(e => console.log('Lỗi gửi thông báo chuyển tiền:', e?.message))
+          api.post(NOTIFY_API, noti).catch(e => console.log('Lỗi gửi thông báo chuyển tiền:', e?.message))
         ));
 
         setShowModal(false);
@@ -174,7 +170,7 @@ const TransferScreen = ({ navigation }) => {
         });
         dispatch(fetchUserAccount());
       } else {
-        Toast.show({ type: 'error', text1: "Chuyển tiền thất bại: " + res?.EM });
+        Toast.show({ type: 'error', text1: "Chuyển tiền thất bại: " + res?.message });
       }
     } catch (error) {
       Toast.show({ type: 'error', text1: 'Không thể thực hiện giao dịch. Vui lòng thử lại.' });

@@ -31,12 +31,13 @@ const NavHeader = () => {
     }
 
     // Fetch initial notification list from Main Server
-    fetch(`/api/notifications/${userCode}`)
+    fetch(`/api/notifications/${userCode}`, { headers: { Accept: 'application/vnd.bgx.v2+json' } })
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) {
-          setNotifications(data);
-          const unread = data.filter((n) => !n.isRead).length;
+        const notificationsData = data?.data || data;
+        if (Array.isArray(notificationsData)) {
+          setNotifications(notificationsData);
+          const unread = notificationsData.filter((n) => !n.isRead).length;
           setUnreadCount(unread);
         }
       })
@@ -86,7 +87,7 @@ const NavHeader = () => {
     try {
       await fetch(`/api/notifications/mark-all-read/${userCode}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/vnd.bgx.v2+json" },
       });
     } catch (err) {
       console.log("Error marking notifications read:", err);
@@ -115,7 +116,7 @@ const NavHeader = () => {
       try {
         await fetch(`/api/notifications/${targetId}/read`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", Accept: "application/vnd.bgx.v2+json" },
         });
       } catch (err) {
         console.log("Error marking single notification read:", err);
@@ -125,13 +126,13 @@ const NavHeader = () => {
 
   const handleLogout = async () => {
     let data = await logoutUser();
-    localStorage.removeItem("jwt");
+
     dispatch(logout());
-    if (data && +data.EC === 1) {
+    if (data && data.ok) {
       toast.success("Đã đăng xuất");
       navigate("/login");
     } else {
-      toast.error(data?.EM || "Đã đăng xuất");
+      toast.error(data?.message || "Đã đăng xuất");
       navigate("/login");
     }
   };

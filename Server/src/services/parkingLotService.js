@@ -1,5 +1,5 @@
 
-import db from "../models/index";
+import db from "../data/index";
 
 const handleGetParkingLotById = async (id) => {
     try {

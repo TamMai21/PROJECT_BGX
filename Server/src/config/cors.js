@@ -15,7 +15,8 @@ const configCors = (app) => {
         process.env.MOBILE_URL,
         process.env.EMAILJS_URL,
         'http://localhost:8386',
-        'http://localhost:3000',   // UserVite2
+        'http://localhost:3000',
+        'http://localhost:3002',   // UserVite2
         'http://localhost:5173',   // AdminVite2
         'http://localhost:5174',   // AdminVite2 (alt port)
         'http://127.0.0.1:3002',

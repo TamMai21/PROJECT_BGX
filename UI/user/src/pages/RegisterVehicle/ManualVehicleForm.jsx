@@ -80,18 +80,18 @@ function ManualVehicleForm({ data, setData }) {
 
             let response = await handdleRegisterVehicle(formData);
 
-            if (response && response.EC === 1) {
+            if (response && response.ok) {
                 setUploadStatus({
                     message: "Đăng ký phương tiện thành công! Đang chuyển hướng về trang danh sách xe...",
                     type: "success",
                 });
-                toast.success(response.EM || "Đăng ký thành công!");
+                toast.success(response.message || "Đăng ký thành công!");
                 setTimeout(() => {
                     navigate('/user/vehicles');
                 }, 1500);
             } else {
                 setUploadStatus({
-                    message: response?.EM || "Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.",
+                    message: response?.message || "Đăng ký thất bại. Vui lòng kiểm tra lại thông tin.",
                     type: "error",
                 });
             }

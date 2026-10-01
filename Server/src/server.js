@@ -8,6 +8,7 @@ import { createJWT, verifyToken } from './middleware/jwtConfig'
 import cookieParser from 'cookie-parser'
 import connectMongo from "./config/connectMongo";
 import http from "http";
+import { apiResponseCompatibility } from "./middleware/apiResponse";
 
 const notificationRoutes = require("./routes/notificationRoute");
 const vnpayRoutes = require("./routes/vnpayRoute");
@@ -54,12 +55,13 @@ app.use((req, res, next) => {
     req.io = notificationIo
     next()
 })
+app.use('/api', apiResponseCompatibility)
 app.use('/api/notifications', notificationRoutes)
 app.use('/order', vnpayRoutes)
 
 
 //test connection to db
-connection()
+if (String(process.env.DATA_STORE || 'mongodb').toLowerCase() !== 'mongodb') connection()
 connectMongo()
 
 // Socket.IO vẫn giữ cổng 3001 để tương thích các client realtime hiện tại,

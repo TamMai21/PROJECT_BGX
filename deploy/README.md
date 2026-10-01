@@ -46,7 +46,7 @@ the MongoDB password because it is embedded in a connection URI.
 docker compose --env-file .env.deploy -f docker-compose.prod.yml config --quiet
 docker compose --env-file .env.deploy -f docker-compose.prod.yml build server
 docker compose --env-file .env.deploy -f docker-compose.prod.yml build user
-docker compose --env-file .env.deploy -f docker-compose.prod.yml build employee
+docker compose --env-file .env.deploy -f docker-compose.prod.yml build manager
 docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d
 docker compose --env-file .env.deploy -f docker-compose.prod.yml ps
 docker compose --env-file .env.deploy -f docker-compose.prod.yml logs --tail=200 server
@@ -113,10 +113,9 @@ cd /home/deploy/deploy-bgx
 git pull --ff-only origin prod
 docker compose --env-file .env.deploy -f docker-compose.prod.yml build server
 docker compose --env-file .env.deploy -f docker-compose.prod.yml build user
-docker compose --env-file .env.deploy -f docker-compose.prod.yml build employee
+docker compose --env-file .env.deploy -f docker-compose.prod.yml build manager
 docker compose --env-file .env.deploy -f docker-compose.prod.yml up -d
 ```
 
 Do not run `down -v`; the `-v` option deletes the MariaDB, MongoDB, Redis and
 uploads volumes.
-

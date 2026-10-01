@@ -1,7 +1,7 @@
 import axios from '../customize/axiosReg';
 import axiosAuto from '../customize/axiosAuto';
 
-const API_BASE_URL = 'http://localhost:1014';
+const API_BASE_URL = process.env.REACT_APP_MAIN_API_URL || 'http://localhost:1014';
 
 export const fetchUID = async () => {
   return axios.get(`${API_BASE_URL}/uid`);

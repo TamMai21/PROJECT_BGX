@@ -41,8 +41,8 @@ const UserEwalletDetail = () => {
   useEffect(() => {
     if (ewalletId) {
       getTransactionHistory(ewalletId).then((res) => {
-        if (res && (res.EC === 1 || res.data?.EC === 1)) {
-          const list = res.DT || res.data?.DT || [];
+        if (res && res.ok) {
+          const list = res.data || [];
           setHistoryList(list);
 
           let depositSum = 0;
@@ -165,13 +165,11 @@ const UserEwalletDetail = () => {
       setIsSubmitting(true);
       try {
         const res = await toggleSelfEwalletStatus(userCode, targetStatus);
-        if (res && (res.EC === 1 || res.EC === "1" || res.data?.EC === 1 || res.data?.EC === "1")) {
-          const returnedData = res.data || res;
-          toast.success(returnedData.EM || "Đã thay đổi trạng thái ví thành công!");
+        if (res && res.ok) {
+          toast.success(res.message || "Đã thay đổi trạng thái ví thành công!");
           setWalletStatus(targetStatus);
         } else {
-          const returnedData = res?.data || res;
-          toast.error(returnedData?.EM || "Không thể thay đổi trạng thái ví");
+          toast.error(res?.message || "Không thể thay đổi trạng thái ví");
         }
       } catch (error) {
         console.error("Error toggling self lock:", error);

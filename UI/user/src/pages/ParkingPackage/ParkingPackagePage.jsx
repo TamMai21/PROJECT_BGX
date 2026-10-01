@@ -221,12 +221,12 @@ const ParkingPackagePage = () => {
         }
         try {
             const res = await cancelPackage({ userCode, reason: "Người dùng chủ động hủy gói cước" });
-            if (res && (res.EC === 1 || res.data?.EC === 1)) {
+            if (res && res.ok) {
                 const expDateStr = dbPackage?.expiresAt ? new Date(dbPackage.expiresAt).toLocaleDateString('vi-VN') : '';
                 toast.success(`Đã hủy gia hạn gói thành công! Gói cước vẫn có hiệu lực sử dụng đến ${expDateStr || 'hết thời hạn'}.`);
                 dispatch(fetchUserAccount());
             } else {
-                toast.error(res?.EM || res?.data?.EM || "Hủy gói thất bại!");
+                toast.error(res?.message || res?.message || "Hủy gói thất bại!");
             }
         } catch (err) {
             toast.error("Lỗi hệ thống khi gửi yêu cầu hủy gói cước!");
@@ -298,7 +298,7 @@ const ParkingPackagePage = () => {
             // Registration Notification
             fetch('/api/notifications', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', Accept: 'application/vnd.bgx.v2+json' },
                 body: JSON.stringify({
                     userId: userCode,
                     title: isRenewal ? 'Gia hạn gói thành viên thành công' : 'Kích hoạt gói thành viên thành công',
@@ -314,7 +314,7 @@ const ParkingPackagePage = () => {
             // Expiry Reminder Notification
             fetch('/api/notifications', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', Accept: 'application/vnd.bgx.v2+json' },
                 body: JSON.stringify({
                     userId: userCode,
                     title: 'Nhắc nhở gói thành viên sắp hết hạn',

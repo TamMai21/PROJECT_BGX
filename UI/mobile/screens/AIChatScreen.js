@@ -116,12 +116,12 @@ const AIChatScreen = ({ navigation }) => {
       setMessages((current) => [...current, {
         id: makeId('assistant'),
         role: 'assistant',
-        content: response?.DT?.answer || response?.EM || 'Mình chưa thể trả lời câu hỏi này.',
-        cards: response?.DT?.cards || [],
-        actions: response?.DT?.actions || [],
+        content: response?.data?.answer || response?.message || 'Mình chưa thể trả lời câu hỏi này.',
+        cards: response?.data?.cards || [],
+        actions: response?.data?.actions || [],
       }]);
     } catch (error) {
-      const message = error?.response?.data?.EM || (error?.code === 'ECONNABORTED'
+      const message = error?.response?.data?.message || (error?.code === 'ECONNABORTED'
         ? 'Trợ lý phản hồi quá lâu. Bạn vui lòng thử lại.'
         : 'Không thể kết nối với trợ lý lúc này. Hãy kiểm tra mạng và thử lại.');
       setMessages((current) => [...current, { id: makeId('error'), role: 'assistant', content: message }]);
@@ -142,16 +142,16 @@ const AIChatScreen = ({ navigation }) => {
     setExecutingAction(actionKey);
     try {
       const response = await createSupportTicket(action.payload?.category, action.payload?.description);
-      if (response?.EC !== 1) throw new Error(response?.EM || 'Không thể tạo phiếu');
+      if (!response?.ok) throw new Error(response?.message || 'Không thể tạo phiếu');
       setCompletedActions((current) => [...current, actionKey]);
       setMessages((current) => [...current, {
         id: makeId('ticket'),
         role: 'assistant',
-        content: `Đã tạo phiếu hỗ trợ ${response.DT.ticketCode}. Nhân viên sẽ kiểm tra yêu cầu của bạn.`,
-        cards: [{ type: 'support_ticket', ...response.DT }],
+        content: `Đã tạo phiếu hỗ trợ ${response.data.ticketCode}. Nhân viên sẽ kiểm tra yêu cầu của bạn.`,
+        cards: [{ type: 'support_ticket', ...response.data }],
       }]);
     } catch (error) {
-      Alert.alert('Không thể tạo phiếu', error?.response?.data?.EM || error?.message || 'Vui lòng thử lại sau.');
+      Alert.alert('Không thể tạo phiếu', error?.response?.data?.message || error?.message || 'Vui lòng thử lại sau.');
     } finally {
       setExecutingAction('');
     }

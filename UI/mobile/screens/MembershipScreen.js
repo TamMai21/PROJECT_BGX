@@ -168,7 +168,7 @@ const MembershipScreen = ({ navigation, route }) => {
                         await AsyncStorage.setItem('@user_active_membership', paramPackageId);
                     } else {
                         const res = await getUserAccount();
-                        const activePkg = res?.DT?.activePackage || res?.data?.DT?.activePackage || res?.DT?.userData?.activePackage;
+                        const activePkg = res?.data?.activePackage || res?.data?.userData?.activePackage;
                         if (isMounted) setActivePkgObj(activePkg);
                         const isCancelled = activePkg?.status === 'CANCELLED' || activePkg?.status === 'CANCELED';
                         const isNotExpired = activePkg?.expiresAt ? new Date(activePkg.expiresAt) >= new Date() : true;
@@ -192,7 +192,7 @@ const MembershipScreen = ({ navigation, route }) => {
     const handleCancelPackage = async () => {
         try {
             const resAcc = await getUserAccount();
-            const userData = resAcc?.DT || resAcc?.data?.DT;
+            const userData = resAcc?.data;
             const userCode = userData?.userCode || userData?.userData?.userCode;
             if (!userCode) {
                 Alert.alert('Thông báo', 'Không tìm thấy mã người dùng.');
@@ -211,13 +211,13 @@ const MembershipScreen = ({ navigation, route }) => {
                         onPress: async () => {
                             try {
                                 const res = await cancelPackage({ userCode, reason: "Người dùng chủ động hủy gói cước" });
-                                if (res && (res.EC === 1 || res.data?.EC === 1)) {
+                                if (res?.ok) {
                                     Alert.alert('Thành công', `Đã hủy gói cước thành công!\nGói của bạn vẫn được sử dụng miễn phí đến ngày ${expDateStr || 'hết hạn'}.`);
                                     const freshAcc = await getUserAccount();
-                                    const newPkg = freshAcc?.DT?.activePackage || freshAcc?.data?.DT?.activePackage;
+                                    const newPkg = freshAcc?.data?.activePackage;
                                     setActivePkgObj(newPkg);
                                 } else {
-                                    Alert.alert('Lỗi', res?.EM || res?.data?.EM || 'Hủy gói thất bại!');
+                                    Alert.alert('Lỗi', res?.message || 'Hủy gói thất bại!');
                                 }
                             } catch (err) {
                                 Alert.alert('Lỗi', 'Lỗi kết nối khi gửi yêu cầu hủy gói cước!');

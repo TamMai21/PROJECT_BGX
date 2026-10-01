@@ -6,9 +6,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { useDispatch, useSelector } from 'react-redux';
-import { logout } from '../redux/slice/userSlice';
+import { fetchUserAccount, logout } from '../redux/slice/userSlice';
 import { AUTH_EXPIRED_EVENT } from '../utils/authSession';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 
 import HomePage from '../screens/HomePage';
@@ -245,12 +244,7 @@ const AppNavigator = ({ promotions, announcements }) => {
     const subscription = DeviceEventEmitter.addListener(AUTH_EXPIRED_EVENT, () => {
       dispatch(logout());
     });
-
-    AsyncStorage.getItem('jwt').then(token => {
-      if (!token || token === 'null' || token === 'undefined') {
-        dispatch(logout());
-      }
-    });
+    dispatch(fetchUserAccount());
 
     return () => subscription.remove();
   }, [dispatch]);

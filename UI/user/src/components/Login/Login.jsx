@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import './Login.scss';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { loginEmployee, loginUser } from '../../services/userServices';
+import { loginUser } from '../../services/userServices';
 import { FaEye, FaEyeSlash } from 'react-icons/fa';
 import { useDispatch, useSelector } from 'react-redux';
 import { login } from '../../redux/slice/userSlice';
+import { toAuthState } from '../../dto/auth.dto';
 import Footer from '../Footer/Footer';
 import logoIUH from '../../image/Logo_IUH.png';
 
@@ -19,48 +20,35 @@ const Login = () => {
     const [showPassword, setShowPassword] = useState(false);
     const [isValidUserCode, setIsValidUserCode] = useState(true);
     const [isValidPassword, setIsValidPassword] = useState(true);
-    const [whoIsLogging, setWhoIsLogging] = useState('Client'); // 'Client' hoặc 'Employee'
 
     const handleLogin = async () => {
         setIsValidUserCode(true);
         setIsValidPassword(true);
 
         if (!userCode.trim()) {
-            toast.error('Vui lòng nhập mã người dùng!');
+            toast.error('Vui lÃ²ng nháº­p mÃ£ ngÆ°á»i dÃ¹ng!');
             setIsValidUserCode(false);
             return;
         }
         if (!password.trim()) {
-            toast.error('Vui lòng nhập mật khẩu!');
+            toast.error('Vui lÃ²ng nháº­p máº­t kháº©u!');
             setIsValidPassword(false);
             return;
         }
 
         try {
-            let response = whoIsLogging === 'Client' 
-                ? await loginUser(userCode, password, whoIsLogging) 
-                : await loginEmployee(userCode, password, whoIsLogging);
+            const response = await loginUser(userCode, password, 'Client');
 
-            if (response && +response.EC === 1) {
-                let groupWithRoles = response.DT.groupWithRoles;
-                let userData = response.DT.userData;
-                let token = response.DT.access_token;
-                let data = {
-                    isAuthenticated: true,
-                    token: token,
-                    account: { groupWithRoles },
-                    userData: userData,
-                };
-
-                toast.success(response.EM || 'Đăng nhập thành công!');
-                localStorage.setItem('jwt', token);
-                dispatch(login(data));
-                navigate(whoIsLogging === 'Employee' ? '/employee/parking-lots' : '/');
-            } else if (response && response.EM) {
-                toast.error(response.EM);
+            const authState = toAuthState(response, 'user');
+            if (authState) {
+                toast.success(response.message || response.message || 'Đăng nhập thành công!');
+                dispatch(login(authState));
+                navigate('/');
+            } else if (response?.error || response?.message) {
+                toast.error(response?.error?.message || response.message);
             }
         } catch (err) {
-            toast.error('Đăng nhập thất bại. Vui lòng kiểm tra lại kết nối!');
+            toast.error('ÄÄƒng nháº­p tháº¥t báº¡i. Vui lÃ²ng kiá»ƒm tra láº¡i káº¿t ná»‘i!');
         }
     };
 
@@ -87,68 +75,46 @@ const Login = () => {
                                 <img src={logoIUH} alt="Logo IUH" style={{ height: 22, width: 'auto', background: '#fff', borderRadius: 4, padding: '2px 4px' }} />
                                 IUH Parking
                             </div>
-                            <h2>Hệ Thống Quản Lý Bãi Xe Thông Minh</h2>
+                            <h2>Há»‡ Thá»‘ng Quáº£n LÃ½ BÃ£i Xe ThÃ´ng Minh</h2>
                             <p>
-                                Giải pháp gửi xe tự động tích hợp nhận diện biển số AI, thẻ RFID và thanh toán ví điện tử nhanh chóng.
+                                Giáº£i phÃ¡p gá»­i xe tá»± Ä‘á»™ng tÃ­ch há»£p nháº­n diá»‡n biá»ƒn sá»‘ AI, tháº» RFID vÃ  thanh toÃ¡n vÃ­ Ä‘iá»‡n tá»­ nhanh chÃ³ng.
                             </p>
                             <div className="feature-list">
                                 <div className="feature-item">
                                     <i className="bi bi-check-circle-fill"></i>
-                                    <span>Tra cứu tình trạng chỗ đỗ thời gian thực</span>
+                                    <span>Tra cá»©u tÃ¬nh tráº¡ng chá»— Ä‘á»— thá»i gian thá»±c</span>
                                 </div>
                                 <div className="feature-item">
                                     <i className="bi bi-check-circle-fill"></i>
-                                    <span>Quản lý phương tiện & lịch sử ra vào</span>
+                                    <span>Quáº£n lÃ½ phÆ°Æ¡ng tiá»‡n & lá»‹ch sá»­ ra vÃ o</span>
                                 </div>
                                 <div className="feature-item">
                                     <i className="bi bi-check-circle-fill"></i>
-                                    <span>Thanh toán tự động bằng ví điện tử</span>
+                                    <span>Thanh toÃ¡n tá»± Ä‘á»™ng báº±ng vÃ­ Ä‘iá»‡n tá»­</span>
                                 </div>
                             </div>
                         </div>
                         <div className="mt-4 small opacity-75">
-                            Trường Đại học Công nghiệp TP.HCM - IUH
+                            TrÆ°á»ng Äáº¡i há»c CÃ´ng nghiá»‡p TP.HCM - IUH
                         </div>
                     </div>
 
                     {/* Form Side */}
                     <div className="col-lg-7 login-form-side">
-                        {/* Role Selection Tabs */}
-                        <div className="role-tabs">
-                            <button
-                                type="button"
-                                className={whoIsLogging === 'Client' ? 'active' : ''}
-                                onClick={() => setWhoIsLogging('Client')}
-                            >
-                                <i className="bi bi-person me-2"></i>
-                                Sinh viên / Người dùng
-                            </button>
-                            <button
-                                type="button"
-                                className={whoIsLogging === 'Employee' ? 'active' : ''}
-                                onClick={() => setWhoIsLogging('Employee')}
-                            >
-                                <i className="bi bi-person-badge me-2"></i>
-                                Nhân viên Bãi xe
-                            </button>
-                        </div>
-
                         <div className="form-title">
-                            <h4>
-                                {whoIsLogging === 'Client' ? 'Đăng nhập Người Dùng' : 'Đăng nhập Nhân Viên'}
-                            </h4>
-                            <p>Nhập thông tin tài khoản để truy cập hệ thống bãi xe</p>
+                            <h4>ÄÄƒng nháº­p NgÆ°á»i dÃ¹ng</h4>
+                            <p>Nháº­p thÃ´ng tin tÃ i khoáº£n Ä‘á»ƒ truy cáº­p há»‡ thá»‘ng bÃ£i xe</p>
                         </div>
 
                         <form onSubmit={(e) => { e.preventDefault(); handleLogin(); }}>
                             <div className="form-group-custom">
-                                <label>Mã tài khoản (User Code / Mã SV)</label>
+                                <label>MÃ£ tÃ i khoáº£n (User Code / MÃ£ SV)</label>
                                 <div className="input-wrapper">
                                     <i className="bi bi-person input-icon"></i>
                                     <input
                                         type="text"
                                         className={isValidUserCode ? '' : 'is-invalid'}
-                                        placeholder={whoIsLogging === 'Client' ? 'Ví dụ: SV0001 hoặc NV0001' : 'Nhập mã nhân viên'}
+                                        placeholder="VÃ­ dá»¥: 20000000"
                                         value={userCode}
                                         onChange={(e) => setUserCode(e.target.value)}
                                         onKeyDown={handlePressEnter}
@@ -158,13 +124,13 @@ const Login = () => {
                             </div>
 
                             <div className="form-group-custom">
-                                <label>Mật khẩu</label>
+                                <label>Máº­t kháº©u</label>
                                 <div className="input-wrapper">
                                     <i className="bi bi-lock input-icon"></i>
                                     <input
                                         type={showPassword ? 'text' : 'password'}
                                         className={isValidPassword ? '' : 'is-invalid'}
-                                        placeholder="Nhập mật khẩu của bạn..."
+                                        placeholder="Nháº­p máº­t kháº©u cá»§a báº¡n..."
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         onKeyDown={handlePressEnter}
@@ -181,13 +147,13 @@ const Login = () => {
                             </div>
 
                             <button type="submit" className="btn-login-submit mt-3">
-                                ĐĂNG NHẬP HỆ THỐNG
+                                ÄÄ‚NG NHáº¬P Há»† THá»NG
                             </button>
                         </form>
 
                         <div className="login-footer-links">
-                            <Link to="/user/forgotPassword">Quên mật khẩu?</Link>
-                            <Link to="/">Về trang chủ</Link>
+                            <Link to="/user/forgotPassword">QuÃªn máº­t kháº©u?</Link>
+                            <Link to="/">Vá» trang chá»§</Link>
                         </div>
                     </div>
                 </div>

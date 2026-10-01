@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react"
 import { getUserAccount } from "../services/userServices"
+import { toAuthState } from "../dto/auth"
 
 const UserContext = React.createContext(null)
 
@@ -9,7 +10,6 @@ const UserProvider = ({ children })=>{
     const userDefault = {
         isLoading: true,
         isAuthenticated: false,
-        token: "",
         account: {}, //data cua user,
         userData: {}
     }
@@ -25,20 +25,11 @@ const UserProvider = ({ children })=>{
 
     const fetchUser = async ()=>{
         let response = await getUserAccount()
-        if(response && response.EC === 1){
-            let groupWithRoles = response.DT.groupWithRoles
-            let userData = response.DT
-            let token = response.DT.access_token
-            let data = {
-                isAuthenticated: true,
-                token: token,
-                account: {groupWithRoles},
-                userData: userData,
-                isLoading: false
-            }
-            setUser(data)
+        const authState = toAuthState(response)
+        if (authState) {
+            setUser(authState)
         }
-        else{   //ko co nguoi dung
+        else {   //ko co nguoi dung
             setUser({...userDefault, isLoading: false})
         }
     }

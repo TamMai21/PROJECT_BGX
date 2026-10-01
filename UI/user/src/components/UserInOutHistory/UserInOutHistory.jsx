@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Button } from "react-bootstrap";
 import "./ViewHistory.css";
 import TicketsTable from "./TicketsTable";
-import Pagination from "../Employee/Employee_ManageTicket/Pagination";
+import Pagination from "./Pagination";
 import { toast } from "react-toastify";
 import { findTicketInPeriodOfTime, getAllParkingLots, getAllTicketUser } from "../../services/userServices";
 import { useSelector } from "react-redux";
@@ -26,9 +26,9 @@ const UserInOutHistory = (props) => {
         setLoading(true);
         try {
             const response = await getAllTicketUser(user);
-            if (response && response.DT) {
-                setAllTickets(response.DT);
-                setFilteredTickets(response.DT);
+            if (response && response.data) {
+                setAllTickets(response.data);
+                setFilteredTickets(response.data);
             }
         } catch (error) {
             console.error("Error at fetchTickets in ViewHistory:", error);
@@ -41,8 +41,8 @@ const UserInOutHistory = (props) => {
     const fetchAllParkingLots = async () => {
         try {
             let response = await getAllParkingLots();
-            if (response && +response.EC === 1) {
-                setParkingLotList(response.DT || []);
+            if (response && response.ok) {
+                setParkingLotList(response.data || []);
             }
         } catch (err) {
             console.error("Error fetching parking lots:", err);
@@ -109,10 +109,10 @@ const UserInOutHistory = (props) => {
         return {
             id: ticket.id || ticket._id,
             licensePlate: plate,
-            parkingLot: ticket.parkingLotName || ticket.ParkingLot?.description || detail?.parkingLotName || "Bãi đỗ chính",
+            parkingLot: ticket.parkingLotName || ticket.ParkingLot?.description || detail?.parkingLotName || "BÃ£i Ä‘á»— chÃ­nh",
             checkInTime: inTime ? new Date(inTime).toLocaleString('vi-VN') : "-",
-            checkOutTime: outTime ? new Date(outTime).toLocaleString('vi-VN') : "Đang trong bãi",
-            price: ticket.price ? `${typeof ticket.price === 'number' ? ticket.price.toLocaleString('vi-VN') : ticket.price} đ` : "Miễn phí"
+            checkOutTime: outTime ? new Date(outTime).toLocaleString('vi-VN') : "Äang trong bÃ£i",
+            price: ticket.price ? `${typeof ticket.price === 'number' ? ticket.price.toLocaleString('vi-VN') : ticket.price} Ä‘` : "Miá»…n phÃ­"
         };
     });
 
@@ -131,15 +131,15 @@ const UserInOutHistory = (props) => {
 
     const handleSearch = async () => {
         if ((dateFromFilter && !dateToFilter) || (!dateFromFilter && dateToFilter)) {
-            toast.error("Vui lòng chọn đầy đủ Từ ngày và Đến ngày để lọc");
+            toast.error("Vui lÃ²ng chá»n Ä‘áº§y Ä‘á»§ Tá»« ngÃ y vÃ  Äáº¿n ngÃ y Ä‘á»ƒ lá»c");
             return;
         }
 
         setLoading(true);
         try {
             let response = await findTicketInPeriodOfTime({ dateFromFilter, dateToFilter, user, parkingLotFilter });
-            if (response && response.DT) {
-                setFilteredTickets(response.DT);
+            if (response && response.data) {
+                setFilteredTickets(response.data);
                 setCurrentPage(1);
             }
         } catch (error) {
@@ -159,7 +159,7 @@ const UserInOutHistory = (props) => {
     return (
         <div className="user-inout-history-page py-4">
             <Helmet>
-                <title>SmartPark - Lịch Sử Xe Ra Vào</title>
+                <title>SmartPark - Lá»‹ch Sá»­ Xe Ra VÃ o</title>
             </Helmet>
 
             <div className="container">
@@ -168,15 +168,15 @@ const UserInOutHistory = (props) => {
                     <div>
                         <h3 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
                             <i className="bi bi-clock-history text-primary"></i>
-                            Lịch sử xe ra vào của tôi
+                            Lá»‹ch sá»­ xe ra vÃ o cá»§a tÃ´i
                         </h3>
                         <p className="text-muted mb-0 small">
-                            Theo dõi thời gian ra/vào bãi và chi phí dịch vụ gửi xe của cá nhân
+                            Theo dÃµi thá»i gian ra/vÃ o bÃ£i vÃ  chi phÃ­ dá»‹ch vá»¥ gá»­i xe cá»§a cÃ¡ nhÃ¢n
                         </p>
                     </div>
                     <div className="d-flex align-items-center gap-2">
                         <span className="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill fw-semibold">
-                            Hiển thị: {filteredTickets.length} / {allTickets.length} phiếu
+                            Hiá»ƒn thá»‹: {filteredTickets.length} / {allTickets.length} phiáº¿u
                         </span>
                     </div>
                 </div>
@@ -187,13 +187,13 @@ const UserInOutHistory = (props) => {
                     <div className="card-header bg-white border-bottom p-3 p-md-4">
                         <div className="row g-3 align-items-end">
                             <div className="col-12 col-md-4">
-                                <label className="form-label text-secondary fw-semibold small mb-1">Khu vực bãi xe:</label>
+                                <label className="form-label text-secondary fw-semibold small mb-1">Khu vá»±c bÃ£i xe:</label>
                                 <select
                                     className="form-select bg-light"
                                     value={parkingLotFilter}
                                     onChange={(e) => setParkingLotFilter(e.target.value)}
                                 >
-                                    <option value="ALL">-- Tất cả khu vực bãi xe --</option>
+                                    <option value="ALL">-- Táº¥t cáº£ khu vá»±c bÃ£i xe --</option>
                                     {parkingLotList && parkingLotList.length > 0 && (
                                         parkingLotList.map((item, index) => (
                                             <option key={index} value={item.parkingLotId}>
@@ -205,7 +205,7 @@ const UserInOutHistory = (props) => {
                             </div>
 
                             <div className="col-6 col-md-3">
-                                <label className="form-label text-secondary fw-semibold small mb-1">Từ ngày:</label>
+                                <label className="form-label text-secondary fw-semibold small mb-1">Tá»« ngÃ y:</label>
                                 <input
                                     type="date"
                                     className="form-control bg-light"
@@ -216,7 +216,7 @@ const UserInOutHistory = (props) => {
                             </div>
 
                             <div className="col-6 col-md-3">
-                                <label className="form-label text-secondary fw-semibold small mb-1">Đến ngày:</label>
+                                <label className="form-label text-secondary fw-semibold small mb-1">Äáº¿n ngÃ y:</label>
                                 <input
                                     type="date"
                                     className="form-control bg-light"
@@ -233,14 +233,14 @@ const UserInOutHistory = (props) => {
                                     onClick={handleSearch}
                                 >
                                     <i className="bi bi-funnel-fill"></i>
-                                    Lọc
+                                    Lá»c
                                 </Button>
                                 {(parkingLotFilter !== "ALL" || dateFromFilter || dateToFilter) && (
                                     <Button
                                         variant="light"
                                         className="border text-secondary"
                                         onClick={handleReset}
-                                        title="Đặt lại bộ lọc"
+                                        title="Äáº·t láº¡i bá»™ lá»c"
                                     >
                                         <i className="bi bi-arrow-counterclockwise"></i>
                                     </Button>
@@ -254,7 +254,7 @@ const UserInOutHistory = (props) => {
                         {loading ? (
                             <div className="text-center py-5">
                                 <div className="spinner-border text-primary" role="status"></div>
-                                <div className="text-muted mt-2 small">Đang tải dữ liệu...</div>
+                                <div className="text-muted mt-2 small">Äang táº£i dá»¯ liá»‡u...</div>
                             </div>
                         ) : (
                             <TicketsTable data={currentTickets} startIndex={indexOfFirstTicket} />
@@ -264,7 +264,7 @@ const UserInOutHistory = (props) => {
                     {/* Footer Pagination */}
                     <div className="card-footer bg-white border-top p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div className="text-muted small">
-                            Hiển thị <b>{currentTickets.length}</b> / <b>{formattedTickets.length}</b> phiếu
+                            Hiá»ƒn thá»‹ <b>{currentTickets.length}</b> / <b>{formattedTickets.length}</b> phiáº¿u
                         </div>
                         <Pagination
                             ticketsPerPage={ticketsPerPage}

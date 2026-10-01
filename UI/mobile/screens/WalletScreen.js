@@ -50,7 +50,7 @@ const WalletScreen = ({ navigation }) => {
       const targetId = ewalletId || userInfo.userCode;
       if (targetId) {
         const res = await getTransactionHistory(targetId);
-        const rawList = res?.DT?.detailTransaction || res?.DT?.[0]?.detailTransaction || (Array.isArray(res?.DT) ? res.DT : []);
+        const rawList = res?.data?.detailTransaction || res?.data?.[0]?.detailTransaction || (Array.isArray(res?.data) ? res.data : []);
         if (rawList && rawList.length > 0) {
           const mapped = rawList.map((tx, idx) => {
             const dateObj = new Date(tx.date);

@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 
-import db from '../../models/index'
+import db from '../../data/index'
 import { UserDetail } from '../../modelsMongo/UserDetail'
 import { EmployeeDetail } from '../../modelsMongo/EmployeeDetail'
 import { VehicleInfo } from '../../modelsMongo/VehicleInfo'

@@ -1,10 +1,8 @@
-import db from "../models/index";
+import db from "../data/index";
 import bcrypt from "bcryptjs";
 import { UserDetail } from "../modelsMongo/UserDetail";
 import { HistoryTransaction } from "../modelsMongo/HistoryTransaction";
 import { EmployeeDetail } from "../modelsMongo/EmployeeDetail";
-import { User } from "../models/User";
-import { UserAccount } from "../models/User_Account";
 import { model } from "mongoose";
 import { Op } from "sequelize";
 import moment from "moment";

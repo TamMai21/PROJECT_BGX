@@ -1,4 +1,4 @@
-import db from '../models/index'
+import db from '../data/index'
 
 const getGroupWithRoles = async (user) => {
     //tim group va role cua user

@@ -1,5 +1,5 @@
 import { model } from "mongoose";
-import db from "../models/index";
+import db from "../data/index";
 import { UserDetail } from "../modelsMongo/UserDetail";
 import { VisitorTickets } from "../modelsMongo/VisitorTickets";
 import _, { at, capitalize } from "lodash";

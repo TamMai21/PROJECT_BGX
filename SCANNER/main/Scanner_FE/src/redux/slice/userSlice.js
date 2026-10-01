@@ -13,7 +13,6 @@ const getStationaryId = (userData) => {
 const initialState = {
     isLoading: false,
     isAuthenticated: false,
-    token: "",
     account: {}, //data cua user,
     userData: {},
     stationaryId: "T"
@@ -28,10 +27,8 @@ export const fetchUserAccount = createAsyncThunk(
             if (response && response.EC === 1) {
                 let groupWithRoles = response.DT.groupWithRoles
                 let userData = response.DT
-                let token = response.DT.access_token
                 let data = {
                     isAuthenticated: true,
-                    token: token,
                     account: { groupWithRoles },
                     userData: userData,
                     isLoading: false
@@ -75,7 +72,6 @@ export const userSlice = createSlice({
     reducers: {
         login: (state, action) => {
             state.isAuthenticated = true
-            state.token = action.payload.token
             state.account = action.payload.account
             state.userData = action.payload
             state.isLoading = false
@@ -93,7 +89,6 @@ export const userSlice = createSlice({
             })
             .addCase(fetchUserAccount.fulfilled, (state, action) => {
                 state.isAuthenticated = action.payload.isAuthenticated
-                state.token = action.payload.token
                 state.account = action.payload.account
                 state.userData = action.payload.userData
                 state.isLoading = false

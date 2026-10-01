@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Camera, User, Eye, EyeOff, Trash2, RotateCcw, CheckCircle, AlertCircle } from 'lucide-react';
+import { toApiResponse } from '../../dto/apiResponse';
 
 const FaceRecognitionApp = () => {
     const videoRef = useRef(null);
@@ -39,26 +40,27 @@ const FaceRecognitionApp = () => {
     const registerFace = async (data) => {
         const response = await fetch('/api/face/register', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', Accept: 'application/vnd.bgx.v2+json' },
             body: JSON.stringify(data)
         });
-        return response.json();
+        return toApiResponse(await response.json(), response.status);
     };
 
     const recognizeFace = async (data) => {
         const response = await fetch('/api/face/recognize', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', Accept: 'application/vnd.bgx.v2+json' },
             body: JSON.stringify(data)
         });
-        return response.json();
+        return toApiResponse(await response.json(), response.status);
     };
 
     const clearDatabase = async () => {
         const response = await fetch('/api/face/clear-database', {
-            method: 'DELETE'
+            method: 'DELETE',
+            headers: { Accept: 'application/vnd.bgx.v2+json' }
         });
-        return response.json();
+        return toApiResponse(await response.json(), response.status);
     };
 
     // Camera functions
@@ -179,14 +181,14 @@ const FaceRecognitionApp = () => {
 
             const response = await registerFace(registrationData);
 
-            if (response.EC === 1) {
+            if (response.ok) {
                 setStatus({
                     message: `🎉 Đăng ký thành công! Khuôn mặt của ${userName} đã được lưu.`,
                     type: 'success'
                 });
                 resetRegistration();
             } else {
-                throw new Error(response.EM || 'Đăng ký thất bại');
+                throw new Error(response.message || 'Đăng ký thất bại');
             }
         } catch (error) {
             setStatus({
@@ -230,8 +232,8 @@ const FaceRecognitionApp = () => {
 
                 const response = await recognizeFace(imageData);
 
-                if (response.EC === 1 && response.DT.matches && response.DT.matches.length > 0) {
-                    const newDetections = response.DT.matches.map(match => ({
+                if (response.ok && response.data.matches && response.data.matches.length > 0) {
+                    const newDetections = response.data.matches.map(match => ({
                         ...match,
                         detectedAt: new Date().toLocaleTimeString('vi-VN')
                     }));
@@ -260,7 +262,7 @@ const FaceRecognitionApp = () => {
         if (window.confirm('Bạn có chắc chắn muốn xóa toàn bộ database không?')) {
             try {
                 const response = await clearDatabase();
-                if (response.EC === 1) {
+                if (response.ok) {
                     setStatus({ message: '🗑️ Đã xóa toàn bộ database', type: 'success' });
                     setDetectedFaces([]);
                 }

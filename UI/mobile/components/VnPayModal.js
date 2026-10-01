@@ -6,7 +6,7 @@ import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import axios from 'axios';
 import { PAYMENT_URL } from '@env';
 
-const VNPAY_BASE_URL = (PAYMENT_URL && PAYMENT_URL !== 'undefined') ? PAYMENT_URL : 'http://192.168.0.252:1014';
+const VNPAY_BASE_URL = (PAYMENT_URL && PAYMENT_URL !== 'undefined') ? PAYMENT_URL : 'https://smartpark.cellvany.id.vn';
 const RETURN_URL = `${VNPAY_BASE_URL}/order/vnpay_return`;
 
 const VnPayModal = ({ visible, orderId, amount, orderInfo, onClose }) => {
@@ -34,7 +34,7 @@ const VnPayModal = ({ visible, orderId, amount, orderInfo, onClose }) => {
         setLoading(true);
         setError(null);
         console.log('Request URL:', `${baseURL}?${queryParams.toString()}`);
-        axios.get(`${baseURL}?${queryParams.toString()}`)
+        axios.get(`${baseURL}?${queryParams.toString()}`, { withCredentials: true })
             .then(res => {
                 const url = res.data?.data?.vnpUrl;
                 if (url) {
@@ -126,7 +126,7 @@ const VnPayModal = ({ visible, orderId, amount, orderInfo, onClose }) => {
                                     onPress={() => {
                                         setLoading(true);
                                         setError(null);
-                                        axios.get(`${baseURL}?${queryParams.toString()}`)
+                                        axios.get(`${baseURL}?${queryParams.toString()}`, { withCredentials: true })
                                             .then(res => {
                                                 const url = res.data?.data?.vnpUrl;
                                                 if (url) {

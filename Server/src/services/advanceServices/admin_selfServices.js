@@ -1,4 +1,4 @@
-import db from '../../models/index'
+import db from '../../data/index'
 import { Admin } from '../../modelsMongo/Admin'
 import bcrypt from 'bcryptjs';
 

@@ -53,11 +53,11 @@ function UserVehicleInfo() {
       setIsLoading(true);
       if (!userCode) { setIsLoading(false); return; }
       const response = await getAllVehicles(userCode);
-      if (response && response.EC === 1 && response.DT) {
-        if (Array.isArray(response.DT)) {
-          setData(response.DT.length > 0 && response.DT[0]?.vehicles ? response.DT[0].vehicles : response.DT);
-        } else if (response.DT.vehicles && Array.isArray(response.DT.vehicles)) {
-          setData(response.DT.vehicles);
+      if (response && response.ok && response.data) {
+        if (Array.isArray(response.data)) {
+          setData(response.data.length > 0 && response.data[0]?.vehicles ? response.data[0].vehicles : response.data);
+        } else if (response.data.vehicles && Array.isArray(response.data.vehicles)) {
+          setData(response.data.vehicles);
         } else {
           setData([]);
         }
@@ -106,12 +106,12 @@ function UserVehicleInfo() {
     try {
       const res = await deleteVehicle(userCode, selectedVehicle._id);
       const result = res?.data || res;
-      if (result?.EC === 1) {
+      if (result?.ok) {
         toast.success("Đã xóa phương tiện thành công!");
         closeModal();
         await handleGetVehicles();
       } else {
-        toast.error(result?.EM || "Xóa thất bại");
+        toast.error(result?.message || "Xóa thất bại");
       }
     } catch {
       toast.error("Lỗi kết nối khi xóa phương tiện");
@@ -125,12 +125,12 @@ function UserVehicleInfo() {
     try {
       const res = await updateVehicle(userCode, selectedVehicle._id, editData);
       const result = res?.data || res;
-      if (result?.EC === 1) {
+      if (result?.ok) {
         toast.success("Cập nhật thông tin xe thành công!");
         closeModal();
         await handleGetVehicles();
       } else {
-        toast.error(result?.EM || "Cập nhật thất bại");
+        toast.error(result?.message || "Cập nhật thất bại");
       }
     } catch {
       toast.error("Lỗi kết nối khi cập nhật");

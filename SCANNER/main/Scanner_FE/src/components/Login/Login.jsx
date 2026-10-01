@@ -39,15 +39,12 @@ const Login = () => {
             if (response && +response.EC === 1) {
                 let groupWithRoles = response.DT.groupWithRoles;
                 let userData = response.DT.userData;
-                let token = response.DT.access_token;
                 let data = {
                     isAuthenticated: true,
-                    token: token,
                     account: { groupWithRoles },
                     userData: userData,
                 };
                 toast.success(response.EM || 'Đăng nhập thành công');
-                localStorage.setItem('jwt', token);
                 dispatch(login(data));
                 navigate("/");
             } else {

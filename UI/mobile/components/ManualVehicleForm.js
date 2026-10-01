@@ -63,12 +63,12 @@ export default function ManualVehicleForm({ data, setData }) {
       formData.append('issuedDate', data.issuedDate || '');
 
       const response = await handdleRegisterVehicle(formData);
-      if (response && response.EC === 1) {
+      if (response?.ok) {
         setUploadStatus({ message: 'Gửi dữ liệu thành công! Sẽ chuyển về danh sách phương tiện.', type: 'success' });
-        Alert.alert('Thành công', response.EM || 'Đã gửi!');
+        Alert.alert('Thành công', response.message || 'Đã gửi!');
         setTimeout(() => navigation.navigate('UserVehicles'), 800);
       } else {
-        setUploadStatus({ message: response?.EM || 'Gửi thất bại', type: 'error' });
+        setUploadStatus({ message: response?.message || 'Gửi thất bại', type: 'error' });
       }
     } catch (error) {
       console.error('Upload error:', error);

@@ -1,4 +1,4 @@
-import db from '../models/index'
+import db from '../data/index'
 import bycrypt from 'bcryptjs'
 import { Op, where } from 'sequelize'
 import { getGroupWithRoles } from '../services/JWTService'

@@ -15,11 +15,11 @@ import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { login } from '../redux/slice/userSlice';
 import { useDispatch, useSelector } from 'react-redux';
 import { loginUser } from '../services/userServices';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import Toast from 'react-native-toast-message';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FullScreenLoader from '../components/FullScreenLoader';
+import { toAuthState } from '../dto/auth';
 
 const LoginScreen = ({ navigation }) => {
   const user = useSelector(state => state.user);
@@ -64,27 +64,14 @@ const LoginScreen = ({ navigation }) => {
       
       setLoading(true);
       let response = await loginUser(username, password, whoIsLogging);
-
-      if (response && +response.EC === 1) {
-        let groupWithRoles = response.DT.groupWithRoles;
-        let userData = response.DT.userData;
-        let token = response.DT.access_token;
-        let data = {
-          isAuthenticated: true,
-          token: token,
-          account: { groupWithRoles },
-          userData: userData,
-        };
-        Toast.show({
-          type: 'success',
-          text1: response.EM,
-        });
-        await AsyncStorage.setItem('jwt', token);
-        dispatch(login(data));
+      const authState = toAuthState(response);
+      if (authState) {
+        Toast.show({ type: 'success', text1: response.message || 'Đăng nhập thành công' });
+        dispatch(login(authState));
       } else {
         Toast.show({
           type: 'error',
-          text1: response.EM,
+          text1: response?.message || 'Đăng nhập thất bại',
         });
       }
     } catch (error) {

@@ -77,7 +77,7 @@ const ProfileScreen = ({ navigation }) => {
             let data = await logoutUser();
             await AsyncStorage.clear();
             dispatch(logout());
-            if (data && +data.EC === 1) {
+            if (data?.ok) {
                 Toast.show({ type: 'success', text1: 'Đăng xuất thành công' });
             } else {
                 Toast.show({ type: 'error', text1: 'Đăng xuất thất bại' });

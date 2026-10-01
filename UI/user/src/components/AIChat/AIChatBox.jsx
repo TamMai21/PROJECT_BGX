@@ -93,12 +93,12 @@ const AIChatBox = () => {
     try {
       const history = nextMessages.slice(-8).map(({ role, content: text }) => ({ role, content: text }));
       const response = await sendChatMessage(content, history);
-      const answer = response?.DT?.answer || response?.EM || "Mình chưa thể trả lời câu hỏi này.";
+      const answer = response?.data?.answer || response?.message || "Mình chưa thể trả lời câu hỏi này.";
       setMessages((current) => [...current, {
         role: "assistant",
         content: answer,
-        cards: response?.DT?.cards || [],
-        actions: response?.DT?.actions || [],
+        cards: response?.data?.cards || [],
+        actions: response?.data?.actions || [],
       }]);
     } catch (error) {
       setMessages((current) => [
@@ -132,18 +132,18 @@ const AIChatBox = () => {
       setExecutingAction(actionKey);
       try {
         const response = await createSupportTicket(action.payload?.category, action.payload?.description);
-        if (response?.EC !== 1) throw new Error(response?.EM || "Không thể tạo phiếu");
+        if (!response?.ok) throw new Error(response?.message || "Không thể tạo phiếu");
         setCompletedActions((current) => [...current, actionKey]);
         setMessages((current) => [...current, {
           role: "assistant",
-          content: `Đã tạo phiếu hỗ trợ ${response.DT.ticketCode}. Nhân viên sẽ kiểm tra yêu cầu của bạn.`,
-          cards: [{ type: "support_ticket", ...response.DT }],
+          content: `Đã tạo phiếu hỗ trợ ${response.data.ticketCode}. Nhân viên sẽ kiểm tra yêu cầu của bạn.`,
+          cards: [{ type: "support_ticket", ...response.data }],
           actions: [],
         }]);
       } catch (error) {
         setMessages((current) => [...current, {
           role: "assistant",
-          content: error?.response?.data?.EM || error?.message || "Không thể tạo phiếu hỗ trợ lúc này.",
+          content: error?.response?.message || error?.message || "Không thể tạo phiếu hỗ trợ lúc này.",
         }]);
       } finally {
         setExecutingAction("");

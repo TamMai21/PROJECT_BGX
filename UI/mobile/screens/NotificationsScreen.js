@@ -12,7 +12,7 @@ import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
 import io from 'socket.io-client';
 import { NOTIFICATION_URL, API_URL } from '@env';
-import axios from 'axios';
+import api from '../customize/axios';
 import { fetchUserAccount, setUnreadNotificationCount, decrementUnreadNotificationCount } from '../redux/slice/userSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FullScreenLoader from '../components/FullScreenLoader';
@@ -22,13 +22,12 @@ const getNotifyServer = () => {
     return NOTIFICATION_URL;
   }
   if (API_URL && API_URL !== 'undefined') {
-    return API_URL.replace(':1014', ':3001');
+    return API_URL.includes(':1014') ? API_URL.replace(':1014', ':3001') : API_URL;
   }
-  return 'http://192.168.0.252:3001';
+  return 'https://smartpark.cellvany.id.vn';
 };
 
 const NOTIFY_SERVER = getNotifyServer();
-const NOTIFY_API_SERVER = (API_URL && API_URL !== 'undefined') ? API_URL : 'http://192.168.0.252:1014';
 
 const NotificationsScreen = ({ navigation }) => {
   const user = useSelector(state => state.user);
@@ -71,9 +70,9 @@ const NotificationsScreen = ({ navigation }) => {
 
   const getNotifications = async (code) => {
     try {
-      const baseURL = `${NOTIFY_API_SERVER}/api/notifications/${code}`;
+      const baseURL = `/api/notifications/${code}`;
       setLoading(true);
-      const response = await axios.get(baseURL, { timeout: 5000 });
+      const response = await api.get(baseURL, { timeout: 5000 });
 
       const uniq = dedupeById(response.data || []);
       const sorted = sortByCreatedAtDesc(uniq);
@@ -93,7 +92,7 @@ const NotificationsScreen = ({ navigation }) => {
 
     let newSocket = null;
     try {
-      newSocket = io(NOTIFY_SERVER, { transports: ['websocket', 'polling'], timeout: 8000, reconnection: true });
+      newSocket = io(NOTIFY_SERVER, { withCredentials: true, transports: ['websocket', 'polling'], timeout: 8000, reconnection: true });
       socketRef.current = newSocket;
 
       newSocket.on('connect', () => {
@@ -131,9 +130,9 @@ const NotificationsScreen = ({ navigation }) => {
 
   const markAsRead = async (_id) => {
     try {
-      const baseURL = `${NOTIFY_API_SERVER}/api/notifications/${_id}/read`;
+      const baseURL = `/api/notifications/${_id}/read`;
       setLoading(true);
-      await axios.put(baseURL);
+      await api.put(baseURL);
       setNotifications(prev => prev.map(it => it._id === _id ? { ...it, isRead: true } : it));
     } catch (error) {
       console.log('Lỗi khi đánh dấu đã đọc:', error?.message);
@@ -144,9 +143,9 @@ const NotificationsScreen = ({ navigation }) => {
 
   const markAllAsRead = async () => {
     try {
-      const baseURL = `${NOTIFY_API_SERVER}/api/notifications/mark-all-read/${userCode}`;
+      const baseURL = `/api/notifications/mark-all-read/${userCode}`;
       setLoading(true);
-      await axios.put(baseURL);
+      await api.put(baseURL);
       setNotifications(prev => prev.map(item => ({ ...item, isRead: true })));
       setUnreadCount(0);
       dispatch(setUnreadNotificationCount(0));

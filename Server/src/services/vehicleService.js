@@ -4,7 +4,6 @@ import { UserDetail } from "../modelsMongo/UserDetail";
 import fs from "fs";
 import path from "path";
 import multer from "multer";
-import { spawn } from "child_process";
 const FormData = require('form-data');
 import moment from "moment";
 import axios from "axios";
@@ -38,38 +37,39 @@ const upload = multer({
 });
 
 // Hàm gọi Python script để bóc tách biển số
-const extractPlateText = (imagePath) => {
-    return new Promise((resolve, reject) => {
-        const pythonProcess = spawn('python', ['python/plate_extractor.py', imagePath]);
+const getPlateAiUrl = () => {
+    if (String(process.env.PLATE_AI_ENABLED).toLowerCase() !== 'true') {
+        throw new Error('Plate AI service is disabled');
+    }
+    return String(process.env.PLATE_AI_URL || 'http://plate-ai:5000').replace(/\/$/, '');
+};
 
-        let output = '';
-        let error = '';
+const extractPlateText = async (imageFile) => {
+    if (!imageFile?.path) throw new Error('Image file is required');
 
-        pythonProcess.stdout.on('data', (data) => {
-            output += data.toString();
-        });
-
-        pythonProcess.stderr.on('data', (data) => {
-            error += data.toString();
-        });
-
-        pythonProcess.on('close', (code) => {
-            if (code === 0) {
-                try {
-                    const result = JSON.parse(output.trim());
-                    resolve(result);
-                } catch (parseError) {
-                    reject(new Error(`Failed to parse Python output: ${parseError.message}`));
-                }
-            } else {
-                reject(new Error(`Python script failed with code ${code}: ${error}`));
-            }
-        });
-
-        pythonProcess.on('error', (err) => {
-            reject(new Error(`Failed to start Python process: ${err.message}`));
-        });
+    const formData = new FormData();
+    formData.append('image', fs.createReadStream(imageFile.path), {
+        filename: imageFile.filename || path.basename(imageFile.path),
+        contentType: imageFile.mimetype || 'application/octet-stream'
     });
+
+    const response = await axios.post(`${getPlateAiUrl()}/detect`, formData, {
+        headers: formData.getHeaders(),
+        timeout: Number(process.env.PLATE_AI_TIMEOUT_MS || 60000),
+        maxContentLength: 12 * 1024 * 1024,
+        maxBodyLength: 12 * 1024 * 1024
+    });
+
+    const plate = response.data?.plate || response.data?.DT?.plate;
+    if (!plate || plate === 'unknown' || Number(response.data?.EC) !== 1) {
+        return { success: false, plate_text: null, confidence: 0 };
+    }
+
+    return {
+        success: true,
+        plate_text: normalizeLicensePlate(plate),
+        confidence: Number(response.data?.vehicle?.score || response.data?.DT?.vehicle?.score || 0)
+    };
 };
 
 
@@ -374,162 +374,83 @@ const registerVehicle = async (vehicleData, files) => {
             };
     }
 };
-const recognizePlate = async (file) => {
-    try {
-        // Bóc tách ký tự từ ảnh
-        const extractResult = await extractPlateText(file.path);
-
-        // Xóa file tạm sau khi xử lý
-        if (fs.existsSync(file.path)) {
-            fs.unlinkSync(file.path);
-        }
-
-        if (!extractResult.success || !extractResult.plate_text) {
-            return {
-                EC: -1,
-                EM: "Could not extract license plate text",
-                DT: null
-            };
-        }
-
-        // Tìm kiếm trong database
-        const foundVehicle = await VehicleInfo.findOne({
+const findVehiclesForPlates = async (plates) => {
+    const foundVehicles = [];
+    for (const rawPlate of plates) {
+        const plateText = normalizeLicensePlate(rawPlate);
+        const vehicle = await VehicleInfo.findOne({
             $or: [
-                { licensePlate: extractResult.plate_text },
-                { extractedPlate: extractResult.plate_text }
+                { licensePlate: plateText },
+                { extractedPlate: plateText },
+                { 'vehicles.licensePlate': plateText },
+                { 'vehicles.extractedPlate': plateText }
             ]
         });
+        if (vehicle) foundVehicles.push({ plateText, vehicle });
+    }
+    return foundVehicles;
+};
 
-        if (foundVehicle) {
-            return {
-                EC: 1,
-                EM: "Vehicle found in database",
-                DT: {
-                    found: true,
-                    extractedText: extractResult.plate_text,
-                    vehicle: foundVehicle
-                }
-            };
-        } else {
-            return {
-                EC: 0,
-                EM: "Vehicle not found in database",
-                DT: {
-                    found: false,
-                    extractedText: extractResult.plate_text
-                }
-            };
+const recognizePlate = async (file) => {
+    try {
+        const extractResult = await extractPlateText(file);
+        if (!extractResult.success) {
+            return { EC: 0, EM: 'No license plate detected', DT: { found: false } };
         }
 
+        const foundVehicles = await findVehiclesForPlates([extractResult.plate_text]);
+        return {
+            EC: 1,
+            EM: foundVehicles.length ? 'Vehicle found in database' : 'License plate detected',
+            DT: {
+                found: foundVehicles.length > 0,
+                extractedText: extractResult.plate_text,
+                confidence: extractResult.confidence,
+                vehicle: foundVehicles[0]?.vehicle || null
+            }
+        };
     } catch (error) {
-        // Xóa file nếu có lỗi
-        if (file && fs.existsSync(file.path)) {
-            fs.unlinkSync(file.path);
-        }
-        console.log("Error in recognizePlate service:", error);
+        console.error('Plate recognition failed:', error.message);
         return {
             EC: -1,
-            EM: "Recognition failed",
+            EM: error.message === 'Plate AI service is disabled'
+                ? 'Plate recognition service is disabled'
+                : 'Plate recognition service is unavailable',
             DT: null
         };
+    } finally {
+        if (file?.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
     }
 };
 
 const liveRecognition = async (file) => {
     try {
-        // Sử dụng model đã train để nhận diện
-        const pythonProcess = spawn('python', ['python/live_recognition.py', file.path]);
+        const extractResult = await extractPlateText(file);
+        const detectedPlates = extractResult.success ? [extractResult.plate_text] : [];
+        const foundVehicles = await findVehiclesForPlates(detectedPlates);
 
-        let output = '';
-        let error = '';
-
-        return new Promise((resolve, reject) => {
-            pythonProcess.stdout.on('data', (data) => {
-                output += data.toString();
-            });
-
-            pythonProcess.stderr.on('data', (data) => {
-                error += data.toString();
-            });
-
-            pythonProcess.on('close', async (code) => {
-                // Xóa file tạm
-                if (fs.existsSync(file.path)) {
-                    fs.unlinkSync(file.path);
-                }
-
-                if (code === 0) {
-                    try {
-                        const result = JSON.parse(output.trim());
-
-                        if (result.detected_plates && result.detected_plates.length > 0) {
-                            // Tìm kiếm các biển số phát hiện được trong database
-                            const foundVehicles = [];
-
-                            for (const plateText of result.detected_plates) {
-                                const vehicle = await VehicleInfo.findOne({
-                                    $or: [
-                                        { licensePlate: plateText },
-                                        { extractedPlate: plateText }
-                                    ]
-                                });
-
-                                if (vehicle) {
-                                    foundVehicles.push({
-                                        plateText: plateText,
-                                        vehicle: vehicle
-                                    });
-                                }
-                            }
-
-                            resolve({
-                                EC: 1,
-                                EM: foundVehicles.length > 0 ?
-                                    `Found ${foundVehicles.length} registered vehicle(s)` :
-                                    "No registered vehicles found",
-                                DT: {
-                                    detectedPlates: result.detected_plates,
-                                    foundVehicles: foundVehicles,
-                                    confidence: result.confidence || 0
-                                }
-                            });
-                        } else {
-                            resolve({
-                                EC: 0,
-                                EM: "No license plates detected",
-                                DT: {
-                                    detectedPlates: [],
-                                    foundVehicles: []
-                                }
-                            });
-                        }
-                    } catch (parseError) {
-                        reject({
-                            EC: -1,
-                            EM: "Failed to parse recognition result",
-                            DT: null
-                        });
-                    }
-                } else {
-                    reject({
-                        EC: -1,
-                        EM: "Live recognition failed",
-                        DT: null
-                    });
-                }
-            });
-        });
-
+        return {
+            EC: 1,
+            EM: foundVehicles.length
+                ? `Found ${foundVehicles.length} registered vehicle(s)`
+                : (detectedPlates.length ? 'License plate detected but vehicle is not registered' : 'No license plates detected'),
+            DT: {
+                detectedPlates,
+                foundVehicles,
+                confidence: extractResult.confidence || 0
+            }
+        };
     } catch (error) {
-        if (file && fs.existsSync(file.path)) {
-            fs.unlinkSync(file.path);
-        }
-        console.log("Error in liveRecognition service:", error);
+        console.error('Live plate recognition failed:', error.message);
         return {
             EC: -1,
-            EM: "Live recognition failed",
+            EM: error.message === 'Plate AI service is disabled'
+                ? 'Plate recognition service is disabled'
+                : 'Plate recognition service is unavailable',
             DT: null
         };
+    } finally {
+        if (file?.path && fs.existsSync(file.path)) fs.unlinkSync(file.path);
     }
 };
 

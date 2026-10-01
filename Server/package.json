@@ -4,9 +4,13 @@
   "description": "",
   "main": "server.js",
   "scripts": {
-    "test": "node --test test/chatIntent.test.js",
+    "test": "node --test test/*.test.js",
     "start": "nodemon --exec babel-node src/server.js",
-    "debug": "nodemon --inspect-brk --exec babel-node src/server.js"
+    "debug": "nodemon --inspect-brk --exec babel-node src/server.js",
+    "db:migrate:mongo": "node scripts/import-new-mongodb.js",
+    "db:validate:mongo": "node scripts/validate-mongodb-migration.js",
+    "db:import:mongo": "node scripts/import-new-mongodb.js",
+    "db:migrate:legacy-sql": "node scripts/migrate-mariadb-to-mongodb.js"
   },
   "author": "",
   "license": "ISC",
