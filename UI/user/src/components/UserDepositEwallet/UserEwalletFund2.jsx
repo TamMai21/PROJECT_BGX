@@ -44,9 +44,21 @@ const UserEwalletFund2 = () => {
       return;
     }
 
+    const targetEwalletId =
+      user?.userData?.ewalletId ||
+      user?.userData?.userData?.ewalletId ||
+      user?.userData?.account?.ewalletId ||
+      user?.userData?.userData?.account?.ewalletId ||
+      user?.userData?.userCode ||
+      user?.userData?.userData?.userCode;
+
+    const currentUserCode = user?.userData?.userCode || user?.userData?.userData?.userCode;
+
     const baseURL = "/order/create_payment_url";
     const queryParams = new URLSearchParams({
       amount: rawPrice,
+      ewalletId: targetEwalletId || "",
+      userCode: currentUserCode || "",
       bankCode: "NCB",
       language: "vn",
     });
@@ -64,48 +76,49 @@ const UserEwalletFund2 = () => {
 
     if (!resultCode || !amount) return;
 
+    // Do NOT proceed if Redux user is loading or not authenticated yet
+    if (user?.isLoading) return;
+    if (!user?.isAuthenticated) return;
+
+    const targetEwalletId =
+      user?.userData?.ewalletId ||
+      user?.userData?.userData?.ewalletId ||
+      user?.userData?.account?.ewalletId ||
+      user?.userData?.userData?.account?.ewalletId ||
+      user?.userData?.userCode ||
+      user?.userData?.userData?.userCode;
+
+    if (!targetEwalletId) return;
+
     const sessionKey = `vnp_processed_${txnRef}`;
     if (sessionStorage.getItem(sessionKey)) {
       window.history.replaceState({}, document.title, window.location.pathname);
       return;
     }
 
+    processedRef.current = true;
+    sessionStorage.setItem(sessionKey, "true");
+    window.history.replaceState({}, document.title, window.location.pathname);
+
     if (resultCode === "00") {
-      processedRef.current = true;
-      sessionStorage.setItem(sessionKey, "true");
-      window.history.replaceState({}, document.title, window.location.pathname);
-
       const money = parseInt(amount, 10) / 100;
-      const targetEwalletId =
-        user?.userData?.userData?.ewalletId ||
-        user?.userData?.ewalletId ||
-        user?.userData?.userData?.account?.ewalletId ||
-        user?.userData?.account?.ewalletId ||
-        user?.userData?.userData?.userCode ||
-        user?.userData?.userCode;
+      const currentUserCode = user?.userData?.userCode || user?.userData?.userData?.userCode;
 
-      if (targetEwalletId) {
-        const currentUserCode = user?.userData?.userData?.userCode || user?.userData?.userCode;
-        dispatch(
-          updateBalance({
-            ewalletId: targetEwalletId,
-            userCode: currentUserCode,
-            amount: money,
-          })
-        ).then(() => {
-          dispatch(fetchUserAccount());
-        });
-        toast.success(`Nạp thành công ${money.toLocaleString("vi-VN")} VNĐ!`);
-      } else {
-        toast.error("Không tìm thấy thông tin ví của người dùng");
-      }
+      dispatch(
+        updateBalance({
+          ewalletId: targetEwalletId,
+          userCode: currentUserCode,
+          amount: money,
+        })
+      ).then(() => {
+        dispatch(fetchUserAccount());
+      });
+      toast.success(`Nạp thành công ${money.toLocaleString("vi-VN")} VNĐ!`);
+
       setTimeout(() => {
         navigate("/user/ewalletInfo", { replace: true });
       }, 1200);
     } else {
-      processedRef.current = true;
-      sessionStorage.setItem(sessionKey, "true");
-      window.history.replaceState({}, document.title, window.location.pathname);
       toast.error("Giao dịch nạp tiền thất bại hoặc đã bị hủy.");
     }
   }, [dispatch, navigate, user]);
@@ -217,7 +230,7 @@ const UserEwalletFund2 = () => {
                 <div className="d-flex justify-content-between mb-3 pb-2 border-bottom">
                   <span className="text-secondary small">Số dư ví hiện tại:</span>
                   <span className="fw-semibold text-dark small">
-                    {(user?.userData?.userData?.balance || 0).toLocaleString("vi-VN")} VNĐ
+                    {(user?.userData?.balance ?? user?.userData?.userData?.balance ?? 0).toLocaleString("vi-VN")} VNĐ
                   </span>
                 </div>
 

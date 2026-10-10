@@ -45,6 +45,7 @@ import TransferSuccessScreen from '../screens/TransferSuccessScreen';
 import UserRegisterVehicleScreen from '../screens/UserRegisterVehicleScreen';
 import UserVehicleInfoScreen from '../screens/UserVehicleInfoScreen';
 import AIChatScreen from '../screens/AIChatScreen';
+import SupportTicketsScreen from '../screens/SupportTicketsScreen';
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -113,6 +114,7 @@ const ProfileStackNavigator = () => {
       <Stack.Screen name="AppSettings" component={AppSettingsScreen} />
       <Stack.Screen name="Help" component={HelpScreen} />
       <Stack.Screen name="About" component={AboutScreen} />
+      <Stack.Screen name="SupportTickets" component={SupportTicketsScreen} />
       <Stack.Screen name="UserVehicles" component={UserVehicleInfoScreen} />
       <Stack.Screen name="UserRegisterVehicle" component={UserRegisterVehicleScreen} />
       <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} />
@@ -313,6 +315,7 @@ const AppNavigator = ({ promotions, announcements }) => {
             <Stack.Screen name="ParkingMap" component={ParkingMapScreen} />
             <Stack.Screen name="ParkingHistoryDetail" component={ParkingHistoryDetailScreen} />
             <Stack.Screen name="Membership" component={MembershipScreen} />
+            <Stack.Screen name="SupportTickets" component={SupportTicketsScreen} />
             <Stack.Screen name="UserRegisterVehicle" component={UserRegisterVehicleScreen} options={{ title:'Đăng ký phương tiện' }} />
             <Stack.Screen name="UserVehicles" component={UserVehicleInfoScreen} options={{ title: 'Phương tiện của tôi' }}
             />

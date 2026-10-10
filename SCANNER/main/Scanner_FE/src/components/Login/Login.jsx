@@ -39,6 +39,10 @@ const Login = () => {
             if (response && +response.EC === 1) {
                 let groupWithRoles = response.DT.groupWithRoles;
                 let userData = response.DT.userData;
+                let token = response.DT.access_token;
+                if (token) {
+                    localStorage.setItem("token", token);
+                }
                 let data = {
                     isAuthenticated: true,
                     account: { groupWithRoles },

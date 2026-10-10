@@ -1358,8 +1358,8 @@ const getListEWallets = async () => {
                     email: uDetail.email || '-',
                     ewalletId: ew.ewalletId || null,
                     balance: parseInt(ew.balance || 0, 10),
-                    // Normalize: always return 'Active' or 'Locked' regardless of DB casing
-                    status: (ew.status || 'Active').toLowerCase() === 'locked' ? 'Locked' : 'Active',
+                    // Normalize: return 'AdminLocked' if locked or AdminLocked, otherwise 'Active'
+                    status: (ew.status || 'Active').toLowerCase().includes('locked') ? 'AdminLocked' : 'Active',
                     lastTransactionDate: ew.lastTransactionDate || ew.updatedAt || new Date()
                 });
             });
@@ -1393,10 +1393,10 @@ const adminRechargeEWallet = async (data) => {
         if (user && user.UserAccount && user.UserAccount.Ewallet) {
             let ew = user.UserAccount.Ewallet;
             let currentBal = parseInt(ew.balance || 0, 10);
-            await ew.update({
+            await db.Ewallet.update({
                 balance: currentBal + rechargeAmount,
                 lastTransactionDate: new Date()
-            });
+            }, { where: { ewalletId: ew.ewalletId } });
         } else {
             console.log(`[adminRechargeEWallet] No ewallet found for userCode=${userCode}`);
         }
@@ -1589,7 +1589,7 @@ const updateEWalletStatus = async (data) => {
             return { EM: 'Mã người dùng không hợp lệ', EC: 0, DT: null };
         }
 
-        const newStatus = status === 'Locked' ? 'Locked' : 'Active';
+        const newStatus = (status === 'Locked' || status === 'AdminLocked') ? 'AdminLocked' : 'Active';
 
         // Join through UserAccount to find the correct Ewallet
         let user = await db.User.findOne({
@@ -1601,14 +1601,42 @@ const updateEWalletStatus = async (data) => {
             return { EM: 'Không tìm thấy tài khoản người dùng', EC: -1, DT: null };
         }
 
-        if (user.UserAccount && user.UserAccount.Ewallet) {
+        if (user.UserAccount && user.UserAccount.Ewallet && typeof user.UserAccount.Ewallet.update === 'function') {
             await user.UserAccount.Ewallet.update({ status: newStatus, lastTransactionDate: new Date() });
         } else {
-            console.log(`[updateEWalletStatus] No ewallet found for userCode=${userCode}`);
+            const ewalletId = user?.UserAccount?.ewalletId || user?.UserAccount?.Ewallet?.ewalletId;
+            if (ewalletId) {
+                await db.Ewallet.update(
+                    { status: newStatus, lastTransactionDate: new Date() },
+                    { where: { ewalletId: ewalletId } }
+                );
+            } else {
+                await db.Ewallet.update(
+                    { status: newStatus, lastTransactionDate: new Date() },
+                    { where: { userCode: userCode } }
+                );
+            }
+        }
+
+        // Gửi thông báo đến người dùng về việc khóa / mở khóa ví bởi Admin
+        try {
+            const axios = require("axios");
+            const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
+            const isLock = newStatus === 'AdminLocked';
+            axios.post(`${notifyServer}/api/notifications`, {
+                userId: userCode,
+                title: isLock ? "Ví điện tử đã bị khóa bởi Admin" : "Ví điện tử đã được mở khóa",
+                message: isLock
+                    ? `Ví điện tử của bạn (tài khoản ${userCode}) đã bị Quản trị viên tạm khóa. Vui lòng liên hệ Admin để được hỗ trợ.`
+                    : `Ví điện tử của bạn (tài khoản ${userCode}) đã được Quản trị viên mở khóa thành công. Bạn có thể tiếp tục sử dụng ví.`,
+                type: "wallet",
+            }).catch(err => console.log("Error sending admin wallet notification:", err?.message));
+        } catch (notifErr) {
+            console.log("Error building admin wallet notification:", notifErr?.message);
         }
 
         return {
-            EM: `Đã ${newStatus === 'Locked' ? 'khóa ví' : 'mở khóa ví'} của ${userCode} thành công`,
+            EM: `Đã ${newStatus === 'AdminLocked' ? 'khóa ví' : 'mở khóa ví'} của ${userCode} thành công`,
             EC: 1,
             DT: { userCode, status: newStatus }
         };

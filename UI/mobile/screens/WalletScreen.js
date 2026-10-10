@@ -9,7 +9,10 @@ import {
   FlatList,
   Dimensions,
   RefreshControl,
-  ActivityIndicator
+  ActivityIndicator,
+  Alert,
+  Modal,
+  TextInput
 } from 'react-native';
 import {
   MaterialIcons,
@@ -21,7 +24,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { fetchUserAccount } from '../redux/slice/userSlice';
-import { getTransactionHistory } from '../services/userServices';
+import { getTransactionHistory, toggleSelfEwalletStatus } from '../services/userServices';
+import { createSupportTicket } from '../services/chatServices';
 
 const { width } = Dimensions.get('window');
 
@@ -38,6 +42,38 @@ const WalletScreen = ({ navigation }) => {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
+
+  // Quick Support Ticket state
+  const [showQuickSupportModal, setShowQuickSupportModal] = useState(false);
+  const [supportDesc, setSupportDesc] = useState('');
+  const [submittingSupport, setSubmittingSupport] = useState(false);
+
+  const handleOpenQuickSupport = () => {
+    const uCode = userInfo.userCode || 'thành viên';
+    setSupportDesc(`Tài khoản ví của tôi (Mã người dùng: ${uCode}) hiện đang bị Quản trị viên tạm khóa. Kính mong Ban quản trị kiểm tra và hỗ trợ mở khóa ví cho tôi.`);
+    setShowQuickSupportModal(true);
+  };
+
+  const handleSubmitQuickSupport = async () => {
+    if (!supportDesc || supportDesc.trim().length < 5) {
+      Alert.alert('Thông báo', 'Vui lòng nhập nội dung phiếu hỗ trợ (ít nhất 5 ký tự).');
+      return;
+    }
+    setSubmittingSupport(true);
+    try {
+      const res = await createSupportTicket('EWALLET', supportDesc.trim());
+      if (res && res.ok) {
+        Alert.alert('Thành công', 'Đã gửi phiếu hỗ trợ mở khóa ví cho Ban quản trị!');
+        setShowQuickSupportModal(false);
+      } else {
+        Alert.alert('Lỗi', res?.message || 'Không thể gửi phiếu hỗ trợ.');
+      }
+    } catch (err) {
+      Alert.alert('Lỗi', 'Lỗi hệ thống khi gửi phiếu hỗ trợ.');
+    } finally {
+      setSubmittingSupport(false);
+    }
+  };
 
   // Fetch dữ liệu số dư & lịch sử giao dịch thực từ Server
   const loadData = useCallback(async () => {
@@ -230,17 +266,111 @@ const WalletScreen = ({ navigation }) => {
     </LinearGradient>
   );
 
+  const walletStatus = (userInfo.status || 'Active').toLowerCase();
+  const isAdminLocked = walletStatus === 'adminlocked';
+  const isWalletLocked = walletStatus !== 'active';
+
+  const handleToggleSelfLock = async () => {
+    const userCode = userInfo.userCode;
+    if (!userCode) {
+      Alert.alert('Thông báo', 'Không tìm thấy thông tin người dùng');
+      return;
+    }
+
+    if (isAdminLocked) {
+      Alert.alert(
+        'Ví bị khóa bởi Admin',
+        'Ví điện tử của bạn đã bị Quản trị viên tạm khóa. Bạn có muốn gửi nhanh phiếu hỗ trợ yêu cầu mở khóa ví không?',
+        [
+          { text: 'Bỏ qua', style: 'cancel' },
+          { text: 'Gửi yêu cầu mở khóa', onPress: handleOpenQuickSupport },
+        ]
+      );
+      return;
+    }
+
+    const isCurrentlyActive = walletStatus === 'active';
+    const targetStatus = isCurrentlyActive ? 'Locked' : 'Active';
+    const confirmMsg = isCurrentlyActive
+      ? 'Bạn có chắc chắn muốn TẠM KHÓA VÍ KHẨN CẤP không? Sau khi khóa, bạn sẽ tạm ngưng nạp/rút/chuyển tiền cho tới khi mở lại.'
+      : 'Xác nhận mở lại ví điện tử khẩn cấp?';
+
+    Alert.alert(
+      isCurrentlyActive ? 'Tạm khóa ví khẩn cấp' : 'Mở khóa ví',
+      confirmMsg,
+      [
+        { text: 'Bỏ qua', style: 'cancel' },
+        {
+          text: isCurrentlyActive ? 'Tạm khóa' : 'Mở khóa',
+          style: isCurrentlyActive ? 'destructive' : 'default',
+          onPress: async () => {
+            try {
+              const res = await toggleSelfEwalletStatus(userCode, targetStatus);
+              if (res && (res.ok || res.EC === 1)) {
+                Alert.alert('Thành công', res.message || res.EM || 'Đã thay đổi trạng thái ví thành công!');
+                dispatch(fetchUserAccount());
+              } else {
+                Alert.alert('Lỗi', res?.message || res?.EM || 'Không thể thay đổi trạng thái ví.');
+              }
+            } catch (err) {
+              Alert.alert('Lỗi', 'Lỗi kết nối khi thay đổi trạng thái ví.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleProtectedAction = (screenName) => {
+    if (isWalletLocked) {
+      if (isAdminLocked) {
+        Alert.alert(
+          'Ví đang bị khóa',
+          'Ví của bạn bị tạm khóa bởi Quản trị viên. Gửi nhanh phiếu hỗ trợ để được Admin xử lý mở khóa ví.',
+          [
+            { text: 'Đóng', style: 'cancel' },
+            { text: 'Gửi yêu cầu mở khóa', onPress: handleOpenQuickSupport }
+          ]
+        );
+      } else {
+        Alert.alert(
+          'Ví đang tạm khóa',
+          'Ví của bạn đang ở trạng thái Khóa khẩn cấp. Mở khóa ví để tiếp tục giao dịch.',
+          [
+            { text: 'Hủy', style: 'cancel' },
+            { text: 'Mở khóa ngay', onPress: handleToggleSelfLock }
+          ]
+        );
+      }
+      return;
+    }
+    navigation.navigate(screenName);
+  };
+
   const renderBalanceCard = () => (
     <View style={styles.balanceCardContainer}>
       <LinearGradient
-        colors={['#0B3C7B', '#1E3A8A', '#2563EB']}
+        colors={isWalletLocked ? ['#1e293b', '#334155', '#475569'] : ['#0B3C7B', '#1E3A8A', '#2563EB']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         style={styles.balanceCard}
       >
         <View style={styles.balanceHeader}>
-          <View>
-            <Text style={styles.balanceLabel}>Số dư khả dụng</Text>
+          <View style={{ flex: 1 }}>
+            <View style={styles.statusBadgeRow}>
+              <Text style={styles.balanceLabel}>Số dư khả dụng</Text>
+              <View style={[
+                styles.cardStatusBadge,
+                { backgroundColor: !isWalletLocked ? '#dcfce7' : isAdminLocked ? '#fee2e2' : '#fef3c7' }
+              ]}>
+                <Text style={[
+                  styles.cardStatusBadgeText,
+                  { color: !isWalletLocked ? '#15803d' : isAdminLocked ? '#b91c1c' : '#b45309' }
+                ]}>
+                  {!isWalletLocked ? 'HOẠT ĐỘNG' : isAdminLocked ? 'KHÓA BỞI ADMIN' : 'ĐÃ KHÓA KHẨN CẤP'}
+                </Text>
+              </View>
+            </View>
             <Text style={styles.balanceAmount}>
               {showBalance ? formatCurrency(currentBalance) : '•••••••• đ'}
             </Text>
@@ -255,13 +385,13 @@ const WalletScreen = ({ navigation }) => {
         
         <View style={styles.actionsContainer}>
           {[
-            { icon: 'add-circle', label: 'Nạp tiền', iconColor: '#1565C0', bgColor: '#FFFFFF', onPress: () => navigation.navigate('TopUp') },
-            { icon: 'remove-circle', label: 'Rút tiền', iconColor: '#2E7D32', bgColor: '#FFFFFF', onPress: () => navigation.navigate('Withdraw') },
-            { icon: 'swap-horiz', label: 'Chuyển', iconColor: '#7B1FA2', bgColor: '#FFFFFF', onPress: () => navigation.navigate('Transfer') },
-            { icon: 'qr-code', label: 'QR Pay', iconColor: '#D97706', bgColor: '#FFFFFF', onPress: () => navigation.navigate('Payment') }
+            { icon: 'add-circle', label: 'Nạp tiền', iconColor: '#1565C0', bgColor: '#FFFFFF', screen: 'TopUp' },
+            { icon: 'remove-circle', label: 'Rút tiền', iconColor: '#2E7D32', bgColor: '#FFFFFF', screen: 'Withdraw' },
+            { icon: 'swap-horiz', label: 'Chuyển', iconColor: '#7B1FA2', bgColor: '#FFFFFF', screen: 'Transfer' },
+            { icon: 'qr-code', label: 'QR Pay', iconColor: '#D97706', bgColor: '#FFFFFF', screen: 'Payment' }
           ].map((action, index) => (
-            <TouchableOpacity key={index} style={styles.actionButton} onPress={action.onPress}>
-              <View style={[styles.actionIcon, { backgroundColor: action.bgColor }]}>
+            <TouchableOpacity key={index} style={styles.actionButton} onPress={() => handleProtectedAction(action.screen)}>
+              <View style={[styles.actionIcon, { backgroundColor: action.bgColor, opacity: isWalletLocked ? 0.6 : 1 }]}>
                 <MaterialIcons name={action.icon} size={24} color={action.iconColor} />
               </View>
               <Text style={styles.actionText}>{action.label}</Text>
@@ -269,6 +399,29 @@ const WalletScreen = ({ navigation }) => {
           ))}
         </View>
       </LinearGradient>
+
+      {/* Lock/Unlock Toggle Control Button */}
+      <TouchableOpacity
+        style={[
+          styles.lockControlBtn,
+          isAdminLocked ? styles.lockControlBtnAdmin : isWalletLocked ? styles.lockControlBtnUnlock : styles.lockControlBtnLock
+        ]}
+        onPress={handleToggleSelfLock}
+        activeOpacity={0.85}
+      >
+        <MaterialIcons
+          name={isAdminLocked ? "lock" : isWalletLocked ? "lock-open" : "shield"}
+          size={18}
+          color="#ffffff"
+        />
+        <Text style={styles.lockControlBtnText}>
+          {isAdminLocked
+            ? "Khóa bởi Admin (Gửi phiếu hỗ trợ)"
+            : isWalletLocked
+            ? "Mở khóa ví khẩn cấp"
+            : "Tạm khóa ví khẩn cấp"}
+        </Text>
+      </TouchableOpacity>
     </View>
   );
 
@@ -409,6 +562,92 @@ const WalletScreen = ({ navigation }) => {
     </View>
   );
 
+  const renderLockedBanner = () => {
+    if (!isWalletLocked) return null;
+    return (
+      <View style={styles.lockedBannerContainer}>
+        <View style={styles.lockedBannerHeader}>
+          <MaterialIcons name="lock" size={24} color="#dc2626" />
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Text style={styles.lockedBannerTitle}>Ví đang bị tạm khóa</Text>
+            <Text style={styles.lockedBannerSubtitle}>
+              Tài khoản ví của bạn đang bị khóa bởi Quản trị viên. Bạn có thể gửi nhanh phiếu hỗ trợ để yêu cầu mở khóa ví.
+            </Text>
+          </View>
+        </View>
+        <TouchableOpacity
+          style={styles.lockedSupportBtn}
+          onPress={handleOpenQuickSupport}
+          activeOpacity={0.85}
+        >
+          <MaterialIcons name="headset" size={18} color="#ffffff" />
+          <Text style={styles.lockedSupportBtnText}>Gửi nhanh phiếu hỗ trợ mở khóa ví</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
+  const renderQuickSupportModal = () => (
+    <Modal
+      visible={showQuickSupportModal}
+      transparent={true}
+      animationType="fade"
+      onRequestClose={() => setShowQuickSupportModal(false)}
+    >
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalContent}>
+          <View style={styles.modalHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <MaterialIcons name="headset-mic" size={24} color="#1e40af" />
+              <Text style={styles.modalTitle}>Yêu cầu mở khóa ví khẩn cấp</Text>
+            </View>
+            <TouchableOpacity onPress={() => setShowQuickSupportModal(false)}>
+              <Ionicons name="close" size={24} color="#64748b" />
+            </TouchableOpacity>
+          </View>
+
+          <Text style={styles.modalSubtitle}>
+            Nội dung dưới đây đã được tạo tự động với mã người dùng của bạn. Bạn có thể chỉnh sửa trước khi gửi cho Admin.
+          </Text>
+
+          <TextInput
+            style={styles.modalInput}
+            multiline
+            numberOfLines={4}
+            value={supportDesc}
+            onChangeText={setSupportDesc}
+            placeholder="Nội dung yêu cầu mở khóa ví..."
+            placeholderTextColor="#94a3b8"
+          />
+
+          <View style={styles.modalActions}>
+            <TouchableOpacity
+              style={styles.modalCancelBtn}
+              onPress={() => setShowQuickSupportModal(false)}
+              disabled={submittingSupport}
+            >
+              <Text style={styles.modalCancelText}>Hủy bỏ</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.modalSubmitBtn}
+              onPress={handleSubmitQuickSupport}
+              disabled={submittingSupport}
+            >
+              {submittingSupport ? (
+                <ActivityIndicator color="white" size="small" />
+              ) : (
+                <>
+                  <MaterialIcons name="send" size={18} color="white" />
+                  <Text style={styles.modalSubmitText}>Gửi yêu cầu ngay</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#0B3C7B" />
@@ -421,12 +660,15 @@ const WalletScreen = ({ navigation }) => {
             <RefreshControl refreshing={refreshing} onRefresh={loadData} colors={['#2563eb']} />
           }
         >
+          {renderLockedBanner()}
           {renderBalanceCard()}
           {renderPaymentMethods()}
           {renderQuickServices()}
           {renderTransactions()}
           <View style={{ height: 30 }} />
         </ScrollView>
+
+        {renderQuickSupportModal()}
       </View>
     </SafeAreaView>
   );
@@ -507,6 +749,52 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 20,
+  },
+  statusBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 6,
+    flexWrap: 'wrap',
+  },
+  cardStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+  },
+  cardStatusBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  lockControlBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 14,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+  },
+  lockControlBtnLock: {
+    backgroundColor: '#dc2626',
+  },
+  lockControlBtnUnlock: {
+    backgroundColor: '#16a34a',
+  },
+  lockControlBtnAdmin: {
+    backgroundColor: '#475569',
+  },
+  lockControlBtnText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 13,
   },
   balanceLabel: {
     fontSize: 14,
@@ -707,6 +995,123 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
   },
+  lockedBannerContainer: {
+    marginHorizontal: 20,
+    marginTop: 15,
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fca5a5',
+    borderRadius: 16,
+    padding: 14,
+  },
+  lockedBannerHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 10,
+  },
+  lockedBannerTitle: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#991b1b',
+  },
+  lockedBannerSubtitle: {
+    fontSize: 12,
+    color: '#7f1d1d',
+    marginTop: 2,
+    lineHeight: 17,
+  },
+  lockedSupportBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#dc2626',
+    borderRadius: 10,
+    paddingVertical: 10,
+  },
+  lockedSupportBtnText: {
+    color: '#ffffff',
+    fontWeight: 'bold',
+    fontSize: 13,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    width: '100%',
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 20,
+    elevation: 5,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#0f172a',
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    color: '#64748b',
+    marginBottom: 12,
+    lineHeight: 18,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 14,
+    color: '#0f172a',
+    backgroundColor: '#f8fafc',
+    textAlignVertical: 'top',
+    minHeight: 90,
+    marginBottom: 16,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'flex-end',
+  },
+  modalCancelBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#f1f5f9',
+  },
+  modalCancelText: {
+    color: '#475569',
+    fontWeight: '600',
+  },
+  modalSubmitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: '#2563eb',
+  },
+  modalSubmitText: {
+    color: 'white',
+    fontWeight: 'bold',
+  },
 });
+
 
 export default WalletScreen;

@@ -7,7 +7,7 @@ const { trainFaceFromLocalImage, compareAndRemoveSimilarFace, checkCollectionExi
 const { time, log } = require('console');
 const { type, userInfo } = require('os');
 const { convertLicensePlateFormat } = require('../utils/convertImage');
-const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'http://localhost:1014';
+const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'http://localhost:1000';
 const PLATE_READER_URL = process.env.PLATE_READER_URL || 'http://localhost:5000';
 const recentAutomaticRequests = new Map();
 
@@ -87,7 +87,7 @@ const recognizePlate2 = async (req, res) => {
         if (licensePlate === 'unknow' || !/^\d{2}[a-z0-9]{1,2}\d{4,6}$/i.test(licensePlate)) {
             console.log('❌ Biển số nhận diện được là "unknow", dừng xử lý.');
             return res.status(200).json({
-                EM: `Biá»ƒn sá»‘ khÃ´ng há»£p lá»‡: ${dataFromFe?.plateNumber || 'unknown'}`,
+                EM: `Biển số không hợp lệ: ${dataFromFe?.plateNumber || 'unknown'}`,
                 EC: -1,
                 DT: []
             });

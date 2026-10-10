@@ -79,19 +79,6 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
       api.post(NOTIFY_API, notiData)
         .then(() => console.log('✅ Registration notification sent successfully'))
         .catch(err => console.log('❌ Error sending registration notification:', err?.message));
-
-      if (isMembership) {
-        // Gửi thêm thông báo nhắc nhở gia hạn/sắp hết hạn
-        const reminderNotiData = {
-          userId: userInfo.userCode,
-          title: "⏰ Nhắc nhở gói thành viên sắp hết hạn",
-          message: `Gói đỗ xe ${pkgTitleName} của bạn sắp hết hạn trong vài ngày tới. Vui lòng gia hạn để không bị gián đoạn quyền lợi đỗ xe ưu tiên!`,
-          type: "reminder"
-        };
-        api.post(NOTIFY_API, reminderNotiData)
-          .then(() => console.log('✅ Expiry reminder notification sent'))
-          .catch(err => console.log('❌ Error sending reminder notification:', err?.message));
-      }
     }
   }, [dispatch, userInfo.userCode]);
 

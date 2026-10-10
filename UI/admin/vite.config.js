@@ -9,5 +9,20 @@ export default defineConfig({
   },
   server: {
     port: 4000,
+    proxy: {
+      '/api': {
+        target: 'http://localhost:1000',
+        changeOrigin: true,
+      },
+      '/order': {
+        target: 'http://localhost:1000',
+        changeOrigin: true,
+      },
+      '/uploads': {
+        target: 'http://localhost:1000',
+        changeOrigin: true,
+      },
+    },
   },
 })
+

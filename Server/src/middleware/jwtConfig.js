@@ -13,6 +13,10 @@ const nonSecurePath = [
   "/user/infomation", "/api/user/infomation",
   "/user/deductEwallet", "/api/user/deductEwallet",
   "/employee/handleSaveInOutHistory", "/api/employee/handleSaveInOutHistory",
+  "/employee/getAllTicket", "/api/employee/getAllTicket",
+  "/employee/getAllTicketInArea", "/api/employee/getAllTicketInArea",
+  "/employee/getAllTicketOutArea", "/api/employee/getAllTicketOutArea",
+  "/employee/getTicketByLicensePlate", "/api/employee/getTicketByLicensePlate",
   "/parking-lot", "/api/parking-lot",
 ];
 

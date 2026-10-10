@@ -72,12 +72,22 @@ const recognizePlate = async (req, res) => {
 
 const getUserVehicles = async (req, res) => {
     console.log('Run getUserVehicles');
-    const userData = await extractUserData(req);
-    console.log('Extracted userCode: ', userData);
-
     try {
+        let userCode = req.user?.userCode || req.query?.userCode || req.user?.sub;
+        if (!userCode) {
+            const userData = await extractUserData(req);
+            userCode = userData?.decoded?.userCode || userData?.decoded?.sub;
+        }
 
-        let response = await vehicleServices.getUserVehicles(userData.decoded.userCode);
+        if (!userCode) {
+            return res.status(400).json({
+                EC: -1,
+                EM: "Không tìm thấy thông tin người dùng",
+                DT: [],
+            });
+        }
+
+        let response = await vehicleServices.getUserVehicles(userCode);
         return res.status(200).json({
             EC: 1,
             EM: "Get user vehicles successfully",

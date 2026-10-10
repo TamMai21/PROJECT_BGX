@@ -41,14 +41,20 @@ export default function UserVehicleInfoScreen() {
   });
 
   const load = useCallback(async () => {
-    if (!user?.userData?.userData?.userCode) {
-      console.log('User code not found:', user?.userData?.userData?.userCode);
+    const userCode =
+      user?.userData?.userData?.userCode ||
+      user?.userData?.userCode ||
+      user?.account?.userCode ||
+      user?.userCode;
+
+    if (!userCode) {
+      console.log('User code not found:', userCode);
       Alert.alert('Lỗi', 'Không tìm thấy mã người dùng (userCode).');
       return;
     }
     try {
       setLoading(true);
-      const response = await getAllVehicles(user?.userData?.userData?.userCode);
+      const response = await getAllVehicles(userCode);
       if (response?.ok) {
         const vehicles = Array.isArray(response?.data)
           ? response.data
@@ -65,7 +71,7 @@ export default function UserVehicleInfoScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user?.userData?.userData?.userCode]);
+  }, [user]);
 
   useEffect(() => { load(); }, [load]);
 

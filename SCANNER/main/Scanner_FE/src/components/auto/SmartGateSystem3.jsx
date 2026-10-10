@@ -512,7 +512,7 @@ export default function SmartGateSystem({
                 .toUpperCase()
                 .replace(/[^A-Z0-9]/g, '');
             if (!/^\d{2}[A-Z0-9]{1,2}\d{4,6}$/.test(normalizedPlate)) {
-                toast.error(`Biá»ƒn sá»‘ khÃ´ng há»£p lá»‡: ${captureData.plateNumber}. Vui lÃ²ng quÃ©t láº¡i.`);
+                toast.error(`Biển số không hợp lệ: ${captureData.plateNumber}. Vui lòng quét lại.`);
                 if (config.enableSound) announceVehicleStatus('Xử lý xe thất bại. Biển số không hợp lệ.');
                 return;
             }

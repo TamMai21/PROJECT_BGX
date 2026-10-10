@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { formatDate, formatNumberBalance } from "../../utils/format";
 import { toggleSelfEwalletStatus, getTransactionHistory } from "../../services/userServices";
+import { createSupportTicket } from "../../services/chatServices";
 import { fetchUserAccount } from "../../redux/slice/userSlice";
 import { toast } from "react-toastify";
 import "./UserEwalletDetail.css";
@@ -28,6 +29,38 @@ const UserEwalletDetail = () => {
   const [modalFilterType, setModalFilterType] = useState("all");
   const [modalSearchTerm, setModalSearchTerm] = useState("");
 
+  // Support Ticket state
+  const [showSupportModal, setShowSupportModal] = useState(false);
+  const [supportDesc, setSupportDesc] = useState("");
+  const [supportLoading, setSupportLoading] = useState(false);
+
+  const handleOpenSupport = () => {
+    const userCode = user?.userData?.userData?.userCode || user?.userData?.userCode || "thành viên";
+    setSupportDesc(`Tài khoản ví của tôi (Mã người dùng: ${userCode}) hiện đang bị Quản trị viên tạm khóa. Kính mong Ban quản trị kiểm tra và hỗ trợ mở khóa ví cho tôi.`);
+    setShowSupportModal(true);
+  };
+
+  const handleSubmitSupportTicket = async () => {
+    if (!supportDesc || supportDesc.trim().length < 5) {
+      toast.warning("Vui lòng nhập nội dung phiếu hỗ trợ (ít nhất 5 ký tự).");
+      return;
+    }
+    setSupportLoading(true);
+    try {
+      const res = await createSupportTicket("EWALLET", supportDesc.trim());
+      if (res && (res.ok || res.EC === 1 || res.data?.EC === 1)) {
+        toast.success(`Đã gửi phiếu hỗ trợ thành công! Ban quản trị sẽ sớm xem xét xử lý.`);
+        setShowSupportModal(false);
+      } else {
+        toast.error(res?.message || res?.data?.EM || "Không thể gửi phiếu hỗ trợ.");
+      }
+    } catch (err) {
+      toast.error("Lỗi hệ thống khi gửi phiếu hỗ trợ.");
+    } finally {
+      setSupportLoading(false);
+    }
+  };
+
   const ewalletId =
     user?.userData?.userData?.ewalletId ||
     user?.userData?.ewalletId ||
@@ -37,6 +70,15 @@ const UserEwalletDetail = () => {
     user?.userData?.userCode;
 
   const [historyList, setHistoryList] = useState([]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("deposit") === "success") {
+      toast.success("Nạp tiền vào ví thành công!");
+      dispatch(fetchUserAccount());
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  }, [dispatch]);
 
   useEffect(() => {
     if (ewalletId) {
@@ -149,9 +191,17 @@ const UserEwalletDetail = () => {
 
   const userCode = user?.userData?.userData?.userCode || user?.userData?.userCode;
 
+  const isAdminLocked = (walletStatus || '').toLowerCase() === "adminlocked";
+  const isWalletLocked = (walletStatus || '').toLowerCase() !== "active";
+
   const handleToggleSelfLock = async () => {
     if (!userCode) {
       toast.warning("Không tìm thấy thông tin người dùng");
+      return;
+    }
+
+    if (isAdminLocked) {
+      toast.error("Ví điện tử của bạn đã bị Quản trị viên khóa. Vui lòng liên hệ Admin để được hỗ trợ mở khóa!");
       return;
     }
 
@@ -184,10 +234,8 @@ const UserEwalletDetail = () => {
     setShowCCV(!showCCV);
   };
 
-  const userBalance = user?.userData?.userData?.balance || 0;
-  const securityCode = user?.userData?.userData?.securityCode || "888";
-
-  const isWalletLocked = walletStatus.toLowerCase() !== "active";
+  const userBalance = user?.userData?.balance ?? user?.userData?.userData?.balance ?? 0;
+  const securityCode = user?.userData?.securityCode || user?.userData?.userData?.securityCode || "888";
 
   return (
     <div className="ewallet-detail-page py-4">
@@ -252,24 +300,55 @@ const UserEwalletDetail = () => {
             </button>
 
             <button
-              disabled={isSubmitting}
+              disabled={isSubmitting || isAdminLocked}
               className="btn fw-bold rounded-pill px-4 py-2 d-flex align-items-center gap-2 shadow-sm border-0 transition-all hover-lift"
               style={{
-                background: isWalletLocked
+                background: isAdminLocked
+                  ? "linear-gradient(135deg, #4b5563 0%, #374151 100%)"
+                  : isWalletLocked
                   ? "linear-gradient(135deg, #10b981 0%, #059669 100%)"
                   : "linear-gradient(135deg, #fee2e2 0%, #fecaca 100%)",
-                color: isWalletLocked ? "#ffffff" : "#dc2626",
-                boxShadow: isWalletLocked
+                color: (isWalletLocked || isAdminLocked) ? "#ffffff" : "#dc2626",
+                boxShadow: isAdminLocked
+                  ? "0 4px 12px rgba(75, 85, 99, 0.25)"
+                  : isWalletLocked
                   ? "0 4px 14px rgba(16, 185, 129, 0.35)"
                   : "0 4px 12px rgba(220, 38, 38, 0.15)",
+                cursor: isAdminLocked ? "not-allowed" : "pointer"
               }}
               onClick={handleToggleSelfLock}
             >
-              <i className={`bi ${isWalletLocked ? "bi-unlock-fill" : "bi-shield-lock-fill"} fs-6`}></i>
-              {isWalletLocked ? "Mở khóa ví khẩn cấp" : "Tạm khóa ví khẩn cấp"}
+              <i className={`bi ${isAdminLocked ? "bi-lock-fill" : isWalletLocked ? "bi-unlock-fill" : "bi-shield-lock-fill"} fs-6`}></i>
+              {isAdminLocked ? "Khóa bởi Quản trị viên" : isWalletLocked ? "Mở khóa ví khẩn cấp" : "Tạm khóa ví khẩn cấp"}
             </button>
           </div>
         </div>
+
+        {isAdminLocked && (
+          <Card className="border-0 shadow-sm rounded-4 mb-4 overflow-hidden border-start border-4 border-danger">
+            <Card.Body className="p-4 bg-danger bg-opacity-10 d-flex align-items-center justify-content-between flex-wrap gap-3">
+              <div className="d-flex align-items-center gap-3">
+                <div className="rounded-circle bg-danger text-white p-3 d-flex align-items-center justify-content-center shadow-xs" style={{ width: 48, height: 48 }}>
+                  <i className="bi bi-shield-slash-fill fs-4"></i>
+                </div>
+                <div>
+                  <h6 className="fw-bold mb-1 text-danger fs-6">Tài khoản ví điện tử bị tạm khóa bởi Quản trị viên</h6>
+                  <p className="small mb-0 text-secondary">
+                    Bạn không thể giao dịch hoặc tự mở khóa. Vui lòng gửi **Phiếu hỗ trợ** để Ban quản trị xem xét và mở khóa cho bạn.
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="danger"
+                className="fw-bold rounded-pill px-4 py-2 d-flex align-items-center gap-2 shadow-sm transition-all"
+                onClick={handleOpenSupport}
+              >
+                <i className="bi bi-headset fs-5"></i>
+                Gửi phiếu hỗ trợ mở khóa
+              </Button>
+            </Card.Body>
+          </Card>
+        )}
 
         <Row className="g-4 mb-4">
           {/* Virtual E-Wallet Card */}
@@ -277,8 +356,8 @@ const UserEwalletDetail = () => {
             <div className="virtual-wallet-card shadow-lg p-4 rounded-4 text-white position-relative overflow-hidden mb-3">
               <div className="d-flex justify-content-between align-items-center mb-4">
                 <span className="fw-bold tracking-wide fs-5">IUH Parking Pay</span>
-                <Badge bg={!isWalletLocked ? "light" : "danger"} className={`${!isWalletLocked ? "text-primary" : "text-white"} px-3 py-2 rounded-pill fw-bold`}>
-                  {!isWalletLocked ? "ĐANG HOẠT ĐỘNG" : "ĐÃ KHÓA"}
+                <Badge bg={!isWalletLocked ? "light" : (isAdminLocked ? "dark" : "danger")} className={`${!isWalletLocked ? "text-primary" : "text-white"} px-3 py-2 rounded-pill fw-bold`}>
+                  {!isWalletLocked ? "ĐANG HOẠT ĐỘNG" : (isAdminLocked ? "BỊ KHÓA BỞI ADMIN" : "ĐÃ KHÓA")}
                 </Badge>
               </div>
 
@@ -703,6 +782,52 @@ const UserEwalletDetail = () => {
             >
               Đóng
             </button>
+          </Modal.Footer>
+        </Modal>
+
+        {/* Support Ticket Modal */}
+        <Modal show={showSupportModal} onHide={() => setShowSupportModal(false)} centered className="rounded-4">
+          <Modal.Header closeButton className="border-0 pb-0">
+            <Modal.Title className="fw-bold text-danger d-flex align-items-center gap-2">
+              <i className="bi bi-headset fs-4"></i>
+              Gửi Phiếu Hỗ Trợ Mở Khóa Ví
+            </Modal.Title>
+          </Modal.Header>
+          <Modal.Body className="pt-3">
+            <div className="bg-light p-3 rounded-3 mb-3 border">
+              <span className="text-muted small d-block mb-1">Loại yêu cầu hỗ trợ:</span>
+              <span className="fw-bold text-dark badge bg-danger-subtle text-danger px-3 py-1 rounded-pill">
+                🔒 VÍ ĐIỆN TỬ (EWALLET)
+              </span>
+            </div>
+
+            <Form.Group className="mb-3">
+              <Form.Label className="fw-semibold">Nội dung đề nghị hỗ trợ / Giải trình lý do</Form.Label>
+              <Form.Control
+                as="textarea"
+                rows={4}
+                value={supportDesc}
+                onChange={(e) => setSupportDesc(e.target.value)}
+                placeholder="Nhập chi tiết nội dung sự cố hoặc yêu cầu mở khóa ví..."
+                className="rounded-3 border-secondary-subtle"
+              />
+              <Form.Text className="text-muted small">
+                Nội dung này sẽ được chuyển trực tiếp tới Ban Quản Trị hệ thống để xử lý mở khóa ví cho bạn.
+              </Form.Text>
+            </Form.Group>
+          </Modal.Body>
+          <Modal.Footer className="border-0 pt-0">
+            <Button variant="light" className="rounded-3 px-4 fw-semibold" onClick={() => setShowSupportModal(false)}>
+              Hủy bỏ
+            </Button>
+            <Button
+              variant="danger"
+              className="rounded-3 px-4 fw-bold shadow-sm"
+              disabled={supportLoading}
+              onClick={handleSubmitSupportTicket}
+            >
+              {supportLoading ? "Đang gửi..." : "Gửi Phiếu Hỗ Trợ"}
+            </Button>
           </Modal.Footer>
         </Modal>
       </div>

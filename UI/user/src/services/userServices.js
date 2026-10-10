@@ -158,6 +158,14 @@ const getAllVehicles = () => {
     }
 };
 
+const getVehiclesByUserCode = (userCode) => {
+    try {
+        return axios.get(`/api/user/vehicles-by-usercode?userCode=${encodeURIComponent(userCode)}`);
+    } catch (error) {
+        console.log('Error at getVehiclesByUserCode in userServices: ', error);
+    }
+};
+
 const handdleRegisterVehicle = (vehicleData) => {
     try {
         return axios.post('/api/register-vehicle', vehicleData);
@@ -234,6 +242,7 @@ export {
     recognizeFace,
     clearFaceDatabase,
     getAllVehicles,
+    getVehiclesByUserCode,
     handdleRegisterVehicle,
     toggleSelfEwalletStatus,
     deleteVehicle,

@@ -47,8 +47,9 @@ const publishRfidData = async (rawData) => {
             return;
         }
 
-        // Bỏ qua nếu UID không hợp lệ (ngắn hơn 4 hoặc chứa chuỗi rác)
-        if (uid.length < 4 || uid.length > 20 || uid.includes("POWERONRESET") || uid.includes("BOOT")) {
+        // Bỏ qua nếu UID không hợp lệ (chuẩn mã thẻ RFID tối thiểu 8 ký tự HEX, hoặc chứa chuỗi rác)
+        const minUidLength = Number(process.env.RFID_MIN_UID_LENGTH || 8);
+        if (uid.length < minUidLength || uid.length > 20 || uid.includes("POWERONRESET") || uid.includes("BOOT")) {
             return;
         }
 
@@ -87,7 +88,7 @@ const startRfidSocket = (httpServer) => {
 
     const serialEnabled = process.env.RFID_SERIAL_ENABLED !== "false";
     if (serialEnabled) {
-        const serialPath = process.env.RFID_SERIAL_PORT || "COM11";
+        const serialPath = process.env.RFID_SERIAL_PORT || "COM13";
         const baudRate = Number(process.env.RFID_BAUD_RATE || 115200);
 
         try {

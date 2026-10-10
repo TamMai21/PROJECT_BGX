@@ -2,9 +2,20 @@ import axios from "axios";
 import { toast } from "react-toastify";
 
 const instance = axios.create({
-    baseURL: process.env.REACT_APP_MAIN_API_URL || "http://localhost:1014",
+    baseURL: process.env.REACT_APP_MAIN_API_URL || "http://localhost:1000",
     withCredentials: true,
 });
+
+instance.interceptors.request.use(
+    config => {
+        const token = localStorage.getItem("token") || sessionStorage.getItem("token");
+        if (token) {
+            config.headers.Authorization = `Bearer ${token}`;
+        }
+        return config;
+    },
+    error => Promise.reject(error)
+);
 
 instance.interceptors.response.use(
     response => response.data,

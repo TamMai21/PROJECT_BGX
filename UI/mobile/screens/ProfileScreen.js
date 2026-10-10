@@ -59,6 +59,7 @@ const ProfileScreen = ({ navigation }) => {
         {
             title: 'Hỗ trợ',
             items: [
+                { id: 'tickets', title: 'Phiếu hỗ trợ dịch vụ', icon: 'headset', color: '#E91E63', screen: 'SupportTickets' },
                 { id: 'settings', title: 'Cài đặt', icon: 'settings', color: '#FF9800', screen: 'AppSettings' },
                 { id: 'help', title: 'Trợ giúp & Hỗ trợ', icon: 'help-outline', color: '#9C27B0', screen: 'Help' },
                 { id: 'about', title: 'Về ứng dụng', icon: 'info-outline', color: '#607D8B', screen: 'About' },

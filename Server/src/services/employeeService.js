@@ -1422,7 +1422,7 @@ const handleSaveInOutHistory = async (data) => {
           type: userData.type === "IN" ? "PARKING_IN" : "PARKING_OUT"
         };
 
-        axios.post(`${process.env.NOTIFICATION_API_URL || "http://localhost:1014"}/api/notifications`, notiPayload)
+        axios.post(`${process.env.NOTIFICATION_API_URL || "http://localhost:1000"}/api/notifications`, notiPayload)
           .catch(e => console.log("Chưa gửi được thông báo xe vào/ra:", e.message));
 
         console.log("✅ Đã phát thông báo xe vào/ra tới userCode:", userInfo.userCode);

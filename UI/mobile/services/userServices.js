@@ -149,9 +149,9 @@ const clearFaceDatabase = () => {
     }
 };
 
-const getAllVehicles = () => {
+const getAllVehicles = (userCode) => {
     try {
-        return axios.get('/api/user-vehicles');
+        return axios.get('/api/user-vehicles', { params: userCode ? { userCode } : {} });
     } catch (error) {
         console.log('Error at getAllVehicles in userServices: ', error);
     }
@@ -200,6 +200,14 @@ const cancelPackage = (data) => {
     }
 };
 
+const toggleSelfEwalletStatus = (userCode, targetStatus) => {
+    try {
+        return axios.put('/api/user/toggleEwalletSelf', { userCode, targetStatus, status: targetStatus });
+    } catch (error) {
+        console.log('Error at toggleSelfEwalletStatus in userServices: ', error);
+    }
+};
+
 export {
     loginUser,
     loginEmployee,
@@ -224,4 +232,5 @@ export {
     deleteVehicle,
     updateVehicle,
     cancelPackage,
+    toggleSelfEwalletStatus,
 }

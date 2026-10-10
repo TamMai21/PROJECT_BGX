@@ -22,15 +22,9 @@ app.set('trust proxy', 1)
 const port = process.env.PORT || 1000
 const notificationSocketPort = Number(process.env.NOTIFICATION_SOCKET_PORT || 3001)
 const notificationHttpServer = http.createServer()
-const socketAllowedOrigins = [
-    process.env.CLIENT_URL,
-    process.env.ADMIN_URL,
-    'http://localhost:3000',
-    'http://localhost:4000',
-].filter(Boolean)
 const notificationIo = require('socket.io')(notificationHttpServer, {
     cors: {
-        origin: socketAllowedOrigins,
+        origin: '*',
         methods: ['GET', 'POST', 'PUT'],
         credentials: true,
     }

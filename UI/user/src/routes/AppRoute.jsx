@@ -16,6 +16,7 @@ import UserVehicleInfo from '../pages/vehicleInfo/UserVehicleInfo';
 import AboutPage from '../pages/About/AboutPage';
 import NotFound from '../pages/NotFound/NotFound';
 import ParkingPackagePage from '../pages/ParkingPackage/ParkingPackagePage';
+import UserSupportTickets from '../components/UserSupportTickets/UserSupportTickets';
 
 const AppRoute = () => (
   <Routes>
@@ -35,6 +36,7 @@ const AppRoute = () => (
     <Route path="/user/register-vehicle" element={<PrivateRoute><UserRegisterVehicle /></PrivateRoute>} />
     <Route path="/user/vehicles" element={<PrivateRoute><UserVehicleInfo /></PrivateRoute>} />
     <Route path="/user/parking-packages" element={<PrivateRoute><ParkingPackagePage /></PrivateRoute>} />
+    <Route path="/user/support-tickets" element={<PrivateRoute><UserSupportTickets /></PrivateRoute>} />
     <Route path="*" element={<NotFound />} />
   </Routes>
 );

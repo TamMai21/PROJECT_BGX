@@ -33,10 +33,13 @@ const initApiRoutes = (app) => {
   router.post("/verifyEmail", apiController.verifyEmail);
   router.post("/submitVerifyCode", apiController.submitVerifyCode);
 
-  // AI assistant: read-only, identity is always taken from the verified JWT.
+  // AI assistant & Support Tickets
   router.post("/user/chat", chatRateLimit, chatController.chat);
   router.post("/user/support-tickets", supportRateLimit, chatController.createSupportTicket);
   router.get("/user/support-tickets", chatController.listSupportTickets);
+  router.put("/user/support-tickets/cancel", chatController.cancelSupportTicket);
+  router.get("/admin/support-tickets", chatController.listAllSupportTickets);
+  router.put("/admin/support-tickets/status", chatController.updateSupportTicketStatus);
 
   //userController
   router.post("/user/infomation", userController.getUserInfomation);  // Bỏ /:userCode parameter

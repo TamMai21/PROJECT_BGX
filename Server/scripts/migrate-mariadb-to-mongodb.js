@@ -34,7 +34,7 @@ const normalizeLotStatus = (status, available) => {
   const value = String(status || "").toLowerCase();
   if (value.includes("maintenance")) return "MAINTENANCE";
   if (value.includes("close")) return "CLOSED";
-  if (available <= 0 || value.includes("full") || value.includes("Ä‘áº§y")) return "FULL";
+  if (available <= 0 || value.includes("full") || value.includes("đầy")) return "FULL";
   return "OPEN";
 };
 const normalizeTransactionType = (value) => {

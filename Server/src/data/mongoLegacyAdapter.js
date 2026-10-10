@@ -42,9 +42,13 @@ function matches(row, where) {
     if (key === 'or') return (expected || []).some(condition => matches(row, condition));
     if (key === 'and') return (expected || []).every(condition => condition && condition.leftOperand ? true : matches(row, condition));
     if (key === 'not') return !(expected || []).every(condition => condition && condition.leftOperand ? true : matches(row, condition));
+    if (key === 'userCode') {
+      return matchValue(row.userCode, expected) || matchValue(row.legacyUserAccountCode, expected);
+    }
     return matchValue(row[key], expected);
   });
 }
+
 
 function decorate(row, operations = {}) {
   if (!row) return row;
@@ -82,23 +86,32 @@ async function legacyAccount(account) {
   const allLots = await lots();
   const policy = allPolicies.find(item => item.role === account.role) || {};
   const lot = allLots.find(item => item.code === account.parkingLotCode);
-  const wallet = legacyWallet(account);
+  const rawWallet = legacyWallet(account);
+  const wallet = decorate(rawWallet, { update: values => updateAccountByLegacy('Ewallet', { ewalletId: rawWallet.ewalletId }, values) });
   const groupId = numberOrString(account.legacy?.groupId || policy.legacyGroupId);
   const userId = numberOrString(account.legacy?.userId);
-  const userAccount = {
+  const userAccount = decorate({
     id: numberOrString(account.legacy?.userAccountId), userCode: account.legacy?.userAccountCode || account.userCode,
     password: account.passwordHash, ewalletId: wallet.ewalletId, userId, Ewallet: wallet,
     createdAt: account.createdAt, updatedAt: account.updatedAt,
-  };
+  }, { update: values => updateAccountByLegacy('UserAccount', { userCode: account.userCode }, values) });
   return {
-    userId, userCode: account.userCode, rfidCard: account.rfidCard, groupId,
+    userId, userCode: account.userCode, legacyUserAccountCode: account.legacy?.userAccountCode, rfidCard: account.rfidCard, groupId,
     parkingLotId: numberOrString(account.legacy?.parkingLotId || lot?.legacyParkingLotId),
+    accountPassword: account.passwordHash,
+    ewalletId: wallet.ewalletId,
+    balance: wallet.balance,
+    lastTransactionDate: wallet.lastTransactionDate,
+    status: wallet.status,
+    securityCode: wallet.securityCode,
+    ewalletPassword: wallet.password,
     createdAt: account.createdAt, updatedAt: account.updatedAt,
     UserAccount: userAccount,
     Group: { id: groupId, name: account.role, description: policy.description || '', Roles: (policy.roles || []).map(role => ({ id: numberOrString(role.legacyRoleId), url: role.url, description: role.description })) },
     ParkingLot: lot ? legacyLot(lot) : null,
   };
 }
+
 
 function legacyLot(lot) {
   return { parkingLotId: numberOrString(lot.legacyParkingLotId), capacity: lot.availableSlots,

@@ -8,7 +8,7 @@ const { time } = require('console');
 const { type } = require('os');
 const normalizePlate = (str) => (str || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
 const DETACH_SERVICE_URL = process.env.DETACH_SERVICE_URL || 'http://localhost:5000';
-const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'http://localhost:1014';
+const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'http://localhost:1000';
 const SCANNER_ORIGIN = process.env.SCANNER_ORIGIN || 'http://localhost:8386';
 
 const recognizePlateDetachYolo = async (backImagePath) => {

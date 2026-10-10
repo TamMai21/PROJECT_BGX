@@ -11,7 +11,7 @@ const getStationaryId = (userData) => {
 };
 
 const initialState = {
-    isLoading: false,
+    isLoading: true,
     isAuthenticated: false,
     account: {}, //data cua user,
     userData: {},
@@ -38,9 +38,11 @@ export const fetchUserAccount = createAsyncThunk(
                 return data
             }
             else {   //ko co nguoi dung
+                localStorage.removeItem("token");
                 return rejectWithValue({ isAuthenticated: false, isLoading: false });
             }
         } catch (error) {
+            localStorage.removeItem("token");
             return rejectWithValue({ isAuthenticated: false, isLoading: false });
         }
     }
@@ -78,7 +80,9 @@ export const userSlice = createSlice({
             state.stationaryId = getStationaryId(action.payload)
         },
         logout: (state) => {
-            return initialState; // Reset state về mặc định khi logout
+            localStorage.removeItem("token");
+            sessionStorage.removeItem("token");
+            return { ...initialState, isLoading: false };
         }
     },
     extraReducers: (builder) => {

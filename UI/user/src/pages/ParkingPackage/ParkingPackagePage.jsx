@@ -10,165 +10,97 @@ import './ParkingPackagePage.scss';
 const MEMBERSHIP_DATA = {
     membershipTypes: [
         {
-            id: 'student',
-            name: 'GÓI CHO SINH VIÊN',
-            badgeIcon: 'bi-mortarboard-fill',
+            id: 'all',
+            name: 'DANH SÁCH GÓI GIỮ XE',
+            badgeIcon: 'bi-shield-check',
             packages: [
                 {
                     id: 'student-basic',
-                    name: 'GÓI TIẾT KIỆM',
+                    name: 'GÓI TIẾT KIỆM (30 NGÀY)',
                     duration: 30,
                     durationUnit: 'ngày',
                     price: 350000,
                     savedAmount: 50000,
                     badge: null,
-                    description: 'Gói tiết kiệm dành cho sinh viên',
+                    description: 'Gói tiết kiệm chi phí gửi xe theo tháng',
                     benefits: [
                         'Tiết kiệm đến 15% phí gửi xe',
-                        'Nhận được ưu đãi đặc biệt từ căn tin trường',
-                        'Nhận thêm 20 điểm tích lũy SV-Points',
+                        'Áp dụng tại tất cả các khu vực bãi đỗ xe',
+                        'Hỗ trợ quản lý thẻ giữ xe thông minh',
                     ],
                     terms: [
-                        'Gói tiết kiệm có giá trị trong thời gian 30 ngày kể từ ngày thanh toán',
-                        'Chỉ áp dụng cho sinh viên có thẻ sinh viên hợp lệ',
-                        'Không áp dụng cùng lúc với các gói thành viên khác',
-                        'Chỉ áp dụng tại các bãi đỗ trong khuôn viên trường',
+                        'Thời hạn sử dụng 30 ngày kể từ ngày đăng ký',
+                        'Không hoàn tiền sau khi đăng ký',
+                        'Chỉ sử dụng cho 1 phương tiện đã đăng ký',
                     ],
                     color: '#2563EB',
                     gradient: 'linear-gradient(135deg, #1e40af 0%, #2563eb 100%)',
                 },
                 {
                     id: 'student-premium',
-                    name: 'GÓI NÂNG CẤP',
+                    name: 'GÓI NÂNG CẤP (90 NGÀY)',
                     duration: 90,
                     durationUnit: 'ngày',
                     price: 900000,
                     savedAmount: 150000,
                     badge: 'PHỔ BIẾN',
-                    description: 'Gói nâng cấp dành cho sinh viên',
+                    description: 'Gói giữ xe ưu đãi theo quý',
                     benefits: [
                         'Tiết kiệm đến 20% phí gửi xe',
                         'Vị trí đỗ xe ưu tiên tại các khu vực đông đúc',
-                        'Nhận được ưu đãi đặc biệt từ căn tin và thư viện trường',
-                        'Nhận thêm 60 điểm tích lũy SV-Points',
+                        'Ưu đãi gửi xe tại tất cả bãi đỗ trong trường',
                     ],
                     terms: [
-                        'Gói nâng cấp có giá trị trong thời gian 90 ngày kể từ ngày thanh toán',
-                        'Chỉ áp dụng cho sinh viên có thẻ sinh viên hợp lệ',
-                        'Không áp dụng cùng lúc với các gói thành viên khác',
-                        'Chỉ áp dụng tại các bãi đỗ trong khuôn viên trường',
-                        'Có quyền ưu tiên đỗ xe tại các khu vực đông đúc vào giờ cao điểm',
+                        'Thời hạn sử dụng 90 ngày kể từ ngày đăng ký',
+                        'Không hoàn tiền sau khi đăng ký',
+                        'Chỉ sử dụng cho 1 phương tiện đã đăng ký',
                     ],
                     color: '#16A34A',
                     gradient: 'linear-gradient(135deg, #14532d 0%, #16a34a 100%)',
                 },
                 {
                     id: 'student-vip',
-                    name: 'GÓI SIÊU CẤP',
+                    name: 'GÓI SIÊU CẤP (180 NGÀY)',
                     duration: 180,
                     durationUnit: 'ngày',
                     price: 1500000,
                     savedAmount: 350000,
                     badge: 'VIP',
-                    description: 'Gói siêu cấp dành cho sinh viên',
+                    description: 'Gói giữ xe VIP nửa năm tiết kiệm vượt trội',
                     benefits: [
                         'Tiết kiệm đến 25% phí gửi xe',
                         'Vị trí đỗ xe VIP dành riêng tại tất cả khu vực',
-                        'Nhận được ưu đãi đặc biệt từ tất cả các dịch vụ trong trường',
                         'Hỗ trợ tìm chỗ đỗ xe ưu tiên qua ứng dụng',
-                        'Nhận thêm 150 điểm tích lũy SV-Points',
                         'Miễn phí đỗ xe ngoài giờ (sau 22:00)',
                     ],
                     terms: [
-                        'Gói siêu cấp có giá trị trong thời gian 180 ngày kể từ ngày thanh toán',
-                        'Chỉ áp dụng cho sinh viên có thẻ sinh viên hợp lệ',
-                        'Không áp dụng cùng lúc với các gói thành viên khác',
-                        'Áp dụng tại tất cả các bãi đỗ xe trong và khu vực lân cận trường',
-                        'Có quyền đỗ xe tại khu vực VIP được chỉ định',
+                        'Thời hạn sử dụng 180 ngày kể từ ngày đăng ký',
+                        'Không hoàn tiền sau khi đăng ký',
+                        'Chỉ sử dụng cho 1 phương tiện đã đăng ký',
+                        'Đỗ xe miễn phí ngoài giờ từ 22:00 - 06:00',
                     ],
                     color: '#7B1FA2',
                     gradient: 'linear-gradient(135deg, #4a044e 0%, #7b1fa2 100%)',
                 },
-            ],
-        },
-        {
-            id: 'teacher',
-            name: 'GÓI CHO GIẢNG VIÊN',
-            badgeIcon: 'bi-person-workspace',
-            packages: [
-                {
-                    id: 'teacher-basic',
-                    name: 'GÓI TIẾT KIỆM',
-                    duration: 30,
-                    durationUnit: 'ngày',
-                    price: 500000,
-                    savedAmount: 100000,
-                    badge: null,
-                    description: 'Gói tiết kiệm dành cho giảng viên',
-                    benefits: [
-                        'Tiết kiệm đến 20% phí gửi xe',
-                        'Vị trí đỗ xe dành riêng tại khu vực giảng viên',
-                        'Nhận được ưu đãi đặc biệt từ căn tin và thư viện trường',
-                        'Nhận thêm 30 điểm tích lũy GV-Points',
-                    ],
-                    terms: [
-                        'Gói tiết kiệm có giá trị trong thời gian 30 ngày kể từ ngày thanh toán',
-                        'Chỉ áp dụng cho giảng viên có thẻ giảng viên hợp lệ',
-                        'Không áp dụng cùng lúc với các gói thành viên khác',
-                        'Chỉ áp dụng tại các bãi đỗ xe khu vực giảng viên',
-                    ],
-                    color: '#0284C7',
-                    gradient: 'linear-gradient(135deg, #0369a1 0%, #0284c7 100%)',
-                },
-                {
-                    id: 'teacher-premium',
-                    name: 'GÓI NÂNG CẤP',
-                    duration: 90,
-                    durationUnit: 'ngày',
-                    price: 1200000,
-                    savedAmount: 300000,
-                    badge: 'ƯU TIÊN',
-                    description: 'Gói nâng cấp dành cho giảng viên',
-                    benefits: [
-                        'Tiết kiệm đến 25% phí gửi xe',
-                        'Vị trí đỗ xe ưu tiên gần phòng làm việc',
-                        'Nhận được ưu đãi đặc biệt từ tất cả dịch vụ trong trường',
-                        'Hỗ trợ tìm chỗ đỗ xe ưu tiên qua ứng dụng',
-                        'Nhận thêm 90 điểm tích lũy GV-Points',
-                    ],
-                    terms: [
-                        'Gói nâng cấp có giá trị trong thời gian 90 ngày kể từ ngày thanh toán',
-                        'Chỉ áp dụng cho giảng viên có thẻ giảng viên hợp lệ',
-                        'Không áp dụng cùng lúc với các gói thành viên khác',
-                        'Áp dụng tại tất cả các bãi đỗ xe trong trường',
-                        'Có quyền ưu tiên đỗ xe tại khu vực gần phòng làm việc',
-                    ],
-                    color: '#0D9488',
-                    gradient: 'linear-gradient(135deg, #115e59 0%, #0d9488 100%)',
-                },
                 {
                     id: 'teacher-vip',
-                    name: 'GÓI SIÊU CẤP',
+                    name: 'GÓI VIP TOÀN NIÊN (365 NGÀY)',
                     duration: 365,
                     durationUnit: 'ngày',
                     price: 3500000,
                     savedAmount: 1000000,
                     badge: 'ĐẶC QUYỀN VIP',
-                    description: 'Gói siêu cấp dành cho giảng viên',
+                    description: 'Gói đặc quyền VIP toàn năm',
                     benefits: [
                         'Tiết kiệm đến 30% phí gửi xe',
-                        'Vị trí đỗ xe VIP dành riêng có tên giảng viên',
-                        'Nhận được ưu đãi đặc biệt từ tất cả dịch vụ trong và ngoài trường',
-                        'Hỗ trợ giữ chỗ đỗ xe qua ứng dụng với thời gian linh hoạt',
-                        'Nhận thêm 365 điểm tích lũy GV-Points',
+                        'Vị trí đỗ xe VIP dành riêng',
+                        'Hỗ trợ giữ chỗ đỗ xe qua ứng dụng linh hoạt',
                         'Miễn phí đỗ xe ngoài giờ và cuối tuần',
                     ],
                     terms: [
-                        'Gói siêu cấp có giá trị trong thời gian 365 ngày kể từ ngày thanh toán',
-                        'Chỉ áp dụng cho giảng viên có thẻ giảng viên hợp lệ',
+                        'Gói VIP có giá trị trong 365 ngày kể từ ngày thanh toán',
                         'Không áp dụng cùng lúc với các gói thành viên khác',
-                        'Áp dụng tại tất cả các bãi đỗ xe trong và khu vực lân cận trường',
-                        'Có quyền đỗ xe tại khu vực VIP có biển tên riêng',
+                        'Có quyền đỗ xe tại khu vực VIP',
                         'Được hỗ trợ đặt chỗ trước qua ứng dụng',
                     ],
                     color: '#D97706',
@@ -187,7 +119,7 @@ const ParkingPackagePage = () => {
     const dispatch = useDispatch();
     const balance = user?.userData?.userData?.balance || user?.userData?.balance || 0;
 
-    const [activeTab, setActiveTab] = useState('student');
+    const [activeTab, setActiveTab] = useState(MEMBERSHIP_DATA.membershipTypes[0].id);
     const [selectedPackage, setSelectedPackage] = useState(null);
     const [confirming, setConfirming] = useState(false);
     const [cancellingModal, setCancellingModal] = useState(false);
@@ -310,20 +242,6 @@ const ParkingPackagePage = () => {
             })
                 .then(() => console.log('✅ Web membership notification sent'))
                 .catch((err) => console.log('❌ Error sending notification:', err));
-
-            // Expiry Reminder Notification
-            fetch('/api/notifications', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'application/vnd.bgx.v2+json' },
-                body: JSON.stringify({
-                    userId: userCode,
-                    title: 'Nhắc nhở gói thành viên sắp hết hạn',
-                    message: `Gói đỗ xe ${selectedPackage.name} của bạn sẽ tự động gia hạn hoặc sắp đến ngày gia hạn tiếp theo.`,
-                    type: 'reminder',
-                }),
-            })
-                .then(() => console.log('✅ Expiry reminder notification sent'))
-                .catch((err) => console.log('❌ Error sending reminder notification:', err));
         }
 
         toast.success(
@@ -372,22 +290,24 @@ const ParkingPackagePage = () => {
 
             <div className="container py-5">
                 {/* Category Tab Selector */}
-                <div className="category-tab-container mb-5">
-                    {MEMBERSHIP_DATA.membershipTypes.map((tab) => (
-                        <button
-                            key={tab.id}
-                            className={`category-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-                            onClick={() => {
-                                setActiveTab(tab.id);
-                                setSelectedPackage(null);
-                                setConfirming(false);
-                            }}
-                        >
-                            <i className={`bi ${tab.badgeIcon} me-2`}></i>
-                            {tab.name}
-                        </button>
-                    ))}
-                </div>
+                {MEMBERSHIP_DATA.membershipTypes.length > 1 && (
+                    <div className="category-tab-container mb-5">
+                        {MEMBERSHIP_DATA.membershipTypes.map((tab) => (
+                            <button
+                                key={tab.id}
+                                className={`category-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
+                                onClick={() => {
+                                    setActiveTab(tab.id);
+                                    setSelectedPackage(null);
+                                    setConfirming(false);
+                                }}
+                            >
+                                <i className={`bi ${tab.badgeIcon} me-2`}></i>
+                                {tab.name}
+                            </button>
+                        ))}
+                    </div>
+                )}
 
                 {/* Confirm Modal */}
                 {confirming && selectedPackage && (
@@ -451,9 +371,7 @@ const ParkingPackagePage = () => {
                 <div className="section-title-group mb-4">
                     <h2 className="section-title">{activeMembershipType.name}</h2>
                     <p className="section-sub">
-                        {activeTab === 'student'
-                            ? 'Chỉ áp dụng cho sinh viên có thẻ sinh viên hợp lệ tại IUH'
-                            : 'Chỉ áp dụng cho giảng viên / cán bộ nhân viên trường IUH'}
+                        Áp dụng cho tất cả người dùng, sinh viên, giảng viên và cán bộ nhân viên trường IUH
                     </p>
                 </div>
 
@@ -539,13 +457,13 @@ const ParkingPackagePage = () => {
                                                 </div>
                                                 <div className="d-flex gap-2">
                                                     <button
-                                                        className="btn btn-outline-primary btn-sm flex-fill rounded-3"
+                                                        className="btn btn-outline-primary btn-sm flex-fill rounded-3 text-nowrap"
                                                         onClick={() => handleSelectPackage(pkg)}
                                                     >
                                                         <i className="bi bi-arrow-repeat me-1"></i> Gia hạn
                                                     </button>
                                                     <button
-                                                        className="btn btn-outline-danger btn-sm flex-fill rounded-3"
+                                                        className="btn btn-outline-danger btn-sm flex-fill rounded-3 text-nowrap"
                                                         onClick={() => setCancellingModal(true)}
                                                     >
                                                         <i className="bi bi-x-circle me-1"></i> Hủy gói

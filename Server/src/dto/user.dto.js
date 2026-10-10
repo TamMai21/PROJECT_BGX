@@ -23,6 +23,9 @@ const toUserProfileDto = (source) => {
     address: user.address,
     parkingLotId: asId(user.parkingLotId),
     activePackage: user.activePackage,
+    ewalletId: asId(user.ewalletId),
+    balance: user.balance != null ? Number(user.balance) : 0,
+    status: user.status,
   });
 };
 

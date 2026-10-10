@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { getAllVehicles, getAllTicketUser, deleteVehicle, updateVehicle } from "../../services/userServices";
+import { getAllVehicles, getVehiclesByUserCode, getAllTicketUser, deleteVehicle, updateVehicle } from "../../services/userServices";
 import { useSelector } from "react-redux";
 import { toast } from "react-toastify";
 import { useNavigate } from "react-router-dom";
@@ -39,6 +39,7 @@ function UserVehicleInfo() {
   const userCode = user?.userData?.userCode
     || user?.userData?.userData?.userCode
     || user?.account?.userCode
+    || user?.userCode
     || "";
 
   const formatDate = (dateString) => {
@@ -48,22 +49,36 @@ function UserVehicleInfo() {
     });
   };
 
+  const parseVehiclesResponse = (res) => {
+    if (!res) return null;
+    const raw = res?.data || res?.DT || (Array.isArray(res) ? res : null);
+    if (Array.isArray(raw)) {
+      if (raw.length > 0 && Array.isArray(raw[0]?.vehicles)) {
+        return raw[0].vehicles;
+      }
+      return raw;
+    }
+    if (raw && Array.isArray(raw.vehicles)) {
+      return raw.vehicles;
+    }
+    return null;
+  };
+
   const handleGetVehicles = async () => {
     try {
       setIsLoading(true);
-      if (!userCode) { setIsLoading(false); return; }
-      const response = await getAllVehicles(userCode);
-      if (response && response.ok && response.data) {
-        if (Array.isArray(response.data)) {
-          setData(response.data.length > 0 && response.data[0]?.vehicles ? response.data[0].vehicles : response.data);
-        } else if (response.data.vehicles && Array.isArray(response.data.vehicles)) {
-          setData(response.data.vehicles);
-        } else {
-          setData([]);
+      let response = await getAllVehicles();
+      let vehicles = parseVehiclesResponse(response);
+
+      if ((!vehicles || vehicles.length === 0) && userCode) {
+        const fallbackRes = await getVehiclesByUserCode(userCode);
+        const fallbackVehicles = parseVehiclesResponse(fallbackRes);
+        if (fallbackVehicles) {
+          vehicles = fallbackVehicles;
         }
-      } else {
-        setData([]);
       }
+
+      setData(vehicles || []);
     } catch {
       toast.error("Lỗi khi lấy danh sách phương tiện");
       setData([]);
@@ -72,7 +87,7 @@ function UserVehicleInfo() {
     }
   };
 
-  useEffect(() => { handleGetVehicles(); }, []);
+  useEffect(() => { handleGetVehicles(); }, [userCode]);
 
   const openModal = (vehicle) => {
     setSelectedVehicle(vehicle);

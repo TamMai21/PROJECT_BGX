@@ -62,21 +62,23 @@ const HomePage = ({ navigation, promotions, announcements }) => {
 
   // Map parking areas với useMemo
   const parkingAreas = useMemo(() => {
-    if (!isAuthenticated) return []; // THÊM kiểm tra
-    return (parkingLots || []).map(p => ({
-      id: p.parkingLotId,
-      name: p.parkingLotName,
-      description: p.description,
-      total: p.capacity,
-      available:
-        typeof p.available === 'number' ? p.available :
-        p.status?.toLowerCase().includes('empty') ? p.capacity :
-        p.status?.toLowerCase().includes('còn trống') ? Math.max(0, Math.round(p.capacity * 0.8)) :
-        Math.round(p.capacity * 0.5),
-      status: p.status,
-      updatedAt: p.updatedAt
-    }));
-  }, [parkingLots, isAuthenticated]); // THÊM dependency
+    if (!isAuthenticated) return [];
+    return (parkingLots || []).map(p => {
+      const cap = parseInt(p.capacity || p.totalSpot || 500, 10);
+      const occ = parseInt(p.currentVehicles || p.occupiedSpot || 0, 10);
+      const avail = typeof p.available === 'number' ? p.available : Math.max(0, cap - occ);
+
+      return {
+        id: p.parkingLotId || p.id,
+        name: p.parkingLotName || p.name || 'Bãi xe',
+        description: p.location || p.description || p.parkingLotName || 'Đại học Công nghiệp TP.HCM',
+        total: cap,
+        available: avail,
+        status: p.status || 'Active',
+        updatedAt: p.updatedAt
+      };
+    });
+  }, [parkingLots, isAuthenticated]);
 
   // Tính toán xe đang gửi
   useEffect(() => {
@@ -226,7 +228,7 @@ const HomePage = ({ navigation, promotions, announcements }) => {
           <FontAwesome5 name="parking" size={20} color="#1565C0" />
         </View>
         <View style={styles.parkingTextContainer}>
-          <Text style={styles.parkingName}>{item.description || 'N/A'}</Text>
+          <Text style={styles.parkingName}>Khu vực {item.name}</Text>
           <Text style={styles.parkingStatus}>
             {item.available} / {item.total} chỗ trống
           </Text>

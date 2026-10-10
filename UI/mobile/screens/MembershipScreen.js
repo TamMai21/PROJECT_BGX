@@ -10,72 +10,67 @@ import { getUserAccount, cancelPackage } from '../services/userServices';
 const membershipData = {
     "membershipTypes": [
         {
-            "id": "student",
-            "name": "GÓI CHO SINH VIÊN",
+            "id": "all",
+            "name": "DANH SÁCH GÓI GIỮ XE",
             "isActive": true,
             "packages": [
                 {
                     "id": "student-basic",
-                    "name": "GÓI TIẾT KIỆM",
+                    "name": "GÓI TIẾT KIỆM (30 NGÀY)",
                     "isActive": false,
                     "duration": 30,
                     "durationUnit": "ngày",
                     "price": 350000,
                     "savedAmount": 50000,
-                    "description": "Gói tiết kiệm dành cho sinh viên",
+                    "description": "Gói tiết kiệm chi phí gửi xe theo tháng",
                     "benefits": [
                         "Tiết kiệm đến 15% phí gửi xe",
-                        "Nhận được ưu đãi đặc biệt từ căn tin trường",
-                        "Nhận thêm 20 điểm tích lũy SV-Points"
+                        "Áp dụng tại tất cả các khu vực bãi đỗ xe",
+                        "Hỗ trợ quản lý thẻ giữ xe thông minh"
                     ],
                     "badge": null,
                     "terms": [
                         "Thời hạn sử dụng 30 ngày kể từ ngày đăng ký",
                         "Không hoàn tiền sau khi đăng ký",
-                        "Chỉ sử dụng cho 1 phương tiện đã đăng ký",
-                        "Ưu đãi căn tin áp dụng tại các gian hàng đối tác"
+                        "Chỉ sử dụng cho 1 phương tiện đã đăng ký"
                     ],
                     "color": "#E3F2FD"
                 },
                 {
                     "id": "student-premium",
-                    "name": "GÓI NÂNG CẤP",
+                    "name": "GÓI NÂNG CẤP (90 NGÀY)",
                     "isActive": false,
                     "duration": 90,
                     "durationUnit": "ngày",
                     "price": 900000,
                     "savedAmount": 150000,
-                    "description": "Gói nâng cấp dành cho sinh viên",
+                    "description": "Gói giữ xe ưu đãi theo quý",
                     "benefits": [
                         "Tiết kiệm đến 20% phí gửi xe",
                         "Vị trí đỗ xe ưu tiên tại các khu vực đông đúc",
-                        "Nhận được ưu đãi đặc biệt từ căn tin và thư viện trường",
-                        "Nhận thêm 60 điểm tích lũy SV-Points"
+                        "Ưu đãi gửi xe tại tất cả bãi đỗ trong trường"
                     ],
                     "badge": "PHỔ BIẾN",
                     "terms": [
                         "Thời hạn sử dụng 90 ngày kể từ ngày đăng ký",
                         "Không hoàn tiền sau khi đăng ký",
-                        "Chỉ sử dụng cho 1 phương tiện đã đăng ký",
-                        "Ưu đãi áp dụng tại căn tin và thư viện"
+                        "Chỉ sử dụng cho 1 phương tiện đã đăng ký"
                     ],
                     "color": "#E8F5E9"
                 },
                 {
                     "id": "student-vip",
-                    "name": "GÓI SIÊU CẤP",
+                    "name": "GÓI SIÊU CẤP (180 NGÀY)",
                     "isActive": false,
                     "duration": 180,
                     "durationUnit": "ngày",
                     "price": 1500000,
                     "savedAmount": 350000,
-                    "description": "Gói siêu cấp dành cho sinh viên",
+                    "description": "Gói giữ xe VIP nửa năm tiết kiệm vượt trội",
                     "benefits": [
                         "Tiết kiệm đến 25% phí gửi xe",
-                        "Vị trí đỗ xe VIP dành riêng tại tất cả cả khu vực",
-                        "Nhận được ưu đãi đặc biệt từ tất cả các dịch vụ trong trường",
+                        "Vị trí đỗ xe VIP dành riêng tại tất cả khu vực",
                         "Hỗ trợ tìm chỗ đỗ xe ưu tiên qua ứng dụng",
-                        "Nhận thêm 150 điểm tích lũy SV-Points",
                         "Miễn phí đỗ xe ngoài giờ (sau 22:00)"
                     ],
                     "badge": "VIP",
@@ -83,67 +78,33 @@ const membershipData = {
                         "Thời hạn sử dụng 180 ngày kể từ ngày đăng ký",
                         "Không hoàn tiền sau khi đăng ký",
                         "Chỉ sử dụng cho 1 phương tiện đã đăng ký",
-                        "Áp dụng tất cả dịch vụ trong trường",
                         "Đỗ xe miễn phí ngoài giờ từ 22:00 - 06:00"
                     ],
                     "color": "#FFF3E0"
-                }
-            ]
-        },
-        {
-            "id": "lecturer",
-            "name": "GÓI CHO GIẢNG VIÊN",
-            "isActive": false,
-            "packages": [
-                {
-                    "id": "lecturer-basic",
-                    "name": "GÓI TIẾT KIỆM GV",
-                    "isActive": false,
-                    "duration": 30,
-                    "durationUnit": "ngày",
-                    "price": 500000,
-                    "savedAmount": 100000,
-                    "description": "Gói tiết kiệm dành cho Giảng viên",
-                    "benefits": [
-                        "Vị trí đỗ xe ưu tiên gần phòng làm việc",
-                        "Nhận được ưu đãi đặc biệt từ tất cả dịch vụ trong trường",
-                        "Hỗ trợ tìm chỗ đỗ xe ưu tiên qua ứng dụng",
-                        "Nhận thêm 90 điểm tích lũy GV-Points"
-                    ],
-                    "terms": [
-                        "Gói nâng cấp có giá trị trong thời gian 90 ngày kể từ ngày thanh toán",
-                        "Chỉ áp dụng cho giảng viên có thẻ giảng viên hợp lệ",
-                        "Không áp dụng cùng lúc với các gói thành viên khác",
-                        "Áp dụng tại tất cả các bãi đỗ xe trong trường"
-                    ],
-                    "color": "#E8F5E9"
                 },
                 {
                     "id": "teacher-vip",
-                    "name": "GÓI SIÊU CẤP",
+                    "name": "GÓI VIP TOÀN NIÊN (365 NGÀY)",
                     "isActive": false,
                     "duration": 365,
                     "durationUnit": "ngày",
                     "price": 3500000,
                     "savedAmount": 1000000,
-                    "description": "Gói siêu cấp dành cho giảng viên",
+                    "description": "Gói đặc quyền VIP toàn năm",
                     "benefits": [
                         "Tiết kiệm đến 30% phí gửi xe",
-                        "Vị trí đỗ xe VIP dành riêng có tên giảng viên",
-                        "Nhận được ưu đãi đặc biệt từ tất cả dịch vụ trong và ngoài trường",
-                        "Hỗ trợ giữ chỗ đỗ xe qua ứng dụng với thời gian linh hoạt",
-                        "Nhận thêm 365 điểm tích lũy GV-Points",
+                        "Vị trí đỗ xe VIP dành riêng",
+                        "Hỗ trợ giữ chỗ đỗ xe qua ứng dụng linh hoạt",
                         "Miễn phí đỗ xe ngoài giờ và cuối tuần"
                     ],
+                    "badge": "ĐẶC QUYỀN VIP",
                     "terms": [
-                        "Gói siêu cấp có giá trị trong thời gian 365 ngày kể từ ngày thanh toán",
-                        "Chỉ áp dụng cho giảng viên có thẻ giảng viên hợp lệ",
+                        "Gói VIP có giá trị trong 365 ngày kể từ ngày thanh toán",
                         "Không áp dụng cùng lúc với các gói thành viên khác",
-                        "Áp dụng tại tất cả các bãi đỗ xe trong và khu vực lân cận trường",
-                        "Có quyền đỗ xe tại khu vực VIP có biển tên riêng",
+                        "Có quyền đỗ xe tại khu vực VIP",
                         "Được hỗ trợ đặt chỗ trước qua ứng dụng"
                     ],
-                    "color": "#FFF3E0"
+                    "color": "#F3E5F5"
                 }
             ]
         }
@@ -162,23 +123,23 @@ const MembershipScreen = ({ navigation, route }) => {
             let isMounted = true;
             const checkActiveMembership = async () => {
                 try {
+                    const res = await getUserAccount();
+                    const userData = res?.data?.user || res?.data?.userData || res?.data;
+                    const activePkg = userData?.activePackage;
+                    if (isMounted) setActivePkgObj(activePkg || null);
+
+                    const isCancelled = activePkg?.status === 'CANCELLED' || activePkg?.status === 'CANCELED';
+                    const isNotExpired = activePkg?.expiresAt ? new Date(activePkg.expiresAt) >= new Date() : true;
+                    
                     const paramPackageId = route?.params?.activePackageId;
-                    if (paramPackageId) {
-                        if (isMounted) setCurrentActivePackageId(paramPackageId);
-                        await AsyncStorage.setItem('@user_active_membership', paramPackageId);
+                    const targetPkgId = paramPackageId || activePkg?.packageId;
+
+                    if (targetPkgId && (activePkg?.status === 'ACTIVE' || activePkg?.status === 'APPROVED' || isCancelled || paramPackageId) && isNotExpired) {
+                        if (isMounted) setCurrentActivePackageId(targetPkgId);
+                        await AsyncStorage.setItem('@user_active_membership', targetPkgId);
                     } else {
-                        const res = await getUserAccount();
-                        const activePkg = res?.data?.activePackage || res?.data?.userData?.activePackage;
-                        if (isMounted) setActivePkgObj(activePkg);
-                        const isCancelled = activePkg?.status === 'CANCELLED' || activePkg?.status === 'CANCELED';
-                        const isNotExpired = activePkg?.expiresAt ? new Date(activePkg.expiresAt) >= new Date() : true;
-                        if (activePkg && activePkg.packageId && (activePkg.status === 'ACTIVE' || activePkg.status === 'APPROVED' || isCancelled) && isNotExpired) {
-                            if (isMounted) setCurrentActivePackageId(activePkg.packageId);
-                            await AsyncStorage.setItem('@user_active_membership', activePkg.packageId);
-                        } else {
-                            if (isMounted) setCurrentActivePackageId(null);
-                            await AsyncStorage.removeItem('@user_active_membership');
-                        }
+                        if (isMounted) setCurrentActivePackageId(null);
+                        await AsyncStorage.removeItem('@user_active_membership');
                     }
                 } catch (e) {
                     console.log('Error reading active membership:', e);
@@ -192,8 +153,8 @@ const MembershipScreen = ({ navigation, route }) => {
     const handleCancelPackage = async () => {
         try {
             const resAcc = await getUserAccount();
-            const userData = resAcc?.data;
-            const userCode = userData?.userCode || userData?.userData?.userCode;
+            const userData = resAcc?.data?.user || resAcc?.data?.userData || resAcc?.data;
+            const userCode = userData?.userCode;
             if (!userCode) {
                 Alert.alert('Thông báo', 'Không tìm thấy mã người dùng.');
                 return;
@@ -251,29 +212,6 @@ const MembershipScreen = ({ navigation, route }) => {
 
             <View style={styles.container}>
                 <ScrollView style={styles.content}>
-                {/* Membership Type Selection */}
-                <View style={styles.typeSelector}>
-                    {membershipData.membershipTypes.map((type) => (
-                        <TouchableOpacity
-                            key={type.id}
-                            style={[
-                                styles.typeButton,
-                                selectedType.id === type.id && styles.selectedTypeButton
-                            ]}
-                            onPress={() => setSelectedType(type)}
-                        >
-                            <Text
-                                style={[
-                                    styles.typeButtonText,
-                                    selectedType.id === type.id && styles.selectedTypeButtonText
-                                ]}
-                            >
-                                {type.name}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
-
                 {/* Package Cards */}
                 <View style={styles.packagesContainer}>
                     {selectedType.packages.map((pkg) => {

@@ -14,7 +14,7 @@ const profileSchema = new mongoose.Schema({
 const walletSchema = new mongoose.Schema({
   legacyEwalletId: { type: String, default: null },
   balance: { type: Number, min: 0, default: 0 },
-  status: { type: String, enum: ["Active", "Locked", "Disabled"], default: "Active" },
+  status: { type: String, enum: ["Active", "Locked", "Disabled", "AdminLocked"], default: "Active" },
   securityCodeHash: { type: String, select: false, default: null },
   requiresSecurityReset: { type: Boolean, default: true },
   passwordHash: { type: String, select: false, default: null },
@@ -30,7 +30,7 @@ const accountSchema = new mongoose.Schema({
   permissions: { type: [String], default: [] },
   rfidCard: { type: String, trim: true, default: null },
   parkingLotCode: { type: String, trim: true, default: null },
-  status: { type: String, enum: ["Active", "Locked", "Disabled"], default: "Active" },
+  status: { type: String, enum: ["Active", "Locked", "Disabled", "AdminLocked"], default: "Active" },
   profile: { type: profileSchema, default: () => ({}) },
   wallet: { type: walletSchema, default: () => ({}) },
   legacy: {

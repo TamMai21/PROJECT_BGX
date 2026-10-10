@@ -202,6 +202,22 @@ const updateEWalletStatus = (data) => {
     }
 };
 
+const fetchSupportTicketsAdmin = () => {
+    try {
+        return axios.get('/api/admin/support-tickets');
+    } catch (error) {
+        console.log('Error at fetchSupportTicketsAdmin in adminServices: ', error);
+    }
+};
+
+const updateSupportTicketStatusAdmin = (ticketCode, status) => {
+    try {
+        return axios.put('/api/admin/support-tickets/status', { ticketCode, status });
+    } catch (error) {
+        console.log('Error at updateSupportTicketStatusAdmin in adminServices: ', error);
+    }
+};
+
 export {
     loginAdmin,
     updateAdminInfo,
@@ -225,5 +241,7 @@ export {
     fetchListRegisteredVehicles,
     updateVehicleStatus,
     updateRegisteredVehicle,
-    updateEWalletStatus
+    updateEWalletStatus,
+    fetchSupportTicketsAdmin,
+    updateSupportTicketStatusAdmin
 }

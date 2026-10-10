@@ -43,7 +43,8 @@ const NavHeader = () => {
       })
       .catch((err) => console.log("Error fetching notifications:", err));
 
-    const socket = io(import.meta.env.VITE_SOCKET_URL || window.location.origin, {
+    const socketUrl = import.meta.env.VITE_SOCKET_URL || import.meta.env.VITE_MAIN_API_URL || 'http://localhost:1000';
+    const socket = io(socketUrl, {
       transports: ["websocket"],
       autoConnect: true,
     });
@@ -306,6 +307,10 @@ const NavHeader = () => {
                 <NavDropdown.Item as={Link} to="/user/info">
                   <i className="bi bi-person me-2 text-primary"></i>
                   Thông tin cá nhân
+                </NavDropdown.Item>
+                <NavDropdown.Item as={Link} to="/user/support-tickets">
+                  <i className="bi bi-headset me-2 text-primary"></i>
+                  Phiếu hỗ trợ của tôi
                 </NavDropdown.Item>
                 <NavDropdown.Divider />
                 <NavDropdown.Item onClick={handleLogout} className="text-danger">
