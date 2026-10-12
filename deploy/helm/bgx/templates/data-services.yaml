@@ -57,6 +57,7 @@ spec:
                   --eval "quit(db.adminCommand('ping').ok ? 0 : 1)"
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 5
           resources: {{- toYaml .Values.mongodb.resources | nindent 12 }}
           volumeMounts:
             - name: data
