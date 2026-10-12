@@ -40,6 +40,8 @@ build/
 !/core_Vite/**
 !/docs/**
 !/SCANNER/**
+!/UI/user/**
+!/UI/manager/**
 
 # Server runtime backups and tests are not versioned.
 /Server/**/backup/
