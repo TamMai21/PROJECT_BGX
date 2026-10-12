@@ -1,15 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [develop, prod]
-    paths-ignore:
-      - 'deploy/helm/bgx/values-production.yaml'
-      - 'deploy/argocd/**'
-      - '**/*.md'
   pull_request:
-    branches: [develop, prod]
-  workflow_dispatch:
+    branches: [prod]
 
 permissions:
   contents: read
@@ -19,7 +12,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  source-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require develop from this repository
+        env:
+          VALID_SOURCE: ${{ github.head_ref == 'develop' && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: test "$VALID_SOURCE" = "true"
+
   server:
+    needs: source-branch
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,6 +38,7 @@ jobs:
         run: node --check src/server.js
 
   scanner-api:
+    needs: source-branch
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -51,6 +54,7 @@ jobs:
       - run: node --check src/server.js
 
   frontend:
+    needs: source-branch
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -76,6 +80,7 @@ jobs:
         working-directory: ${{ matrix.path }}
 
   plate-ai:
+    needs: source-branch
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +90,7 @@ jobs:
       - run: python -m compileall -q SCANNER/main/Scanner_auto_detect SCANNER/main/Scanner_Detect_plate_v8/src
 
   mobile:
+    needs: source-branch
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -101,6 +107,7 @@ jobs:
       - run: npx expo export --platform android --output-dir /tmp/bgx-mobile-bundle
 
   helm:
+    needs: source-branch
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -108,13 +115,19 @@ jobs:
       - run: helm lint deploy/helm/bgx -f deploy/helm/bgx/values-production.yaml
       - run: helm template bgx deploy/helm/bgx --namespace bgx -f deploy/helm/bgx/values-production.yaml > /tmp/bgx.yaml
 
-  release-images:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
-    needs: [server, scanner-api, frontend, plate-ai, mobile, helm]
-    permissions:
-      contents: write
-      packages: write
-    uses: ./.github/workflows/release-images.yml
-    with:
-      image_tag: ${{ github.sha }}
-    secrets: inherit
+  ci-required:
+    name: CI required
+    if: always()
+    needs: [source-branch, server, scanner-api, frontend, plate-ai, mobile, helm]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every check to succeed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          python - <<'PY'
+          import json, os
+          results = json.loads(os.environ['RESULTS'])
+          if not results or any(result != 'success' for result in results):
+              raise SystemExit('CI failed: every required job must succeed')
+          PY
