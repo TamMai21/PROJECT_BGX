@@ -1,0 +1,68 @@
+.topbar {
+  background-color: #0f172a !important;
+  color: #94a3b8;
+  font-size: 0.85rem;
+  letter-spacing: 0.2px;
+
+  a {
+    color: #e2e8f0;
+    text-decoration: none;
+
+    &:hover {
+      color: #38bdf8;
+    }
+  }
+}
+
+.main-header-navbar {
+  background-color: #ffffff;
+
+  .brand-text {
+    h5 {
+      font-size: 1.25rem;
+      letter-spacing: 0.5px;
+    }
+    span {
+      font-size: 0.72rem;
+      letter-spacing: 0.5px;
+    }
+  }
+}
+
+.user-avatar-badge {
+  width: 38px;
+  height: 38px;
+  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+  font-weight: 700;
+  font-size: 1rem;
+
+  span {
+    display: block;
+    line-height: 1;
+    transform: translateY(-0.5px);
+  }
+}
+
+.topnav {
+  overflow: hidden;
+  background-color: #333;
+
+  a {
+    float: left;
+    color: #f2f2f2;
+    text-align: center;
+    padding: 14px 16px;
+    text-decoration: none;
+    font-size: 17px;
+
+    &:hover {
+      background-color: #ddd;
+      color: black;
+    }
+
+    &.active {
+      background-color: #04aa6d;
+      color: white;
+    }
+  }
+}

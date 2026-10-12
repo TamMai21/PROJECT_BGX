@@ -19,13 +19,14 @@ spec:
   {{- if .Values.ingress.tls.enabled }}
   tls:
     - hosts:
+        - {{ .Values.hosts.admin }}
         - {{ .Values.hosts.user }}
         - {{ .Values.hosts.manager }}
         - {{ .Values.hosts.scanner }}
       secretName: {{ .Values.ingress.tls.secretName }}
   {{- end }}
   rules:
-    {{- range $host, $frontend := dict .Values.hosts.user "user" .Values.hosts.manager "manager" }}
+    {{- range $host, $frontend := dict .Values.hosts.admin "admin" .Values.hosts.user "user" .Values.hosts.manager "manager" }}
     - host: {{ $host }}
       http:
         paths:

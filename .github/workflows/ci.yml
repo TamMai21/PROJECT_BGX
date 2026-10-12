@@ -60,6 +60,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: admin, path: UI/admin }
           - { name: user, path: UI/user }
           - { name: manager, path: UI/manager }
           - { name: scanner, path: SCANNER/main/Scanner_FE }

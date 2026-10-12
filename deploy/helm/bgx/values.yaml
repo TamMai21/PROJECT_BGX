@@ -5,6 +5,10 @@ imagePullSecrets: []
 runtimeSecretName: bgx-runtime
 
 images:
+  admin:
+    repository: ghcr.io/tammai21/project-bgx-admin
+    tag: latest
+    pullPolicy: IfNotPresent
   server:
     repository: ghcr.io/tammai21/project-bgx-server
     tag: latest
@@ -31,6 +35,7 @@ images:
     pullPolicy: IfNotPresent
 
 hosts:
+  admin: admin.smartpark.cellvany.id.vn
   user: smartpark.cellvany.id.vn
   manager: employee.smartpark.cellvany.id.vn
   scanner: scanner.smartpark.cellvany.id.vn
@@ -40,8 +45,8 @@ ingress:
   className: nginx
   annotations: {}
   tls:
-    enabled: true
-    clusterIssuer: letsencrypt-prod
+    enabled: false
+    clusterIssuer: ""
     secretName: bgx-tls
 
 mongodb:

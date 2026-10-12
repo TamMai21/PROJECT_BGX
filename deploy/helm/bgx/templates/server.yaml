@@ -58,7 +58,8 @@ spec:
             - { name: REDIS_HOST, value: redis }
             - { name: REDIS_PORT, value: "6379" }
             - { name: CLIENT_URL, value: "https://{{ .Values.hosts.user }}" }
-            - { name: ADMIN_URL, value: "https://{{ .Values.hosts.manager }}" }
+            - { name: ADMIN_URL, value: "https://{{ .Values.hosts.admin }}" }
+            - { name: MANAGER_URL, value: "https://{{ .Values.hosts.manager }}" }
             - { name: SCANNER_URL, value: "https://{{ .Values.hosts.scanner }}" }
             - { name: NOTIFICATION_API_URL, value: "http://server:1014" }
             - { name: OLLAMA_ENABLED, value: "false" }

@@ -1,0 +1,77 @@
+.admin-revenue-page {
+    background-color: #f8fafc;
+    min-height: 100vh;
+}
+
+.metric-card {
+    transition: transform 0.2s ease, shadow 0.2s ease;
+}
+
+.metric-card:hover {
+    transform: translateY(-2px);
+}
+
+.metric-card.primary-accent {
+    border-left: 4px solid #0d6efd !important;
+}
+
+.metric-card.success-accent {
+    border-left: 4px solid #198754 !important;
+}
+
+.metric-card.warning-accent {
+    border-left: 4px solid #ffc107 !important;
+}
+
+.metric-card.info-accent {
+    border-left: 4px solid #0dcaf0 !important;
+}
+
+.shadow-xs {
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+.print-only-header,
+.print-only-footer {
+    display: none;
+}
+
+/* Printable PDF Styling */
+@media print {
+    body {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+    }
+
+    .no-print,
+    .admin-sub-navbar,
+    header,
+    nav {
+        display: none !important;
+    }
+
+    .no-print-padding {
+        padding: 0 !important;
+    }
+
+    .print-only-header,
+    .print-only-footer {
+        display: block !important;
+    }
+
+    .card {
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+        break-inside: avoid;
+    }
+
+    .table-responsive {
+        overflow: visible !important;
+    }
+
+    .modern-table th, 
+    .modern-table td {
+        font-size: 11px !important;
+        padding: 6px 8px !important;
+    }
+}

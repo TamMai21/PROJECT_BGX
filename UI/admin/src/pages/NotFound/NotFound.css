@@ -1,0 +1,13 @@
+.not-found-page {
+  min-height: calc(100vh - 200px);
+  background-color: #f8fafc;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+
+  .error-badge {
+    span {
+      font-size: 5rem;
+      letter-spacing: -2px;
+      line-height: 1;
+    }
+  }
+}
