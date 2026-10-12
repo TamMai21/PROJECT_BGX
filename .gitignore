@@ -61,10 +61,8 @@ build/
 
 # Ignore ordinary text files, but keep Python dependency manifests.
 *.txt
-!**/requirements.txt
-!**/requirements-*.txt
-!**/requirement.txt
-!**/requirement-*.txt
+!**/requirements*.txt
+!**/requirement*.txt
 
 # Never version local secrets or generated dependencies/artifacts, including
 # those located inside an allowed source directory.
