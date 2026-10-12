@@ -1,16 +1,16 @@
 images:
   server:
-    tag: 4e9d151ba7ddd00d8c8519a0bb47e0e97cd5a2a5
+    tag: 5ae59336b2f845f576fe7a35e209cd904dad60b7
   user:
-    tag: 4e9d151ba7ddd00d8c8519a0bb47e0e97cd5a2a5
+    tag: 5ae59336b2f845f576fe7a35e209cd904dad60b7
   manager:
-    tag: 4e9d151ba7ddd00d8c8519a0bb47e0e97cd5a2a5
+    tag: 5ae59336b2f845f576fe7a35e209cd904dad60b7
   scanner:
-    tag: 4e9d151ba7ddd00d8c8519a0bb47e0e97cd5a2a5
+    tag: 5ae59336b2f845f576fe7a35e209cd904dad60b7
   scannerApi:
-    tag: 4e9d151ba7ddd00d8c8519a0bb47e0e97cd5a2a5
+    tag: 5ae59336b2f845f576fe7a35e209cd904dad60b7
   plateAi:
-    tag: 4e9d151ba7ddd00d8c8519a0bb47e0e97cd5a2a5
+    tag: 5ae59336b2f845f576fe7a35e209cd904dad60b7
 
 # Production hostnames and TLS issuer. Change these before the first release
 # if the VPS uses another domain or ClusterIssuer.
