@@ -1,1 +1,0 @@
-đọc các folder tương ứng vs mỗi môi trường chạy

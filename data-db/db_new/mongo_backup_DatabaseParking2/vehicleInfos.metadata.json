@@ -1,1 +1,0 @@
-{"indexes":[{"v":{"$numberInt":"2"},"key":{"_id":{"$numberInt":"1"}},"name":"_id_"},{"v":{"$numberInt":"2"},"key":{"userCode":{"$numberInt":"1"}},"name":"userCode_1","background":true,"unique":true}],"uuid":"bfc114814dc14c30a49da520eb7a6920","collectionName":"vehicleInfos","type":"collection"}
