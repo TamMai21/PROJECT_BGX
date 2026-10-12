@@ -1,21 +1,19 @@
 {
   "cli": {
-    "version": ">= 16.20.4",
-    "appVersionSource": "remote"
+    "version": ">= 16.0.0"
   },
   "build": {
-    "development": {
-      "developmentClient": true,
-      "distribution": "internal"
-    },
-    "preview": {
-      "distribution": "internal"
-    },
     "production": {
-      "autoIncrement": true
+      "env": {
+        "API_URL": "https://smartpark.cellvany.id.vn",
+        "NOTIFICATION_URL": "https://smartpark.cellvany.id.vn",
+        "PAYMENT_URL": "https://smartpark.cellvany.id.vn",
+        "VNPAY_URL": "https://smartpark.cellvany.id.vn",
+        "OCR_URL": "https://smartpark.cellvany.id.vn"
+      },
+      "android": {
+        "buildType": "apk"
+      }
     }
-  },
-  "submit": {
-    "production": {}
   }
 }

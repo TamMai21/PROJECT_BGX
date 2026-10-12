@@ -21,7 +21,8 @@ app.use(express.urlencoded({ extended: true }));
 
 // Router
 const apiRouter = require("./controller/apiController");
-app.use("/", apiRouter);
+app.get("/health", (req, res) => res.status(200).json({ status: "ok" }));
+app.use("/scanner-api", apiRouter);
 
 // RFID WebSocket shares port 8386 with the HTTP API at /rfid.
 // The serial connection is optional so the HTTP API can still run without a reader.

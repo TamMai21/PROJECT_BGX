@@ -1,3 +1,9 @@
+# LEGACY Docker Compose deployment — do not use on the production VPS
+
+Production now uses K3s, Helm, Argo CD and GitHub Actions. Follow
+`deploy/K3S_DEPLOYMENT.md`. The instructions below are retained only as a
+historical reference for the old Compose deployment.
+
 # BGX temporary VPS deployment
 
 This deployment runs independently from PC Store and exposes only loopback

@@ -33,6 +33,13 @@ app.set('socketio', notificationIo)
 
 configCors(app)
 
+// Lightweight Kubernetes liveness/readiness endpoint. Keep this route public
+// and independent from external integrations so probes only restart the pod
+// when the Node.js process itself is unhealthy.
+app.get('/health', (req, res) => {
+    res.status(200).json({ status: 'ok' })
+})
+
 app.use(bodyParser.json({ limit: "10mb" }))
 app.use(bodyParser.urlencoded({ limit: "10mb", extended: true }))
 

@@ -1,7 +1,5 @@
 node_modules
-npm-debug.log*
-.git
-.gitignore
-.env
-.vscode
-.idea
+src/config/uploads
+uploads
+.env*
+*.log

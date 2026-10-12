@@ -1,0 +1,10 @@
+Scanner_BE
+Scanner_FE
+Scanner_auto_detect/result
+Scanner_auto_detect/training
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/venv
+**/.venv
+*.log

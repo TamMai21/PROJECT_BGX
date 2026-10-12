@@ -1,0 +1,138 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: scanner-api
+  labels: {{- include "bgx.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/component: scanner-api
+  ports:
+    - name: http
+      port: 8386
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scanner-api
+  labels: {{- include "bgx.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: scanner-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: scanner-api
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: scanner-api
+          image: "{{ .Values.images.scannerApi.repository }}:{{ .Values.images.scannerApi.tag }}"
+          imagePullPolicy: {{ .Values.images.scannerApi.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8386
+          envFrom:
+            - secretRef:
+                name: {{ .Values.runtimeSecretName }}
+          env:
+            - { name: PORT, value: "8386" }
+            - { name: RFID_SERIAL_ENABLED, value: "false" }
+            - { name: REDIS_HOST, value: redis }
+            - { name: REDIS_PORT, value: "6379" }
+            - { name: MAIN_SERVER_URL, value: "http://server:1014" }
+            - { name: DETACH_SERVICE_URL, value: "http://plate-ai:8000" }
+            - { name: PLATE_READER_URL, value: "http://plate-ai:8000" }
+            - { name: SCANNER_ORIGIN, value: "https://{{ .Values.hosts.scanner }}" }
+            - { name: SCANNER_CLIENT_URL, value: "https://{{ .Values.hosts.scanner }}" }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            failureThreshold: 20
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+          resources: {{- toYaml .Values.scannerApi.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: scanner-uploads
+              mountPath: /app/src/config/uploads
+      volumes:
+        - name: scanner-uploads
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: plate-ai
+  labels: {{- include "bgx.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/component: plate-ai
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: plate-ai
+  labels: {{- include "bgx.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: plate-ai
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: plate-ai
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: plate-ai
+          image: "{{ .Values.images.plateAi.repository }}:{{ .Values.images.plateAi.tag }}"
+          imagePullPolicy: {{ .Values.images.plateAi.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - { name: PORT, value: "8000" }
+            - { name: VIDEO_SRC, value: "" }
+            - { name: MAX_FPS, value: "8" }
+            - { name: SCANNER_CLIENT_URL, value: "https://{{ .Values.hosts.scanner }}" }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            failureThreshold: 60
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.plateAi.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

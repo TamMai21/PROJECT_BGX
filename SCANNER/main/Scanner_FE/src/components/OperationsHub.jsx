@@ -36,7 +36,7 @@ const OperationsHub = () => {
 
             <div className="card shadow-sm border-0">
                 <div className="card-body p-0">
-                    {activeTab === 'detect' ? <SmartGateSystem3 serverUrl="http://localhost:8000" /> : <Scan />}
+                    {activeTab === 'detect' ? <SmartGateSystem3 serverUrl={window.location.origin} /> : <Scan />}
                 </div>
             </div>
         </div>
