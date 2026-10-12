@@ -10,6 +10,7 @@ const configCors = (app) => {
     // ]
     const allowedOrigin = [
         process.env.SCANNER_URL,
+        process.env.MANAGER_URL,
         process.env.CLIENT_URL,
         process.env.ADMIN_URL,
         process.env.MOBILE_URL,

@@ -1,25 +1,11 @@
-# AdminVite2 Multi-stage Dockerfile
-FROM node:18-alpine AS builder
-
+FROM node:20-alpine AS builder
 WORKDIR /app
-
-# Copy package files & install dependencies
 COPY package*.json ./
-RUN npm ci || npm install
-
-# Copy source and build
+RUN npm ci
 COPY . .
 RUN npm run build
 
-# Production Stage using lightweight serve
-FROM node:18-alpine AS runner
-
-WORKDIR /app
-
-RUN npm install -g serve
-
-COPY --from=builder /app/dist ./dist
-
-EXPOSE 4000
-
-CMD ["serve", "-s", "dist", "-l", "4000"]
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/dist /usr/share/nginx/html
+EXPOSE 8080

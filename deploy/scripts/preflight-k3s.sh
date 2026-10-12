@@ -23,8 +23,12 @@ check 'nginx IngressClass exists' kubectl get ingressclass nginx
 check 'local-path StorageClass exists' kubectl get storageclass local-path
 check 'Argo CD namespace exists' kubectl get namespace argocd
 check 'Argo CD Application CRD exists' kubectl get crd applications.argoproj.io
-check 'letsencrypt-prod ClusterIssuer is Ready' \
-  kubectl wait clusterissuer/letsencrypt-prod --for=condition=Ready --timeout=10s
+check 'host nginx is active' systemctl is-active --quiet nginx
+check 'certbot is installed' command -v certbot
+check 'ingress-nginx HTTP NodePort 30080 exists' bash -c '
+  kubectl get svc -n ingress-nginx -o go-template='"'"'{{range .items}}{{range .spec.ports}}{{if eq .name "http"}}{{.nodePort}}{{"\n"}}{{end}}{{end}}{{end}}'"'"' | grep -qx 30080
+'
+# Check Host-header HTTP routes on loopback after BGX is deployed.
 
 available_kib="$(df -Pk /var/lib/rancher/k3s 2>/dev/null | awk 'NR==2 {print $4}')"
 if [[ -z "$available_kib" ]]; then

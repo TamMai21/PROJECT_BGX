@@ -30,6 +30,7 @@ jobs:
       matrix:
         include:
           - { name: server, context: Server, file: Server/Dockerfile, build_args: "" }
+          - { name: admin, context: UI/admin, file: UI/admin/Dockerfile, build_args: "" }
           - { name: user, context: UI/user, file: UI/user/Dockerfile, build_args: "" }
           - { name: manager, context: UI/manager, file: UI/manager/Dockerfile, build_args: "" }
           - { name: scanner, context: SCANNER/main/Scanner_FE, file: SCANNER/main/Scanner_FE/Dockerfile, build_args: "REACT_APP_NOTIFICATION_URL=https://employee.smartpark.cellvany.id.vn" }
@@ -67,7 +68,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [server, user, manager, scanner, scanner-api, plate-ai]
+        image: [server, admin, user, manager, scanner, scanner-api, plate-ai]
     steps:
       - uses: docker/login-action@v3
         with:

@@ -1,0 +1,28 @@
+.admin-sub-navbar {
+  background-color: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+
+  .admin-nav-item {
+    transition: all 0.2s ease;
+    font-size: 0.88rem;
+
+    &:hover:not(.btn-primary) {
+      background-color: #f1f5f9;
+      color: #0f172a !important;
+    }
+  }
+
+  .dropdown-toggle::after {
+    display: none !important;
+  }
+
+  .dropdown-menu {
+    min-width: 220px;
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+  }
+
+  .dropdown-item {
+    font-size: 0.86rem;
+    transition: background-color 0.15s ease;
+  }
+}

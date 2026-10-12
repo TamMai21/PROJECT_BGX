@@ -1,5 +1,5 @@
 {{- $root := . -}}
-{{- range $name, $config := dict "user" .Values.images.user "manager" .Values.images.manager "scanner" .Values.images.scanner }}
+{{- range $name, $config := dict "admin" .Values.images.admin "user" .Values.images.user "manager" .Values.images.manager "scanner" .Values.images.scanner }}
 apiVersion: v1
 kind: Service
 metadata:

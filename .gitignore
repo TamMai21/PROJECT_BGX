@@ -40,6 +40,7 @@ build/
 !/core_Vite/**
 !/docs/**
 !/SCANNER/**
+!/UI/admin/**
 !/UI/user/**
 !/UI/manager/**
 
