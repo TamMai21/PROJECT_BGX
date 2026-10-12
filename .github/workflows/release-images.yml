@@ -2,6 +2,9 @@ name: Release production images
 
 on:
   workflow_call:
+    secrets:
+      BGX_PROMOTION_SSH_KEY:
+        required: true
     inputs:
       image_tag:
         required: true
@@ -90,6 +93,7 @@ jobs:
         with:
           ref: prod
           fetch-depth: 0
+          ssh-key: ${{ secrets.BGX_PROMOTION_SSH_KEY }}
       - name: Guard against promoting an older commit
         id: guard
         env:
