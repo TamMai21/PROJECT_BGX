@@ -11,7 +11,7 @@ const employeeDataSchema = new mongoose.Schema({
     role: { type: String, required: true },
     faceImage: {
         imageUrl: { type: String, default: null },     // URL để truy cập ảnh
-        fileName: { type: String, default: null },     // Tên file trong S3
+        fileName: { type: String, default: null },     // Cloudinary public ID
         mimeType: { type: String, default: null },     // MIME type của ảnh (VD: image/jpeg)
         fileSize: { type: Number, default: null },     // Kích thước của file (bytes)
     }

@@ -59,9 +59,17 @@ printing generated values:
 bash deploy/scripts/bootstrap-bgx.sh
 ```
 
-Export optional mail, S3 or plate-recognition variables before running that
-script when those application features are required. Save the generated
-MongoDB password in a password manager. Changing it later
+Export optional mail or plate-recognition variables before running that script
+when those application features are required. Configure Cloudinary credentials
+without changing the other runtime Secret values by running:
+
+```bash
+bash deploy/scripts/configure-cloudinary-bgx.sh
+```
+
+The script prompts for the Cloudinary cloud name and API key, hides the API
+secret, patches only the three Cloudinary fields, then restarts the BGX server.
+Save the generated MongoDB password in a password manager. Changing it later
 does not automatically change the root password already stored inside an
 existing MongoDB PVC.
 
