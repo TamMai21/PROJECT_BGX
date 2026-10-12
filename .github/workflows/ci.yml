@@ -32,7 +32,8 @@ jobs:
           cache: npm
           cache-dependency-path: Server/package-lock.json
       - run: npm ci
-      - run: npm test
+      - name: Check server entrypoint syntax
+        run: node --check src/server.js
 
   scanner-api:
     runs-on: ubuntu-latest

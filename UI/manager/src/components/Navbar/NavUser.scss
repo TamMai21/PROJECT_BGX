@@ -1,0 +1,37 @@
+/* Simple NavUser Styles */
+.navbar-simple {
+  background-color: #f8f9fa !important;
+  border-bottom: 1px solid #e9ecef;
+}
+
+.navbar-simple .nav-link {
+  color: #495057;
+  font-weight: 500;
+}
+
+.navbar-simple .btn {
+  font-weight: 500;
+  border-width: 1px;
+}
+
+.navbar-simple .dropdown-menu {
+  border: none;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.navbar-simple .dropdown-item {
+  padding: 0.5rem 1rem;
+  font-weight: 400;
+}
+
+.navbar-simple .dropdown-item i {
+  width: 20px;
+  text-align: center;
+}
+
+/* Simple responsive */
+@media (max-width: 991.98px) {
+  .navbar-simple {
+    display: none !important;
+  }
+}
