@@ -47,11 +47,11 @@ const VerifyCodeScreen = ({ route, navigation }) => {
         emailUser: email,
       });
   
-      if (res && +res.EC === 1) {
-        Alert.alert('Thành công', res.EM || 'Xác minh thành công');
+      if (res?.ok) {
+        Alert.alert('Thành công', res.message || 'Xác minh thành công');
         navigation.navigate('ForgotChangePassword', { email });
       } else {
-        Alert.alert('Thông báo', res?.EM || 'Mã xác nhận không đúng. Vui lòng thử lại.');
+        Alert.alert('Thông báo', res?.message || 'Mã xác nhận không đúng. Vui lòng thử lại.');
       }
     } catch (e) {
       Alert.alert('Lỗi', 'Không thể kết nối máy chủ');
@@ -66,11 +66,11 @@ const VerifyCodeScreen = ({ route, navigation }) => {
     try {
       setLoading(true);
       const res = await handleSubmitVerifyForgotPwd({ emailUser: email });
-      if (res && +res.EC === 1) {
-        Alert.alert('Thành công', res.EM || 'Mã xác nhận mới đã được gửi.');
+      if (res?.ok) {
+        Alert.alert('Thành công', res.message || 'Mã xác nhận mới đã được gửi.');
         setCountdown(60);
       } else {
-        Alert.alert('Lỗi', res?.EM || 'Gửi lại mã thất bại.');
+        Alert.alert('Lỗi', res?.message || 'Gửi lại mã thất bại.');
       }
     } catch (e) {
       Alert.alert('Lỗi', 'Không thể kết nối máy chủ');

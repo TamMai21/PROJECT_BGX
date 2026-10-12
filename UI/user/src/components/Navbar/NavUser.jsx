@@ -33,6 +33,7 @@ const NavUser = (props) => {
                     <NavDropdown.Item as={Link} to="/user/vehicles" className={currentPath.includes('/vehicles') ? 'active' : ''}><i className="bi bi-card-checklist me-2 text-primary"></i>Phương tiện của tôi</NavDropdown.Item>
                 </NavDropdown>
                 <Link to="/user/parking-packages" className={`nav-sub-item ${isPackagesActive ? 'active' : ''}`}><i className="bi bi-ticket-perforated me-1"></i><span>Gói giữ xe</span></Link>
+                <Link to="/user/support-tickets" className={`nav-sub-item ${currentPath.includes('/support-tickets') ? 'active' : ''}`}><i className="bi bi-headset me-1"></i><span>Phiếu hỗ trợ</span></Link>
             </> :
                 <Link to="/employee/parking-lots" className={`nav-sub-item ${isEmployeeLotsActive ? 'active' : ''}`}><i className="bi bi-p-square me-1"></i><span>Các bãi phụ trách</span></Link>
             }

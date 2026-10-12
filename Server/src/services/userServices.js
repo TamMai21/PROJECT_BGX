@@ -1,10 +1,8 @@
-import db from "../models/index";
+import db from "../data/index";
 import bcrypt from "bcryptjs";
 import { UserDetail } from "../modelsMongo/UserDetail";
 import { HistoryTransaction } from "../modelsMongo/HistoryTransaction";
 import { EmployeeDetail } from "../modelsMongo/EmployeeDetail";
-import { User } from "../models/User";
-import { UserAccount } from "../models/User_Account";
 import { model } from "mongoose";
 import { Op } from "sequelize";
 import moment from "moment";
@@ -24,29 +22,45 @@ const getUserDetail = async (userCode) => {
   let userData = null;
 
   try {
-    const { Op } = db.Sequelize;
+    // 1. Ưu tiên tìm theo rfidCard trước (khi quẹt thẻ RFID)
     user = await db.User.findOne({
       where: { rfidCard: userCode }
     });
 
+    // 2. Nếu không tìm thấy theo rfidCard thì mới tìm theo userCode
     if (!user) {
       user = await db.User.findOne({
         where: { userCode: userCode }
       });
     }
 
+
     if (user) {
       const isEmp = user.userCode && user.userCode.toUpperCase().startsWith("NV");
-      const codeToSearch = user.userCode || userCode;
-      const cardToSearch = user.rfidCard || userCode;
+      const targetModel = isEmp ? EmployeeDetail : UserDetail;
+      const fallbackModel = isEmp ? UserDetail : EmployeeDetail;
 
-      userDetail = isEmp
-        ? await EmployeeDetail.findOne({ $or: [{ userCode: codeToSearch }, { rfidCard: cardToSearch }] })
-        : await UserDetail.findOne({ $or: [{ userCode: codeToSearch }, { rfidCard: cardToSearch }] });
-
+      // 1. Tìm theo exact userCode trước
+      if (user.userCode) {
+        userDetail = await targetModel.findOne({ userCode: user.userCode });
+      }
+      // 2. Nếu không có userDetail theo userCode, tìm theo rfidCard của user
+      if (!userDetail && user.rfidCard) {
+        userDetail = await targetModel.findOne({ rfidCard: user.rfidCard });
+      }
+      // 3. Fallback sang collection còn lại nếu chưa tìm thấy
       if (!userDetail) {
-        userDetail = (await UserDetail.findOne({ $or: [{ userCode: codeToSearch }, { rfidCard: cardToSearch }] })) || 
-                     (await EmployeeDetail.findOne({ $or: [{ userCode: codeToSearch }, { rfidCard: cardToSearch }] }));
+        if (user.userCode) {
+          userDetail = await fallbackModel.findOne({ userCode: user.userCode });
+        }
+        if (!userDetail && user.rfidCard) {
+          userDetail = await fallbackModel.findOne({ rfidCard: user.rfidCard });
+        }
+      }
+      // 4. Nếu vẫn chưa có userDetail, dùng userCode gốc được truyền vào
+      if (!userDetail) {
+        userDetail = await targetModel.findOne({ userCode: userCode }) ||
+                     await targetModel.findOne({ rfidCard: userCode });
       }
     }
 
@@ -559,7 +573,7 @@ const updateEwalletUser = async (data) => {
       }
 
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1014";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
       if (targetUserCode) {
         axios.post(`${notifyServer}/api/notifications`, {
           userId: targetUserCode,
@@ -752,7 +766,7 @@ const transferEwallet = async (data) => {
     // Gửi thông báo chuyển tiền qua Notification API tích hợp trong Server
     try {
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1014";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
       axios.post(`${notifyServer}/api/notifications`, {
         userId: senderId,
         title: "Chuyển tiền thành công!",
@@ -952,7 +966,7 @@ const deductAmount = async ({ userCode, amount }) => {
     // Gửi thông báo trừ tiền gửi xe qua Notification API tích hợp trong Server
     try {
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1014";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
       axios.post(`${notifyServer}/api/notifications`, {
         userId: userCode,
         title: "Thanh toán phí gửi xe",
@@ -984,21 +998,72 @@ const deductAmount = async ({ userCode, amount }) => {
 
 const toggleEwalletSelf = async (data) => {
   try {
-    const { userCode, status } = data || {};
+    const { userCode, status, targetStatus: reqTargetStatus } = data || {};
     if (!userCode) {
       return { EM: "Mã người dùng không hợp lệ", EC: 0, DT: null };
     }
 
-    const targetStatus = status === 'Locked' ? 'Locked' : 'Active';
+    const requestedStatus = status || reqTargetStatus;
+    const targetStatus = requestedStatus === 'Locked' ? 'Locked' : 'Active';
 
-    // Join User → UserAccount → Ewallet (correct relationship)
-    let user = await db.User.findOne({
-      where: { userCode: userCode },
-      include: [{ model: db.UserAccount, include: [{ model: db.Ewallet }] }]
+    // 1. Tìm ví trực tiếp theo userCode trong db.Ewallet
+    let ewallet = await db.Ewallet.findOne({
+      where: { userCode: userCode }
     });
 
-    if (user && user.UserAccount && user.UserAccount.Ewallet) {
-      await user.UserAccount.Ewallet.update({ status: targetStatus, lastTransactionDate: new Date() });
+    // 2. Nếu không thấy, tìm qua db.UserAccount
+    if (!ewallet) {
+      const uAcc = await db.UserAccount.findOne({
+        where: { userCode: userCode },
+        include: [{ model: db.Ewallet }]
+      });
+      if (uAcc && uAcc.Ewallet) {
+        ewallet = uAcc.Ewallet;
+      }
+    }
+
+    // 3. Nếu vẫn không thấy, thử tìm qua db.User
+    if (!ewallet) {
+      let user = await db.User.findOne({
+        where: { userCode: userCode },
+        include: [{ model: db.UserAccount, include: [{ model: db.Ewallet }] }]
+      });
+      if (user && user.UserAccount && user.UserAccount.Ewallet) {
+        ewallet = user.UserAccount.Ewallet;
+      }
+    }
+
+    if (ewallet) {
+      const currentStatus = ewallet.status || 'Active';
+
+      // Nếu ví đang bị Admin khóa (AdminLocked / Disabled), người dùng không thể tự mở khóa
+      if (currentStatus === 'AdminLocked' || currentStatus === 'Disabled') {
+        return {
+          EM: "Ví điện tử của bạn đã bị Quản trị viên (Admin) khóa. Vui lòng liên hệ Admin để được hỗ trợ mở khóa!",
+          EC: -1,
+          DT: null,
+        };
+      }
+
+      await ewallet.update({ status: targetStatus, lastTransactionDate: new Date() });
+
+      // Gửi thông báo tự tạm khóa / mở khóa ví
+      try {
+        const axios = require("axios");
+        const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
+        const isSelfLock = targetStatus === 'Locked';
+        axios.post(`${notifyServer}/api/notifications`, {
+          userId: userCode,
+          title: isSelfLock ? "Đã tạm khóa ví khẩn cấp" : "Đã mở lại ví điện tử",
+          message: isSelfLock
+            ? "Bạn vừa thực hiện tạm khóa ví điện tử khẩn cấp thành công."
+            : "Ví điện tử của bạn đã được mở lại thành công.",
+          type: "wallet",
+        }).catch(err => console.log("Error sending self lock notification:", err?.message));
+      } catch (notifErr) {
+        console.log("Error building self lock notification:", notifErr?.message);
+      }
+
       return {
         EM: `Đã ${targetStatus === 'Locked' ? 'tạm khóa' : 'mở khóa'} ví thành công`,
         EC: 1,

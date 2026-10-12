@@ -11,9 +11,8 @@ const getStationaryId = (userData) => {
 };
 
 const initialState = {
-    isLoading: false,
+    isLoading: true,
     isAuthenticated: false,
-    token: "",
     account: {}, //data cua user,
     userData: {},
     stationaryId: "T"
@@ -28,10 +27,8 @@ export const fetchUserAccount = createAsyncThunk(
             if (response && response.EC === 1) {
                 let groupWithRoles = response.DT.groupWithRoles
                 let userData = response.DT
-                let token = response.DT.access_token
                 let data = {
                     isAuthenticated: true,
-                    token: token,
                     account: { groupWithRoles },
                     userData: userData,
                     isLoading: false
@@ -41,9 +38,11 @@ export const fetchUserAccount = createAsyncThunk(
                 return data
             }
             else {   //ko co nguoi dung
+                localStorage.removeItem("token");
                 return rejectWithValue({ isAuthenticated: false, isLoading: false });
             }
         } catch (error) {
+            localStorage.removeItem("token");
             return rejectWithValue({ isAuthenticated: false, isLoading: false });
         }
     }
@@ -75,14 +74,15 @@ export const userSlice = createSlice({
     reducers: {
         login: (state, action) => {
             state.isAuthenticated = true
-            state.token = action.payload.token
             state.account = action.payload.account
             state.userData = action.payload
             state.isLoading = false
             state.stationaryId = getStationaryId(action.payload)
         },
         logout: (state) => {
-            return initialState; // Reset state về mặc định khi logout
+            localStorage.removeItem("token");
+            sessionStorage.removeItem("token");
+            return { ...initialState, isLoading: false };
         }
     },
     extraReducers: (builder) => {
@@ -93,7 +93,6 @@ export const userSlice = createSlice({
             })
             .addCase(fetchUserAccount.fulfilled, (state, action) => {
                 state.isAuthenticated = action.payload.isAuthenticated
-                state.token = action.payload.token
                 state.account = action.payload.account
                 state.userData = action.payload.userData
                 state.isLoading = false

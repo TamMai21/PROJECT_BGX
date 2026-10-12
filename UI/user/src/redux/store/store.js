@@ -6,7 +6,7 @@ import storage from 'redux-persist/lib/storage';
 const persistConfig = {
     key: 'root',
     storage,
-    blacklist: ["token", "account"],
+    blacklist: ["isLoading", "isAuthenticated", "account", "userData", "adminData"],
 };
 
 const persistedReducer = persistReducer(persistConfig, userReducer);

@@ -59,6 +59,7 @@ const ProfileScreen = ({ navigation }) => {
         {
             title: 'Hỗ trợ',
             items: [
+                { id: 'tickets', title: 'Phiếu hỗ trợ dịch vụ', icon: 'headset', color: '#E91E63', screen: 'SupportTickets' },
                 { id: 'settings', title: 'Cài đặt', icon: 'settings', color: '#FF9800', screen: 'AppSettings' },
                 { id: 'help', title: 'Trợ giúp & Hỗ trợ', icon: 'help-outline', color: '#9C27B0', screen: 'Help' },
                 { id: 'about', title: 'Về ứng dụng', icon: 'info-outline', color: '#607D8B', screen: 'About' },
@@ -77,7 +78,7 @@ const ProfileScreen = ({ navigation }) => {
             let data = await logoutUser();
             await AsyncStorage.clear();
             dispatch(logout());
-            if (data && +data.EC === 1) {
+            if (data?.ok) {
                 Toast.show({ type: 'success', text1: 'Đăng xuất thành công' });
             } else {
                 Toast.show({ type: 'error', text1: 'Đăng xuất thất bại' });

@@ -8,6 +8,7 @@ import { createJWT, verifyToken } from './middleware/jwtConfig'
 import cookieParser from 'cookie-parser'
 import connectMongo from "./config/connectMongo";
 import http from "http";
+import { apiResponseCompatibility } from "./middleware/apiResponse";
 
 const notificationRoutes = require("./routes/notificationRoute");
 const vnpayRoutes = require("./routes/vnpayRoute");
@@ -21,15 +22,9 @@ app.set('trust proxy', 1)
 const port = process.env.PORT || 1000
 const notificationSocketPort = Number(process.env.NOTIFICATION_SOCKET_PORT || 3001)
 const notificationHttpServer = http.createServer()
-const socketAllowedOrigins = [
-    process.env.CLIENT_URL,
-    process.env.ADMIN_URL,
-    'http://localhost:3000',
-    'http://localhost:4000',
-].filter(Boolean)
 const notificationIo = require('socket.io')(notificationHttpServer, {
     cors: {
-        origin: socketAllowedOrigins,
+        origin: '*',
         methods: ['GET', 'POST', 'PUT'],
         credentials: true,
     }
@@ -54,12 +49,13 @@ app.use((req, res, next) => {
     req.io = notificationIo
     next()
 })
+app.use('/api', apiResponseCompatibility)
 app.use('/api/notifications', notificationRoutes)
 app.use('/order', vnpayRoutes)
 
 
 //test connection to db
-connection()
+if (String(process.env.DATA_STORE || 'mongodb').toLowerCase() !== 'mongodb') connection()
 connectMongo()
 
 // Socket.IO vẫn giữ cổng 3001 để tương thích các client realtime hiện tại,

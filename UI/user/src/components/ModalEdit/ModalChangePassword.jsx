@@ -126,11 +126,11 @@ const ModalChangePassword = (props) => {
     const handleConfirmUser = async () => {
         if (isValidInput()) {
             let response = await updatePasswordUser(userData);
-            if (response && +response.EC === 1) {
-                toast.success(response.EM || 'Đổi mật khẩu thành công!');
+            if (response && response.ok) {
+                toast.success(response.message || 'Đổi mật khẩu thành công!');
                 handleCloseModalUser();
             } else {
-                toast.error(response?.EM || 'Đổi mật khẩu thất bại!');
+                toast.error(response?.message || 'Đổi mật khẩu thất bại!');
             }
         }
     };

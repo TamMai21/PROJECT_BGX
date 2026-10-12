@@ -107,7 +107,7 @@ npm --prefix UI/user run dev
 
 Đăng nhập tại [http://localhost:3000](http://localhost:3000), mở biểu tượng chat ở góc màn hình và gửi câu hỏi kiểm tra.
 
-Trên ứng dụng Expo mobile, sau khi đăng nhập nhấn nút robot AI nổi ở góc dưới bên phải, phía trên thanh điều hướng để mở Trợ lý. Mobile dùng chung API và JWT với website, lưu tối đa 30 tin nhắn gần nhất theo từng tài khoản trong `AsyncStorage`, hỗ trợ card dữ liệu, điều hướng nhanh và xác nhận tạo phiếu hỗ trợ. Khi kiểm tra trên điện thoại thật, `API_URL` trong `UI/mobile/.env` phải là IP LAN của máy chạy Backend, không dùng `localhost`.
+Trên ứng dụng Expo mobile, sau khi đăng nhập nhấn nút robot AI nổi ở góc dưới bên phải, phía trên thanh điều hướng để mở Trợ lý. Mobile dùng chung API và cookie HttpOnly với website; JWT không được lưu trong `AsyncStorage`. Ứng dụng lưu tối đa 30 tin nhắn gần nhất theo từng tài khoản trong `AsyncStorage`, hỗ trợ card dữ liệu, điều hướng nhanh và xác nhận tạo phiếu hỗ trợ. Khi kiểm tra trên điện thoại thật, `API_URL` trong `UI/mobile/.env` phải là IP LAN của máy chạy Backend, không dùng `localhost`.
 
 #### 5. Kiểm tra và xử lý lỗi
 

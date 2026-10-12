@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const KEYS = ['API_URL', 'PAYMENT_URL', 'VNPAY_URL', 'NOTIFICATION_URL'];
+const KEYS = ['API_URL', 'PAYMENT_URL', 'VNPAY_URL', 'NOTIFICATION_URL', 'OCR_URL'];
 
 // Dùng JSON.stringify để tự động bọc dấu nháy, escape ký tự đặc biệt (#, xuống dòng, ...)
 // (tránh lỗi dotenv coi # là comment) 

@@ -8,6 +8,8 @@ const { time } = require('console');
 const { type } = require('os');
 const normalizePlate = (str) => (str || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
 const DETACH_SERVICE_URL = process.env.DETACH_SERVICE_URL || 'http://localhost:5000';
+const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'http://localhost:1000';
+const SCANNER_ORIGIN = process.env.SCANNER_ORIGIN || 'http://localhost:8386';
 
 const recognizePlateDetachYolo = async (backImagePath) => {
     if (!backImagePath || !fs.existsSync(backImagePath)) return null;
@@ -109,13 +111,14 @@ const recognizePlate = async (req, res) => {
         // userInfo
         let userInfo = null;
         try {
-            const resUser = await axios.post('http://localhost:1014/api/user/infomation', {
+            const resUser = await axios.post(`${MAIN_SERVER_URL}/api/user/infomation`, {
                 userCode: data?.uid
             }, {
                 headers: {
-                    Origin: 'http://localhost:8386',
+                    Origin: SCANNER_ORIGIN,
                     'Content-Type': 'application/json',
-                    Authorization: req.headers.authorization
+                    Authorization: req.headers.authorization,
+                                Cookie: req.headers.cookie || ''
                 }
             });
             userInfo = resUser?.data?.DT;
@@ -192,11 +195,12 @@ const recognizePlate = async (req, res) => {
                 try {
                     if (rfidUserCode) {
                         // Gọi endpoint mới lấy xe theo userCode của người quẹt thẻ RFID
-                        const vehicleRes = await axios.get(`http://localhost:1014/api/user/vehicles-by-usercode?userCode=${encodeURIComponent(rfidUserCode)}`, {
+                        const vehicleRes = await axios.get(`${MAIN_SERVER_URL}/api/user/vehicles-by-usercode?userCode=${encodeURIComponent(rfidUserCode)}`, {
                             headers: {
-                                Origin: 'http://localhost:8386',
+                                Origin: SCANNER_ORIGIN,
                                 'Content-Type': 'application/json',
-                                Authorization: req.headers.authorization
+                                Authorization: req.headers.authorization,
+                                Cookie: req.headers.cookie || ''
                             }
                         });
                         const vehiclesData = vehicleRes?.data?.DT || [];
@@ -273,14 +277,15 @@ const recognizePlate = async (req, res) => {
                     console.log(`🎫 THÀNH VIÊN ĐÃ ĐĂNG KÝ GÓI GIỮ XE: ${activePkg.packageName || 'Gói xe tháng'} (Hiệu lực đến ${new Date(activePkg.expiresAt).toLocaleDateString('vi-VN')}) ➔ MIỄN PHÍ GỬI XE!`);
                 } else {
                     try {
-                        responseDeduct = await axios.post('http://localhost:1014/api/user/deductEwallet', {
+                        responseDeduct = await axios.post(`${MAIN_SERVER_URL}/api/user/deductEwallet`, {
                             userCode: userInfo?.userCode || data?.uid,
                             amount: 4000
                         }, {
                             headers: {
-                                Origin: 'http://localhost:8386',
+                                Origin: SCANNER_ORIGIN,
                                 'Content-Type': 'application/json',
-                                Authorization: req.headers.authorization
+                                Authorization: req.headers.authorization,
+                                Cookie: req.headers.cookie || ''
                             }
                         });
                         console.log('💰 deductEwallet response:', responseDeduct?.status, JSON.stringify(responseDeduct?.data));
@@ -298,11 +303,12 @@ const recognizePlate = async (req, res) => {
 
                 // Lấy tên bãi đỗ xe từ API theo stationCode/stationId
                 try {
-                    const parkingLotRes = await axios.get(`http://localhost:1014/api/parking-lot/${encodeURIComponent(dataVehicleAndPeople.stationId)}`, {
+                    const parkingLotRes = await axios.get(`${MAIN_SERVER_URL}/api/parking-lot/${encodeURIComponent(dataVehicleAndPeople.stationId)}`, {
                         headers: {
-                            Origin: 'http://localhost:8386',
+                            Origin: SCANNER_ORIGIN,
                             'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
+                            Authorization: req.headers.authorization,
+                                Cookie: req.headers.cookie || ''
                         }
                     });
                     const parkingLot = parkingLotRes?.data?.DT || parkingLotRes?.data;
@@ -317,13 +323,14 @@ const recognizePlate = async (req, res) => {
 
                 // LƯU LỊCH SỬ VÀO
                 try {
-                    await axios.post('http://localhost:1014/api/employee/handleSaveInOutHistory/', {
+                    await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
                         userData: dataVehicleAndPeople
                     }, {
                         headers: {
-                            Origin: 'http://localhost:8386',
+                            Origin: SCANNER_ORIGIN,
                             'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
+                            Authorization: req.headers.authorization,
+                                Cookie: req.headers.cookie || ''
                         }
                     });
                 } catch (err) {
@@ -408,13 +415,14 @@ const recognizePlate = async (req, res) => {
                     // xóa db trong redis vì đã ra
                     await redis.del(resultKey);
                     try {
-                        await axios.post('http://localhost:1014/api/employee/handleSaveInOutHistory/', {
+                        await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
                             userData: dataVehicleAndPeople
                         }, {
                             headers: {
-                                Origin: 'http://localhost:8386',
+                                Origin: SCANNER_ORIGIN,
                                 'Content-Type': 'application/json',
-                                Authorization: req.headers.authorization
+                                Authorization: req.headers.authorization,
+                                Cookie: req.headers.cookie || ''
                             }
                         });
                     } catch (err) {

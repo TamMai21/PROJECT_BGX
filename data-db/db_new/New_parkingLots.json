@@ -1,0 +1,101 @@
+[
+  {
+    "code": "VL",
+    "capacity": 495,
+    "availableSlots": 495,
+    "status": "OPEN",
+    "description": "Bãi xe  nhà V (bên trái)",
+    "legacyParkingLotId": "1",
+    "schemaVersion": 2,
+    "createdAt": "2024-07-09T00:00:00",
+    "updatedAt": "2024-08-20T08:07:21"
+  },
+  {
+    "code": "VR",
+    "capacity": 498,
+    "availableSlots": 498,
+    "status": "OPEN",
+    "description": "Bãi xe nhà V (bên phải)",
+    "legacyParkingLotId": "2",
+    "schemaVersion": 2,
+    "createdAt": "2024-08-01T00:00:00",
+    "updatedAt": "2024-08-13T07:21:19"
+  },
+  {
+    "code": "GL",
+    "capacity": 500,
+    "availableSlots": 500,
+    "status": "OPEN",
+    "description": "Bãi xe trung tâm (bên trái)",
+    "legacyParkingLotId": "3",
+    "schemaVersion": 2,
+    "createdAt": "2024-08-01T00:00:00",
+    "updatedAt": "2024-08-01T00:00:00"
+  },
+  {
+    "code": "GR",
+    "capacity": 500,
+    "availableSlots": 500,
+    "status": "OPEN",
+    "description": "Bãi xe trung tâm (bên phải)",
+    "legacyParkingLotId": "4",
+    "schemaVersion": 2,
+    "createdAt": "2024-08-01T00:00:00",
+    "updatedAt": "2024-08-01T00:00:00"
+  },
+  {
+    "code": "BL",
+    "capacity": 500,
+    "availableSlots": 500,
+    "status": "OPEN",
+    "description": "Bãi xe ở dưới hầm trung tâm (bên trái)",
+    "legacyParkingLotId": "5",
+    "schemaVersion": 2,
+    "createdAt": "2024-08-01T00:00:00",
+    "updatedAt": "2024-08-01T00:00:00"
+  },
+  {
+    "code": "BR",
+    "capacity": 500,
+    "availableSlots": 500,
+    "status": "OPEN",
+    "description": "Bãi xe ở dưới hầm trung tâm (bên phải)",
+    "legacyParkingLotId": "6",
+    "schemaVersion": 2,
+    "createdAt": "2024-08-01T00:00:00",
+    "updatedAt": "2024-08-01T00:00:00"
+  },
+  {
+    "code": "G1L",
+    "capacity": 500,
+    "availableSlots": 500,
+    "status": "OPEN",
+    "description": "Bãi xe ở trên hầm trung tâm (bên trái)",
+    "legacyParkingLotId": "7",
+    "schemaVersion": 2,
+    "createdAt": "2024-08-01T00:00:00",
+    "updatedAt": "2024-08-01T00:00:00"
+  },
+  {
+    "code": "G1R",
+    "capacity": 500,
+    "availableSlots": 500,
+    "status": "OPEN",
+    "description": "Bãi xe ở trên hầm trung tâm (bên phải)",
+    "legacyParkingLotId": "8",
+    "schemaVersion": 2,
+    "createdAt": "2024-08-01T00:00:00",
+    "updatedAt": "2024-08-01T00:00:00"
+  },
+  {
+    "code": "T",
+    "capacity": 2002,
+    "availableSlots": 2002,
+    "status": "OPEN",
+    "description": "Bãi xe sân thượng",
+    "legacyParkingLotId": "9",
+    "schemaVersion": 2,
+    "createdAt": "2024-08-01T00:00:00",
+    "updatedAt": "2025-01-06T03:33:37"
+  }
+]

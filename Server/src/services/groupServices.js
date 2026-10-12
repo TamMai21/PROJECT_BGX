@@ -1,4 +1,4 @@
-import db from '../models/index'
+import db from '../data/index'
 
 const getGroup = async () => {
     try {

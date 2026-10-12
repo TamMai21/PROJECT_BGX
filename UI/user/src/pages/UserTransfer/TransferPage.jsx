@@ -53,8 +53,8 @@ const TransferPage = () => {
       setRecipientError("");
       getDataUser(code)
         .then((res) => {
-          const uData = res?.DT?.userData || res?.data?.DT?.userData || res?.DT || res?.data?.DT;
-          if (res && (res.EC === 1 || res.data?.EC === 1) && uData && (uData.name || uData.userCode)) {
+          const uData = res?.data?.userData || res?.data;
+          if (res && res.ok && uData && (uData.name || uData.userCode)) {
             setRecipientInfo({
               name: uData.name || uData.fullName || "Người dùng IUH",
               userCode: uData.userCode || code,

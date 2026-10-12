@@ -1,11 +1,10 @@
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import axios from '../../customize/axios'
 import { getUserAccount, updateUserBalance, getAllParkingLots, getAllTicketUser } from '../../services/userServices'
+import { toAuthState } from '../../dto/auth'
 
 const initialState = {
     isLoading: false,
     isAuthenticated: false,
-    token: "",
     account: {},
     userData: {},
     parkingLots: [],
@@ -22,18 +21,9 @@ export const fetchUserAccount = createAsyncThunk(
     async (_, { rejectWithValue }) => {
         try {
             let response = await getUserAccount()
-            if (response && response.EC === 1) {
-                let groupWithRoles = response.DT.groupWithRoles
-                let userData = response.DT
-                let token = response.DT.access_token
-                let data = {
-                    isAuthenticated: true,
-                    token: token,
-                    account: { groupWithRoles },
-                    userData: userData,
-                    isLoading: false
-                }
-                return data
+            const authState = toAuthState(response)
+            if (authState) {
+                return authState
             }
             else {
                 return rejectWithValue({ isAuthenticated: false, isLoading: false });
@@ -49,8 +39,8 @@ export const updateBalance = createAsyncThunk(
     async ({ ewalletId, amount }, { rejectWithValue }) => {
         try {
             const response = await updateUserBalance(ewalletId, amount);
-            if (response && response.EC === 1) {
-                return response.DT;
+            if (response?.ok) {
+                return response.data;
             } else {
                 return rejectWithValue('Không thể cập nhật số dư');
             }
@@ -66,8 +56,8 @@ export const fetchParkingLots = createAsyncThunk(
     async (_, { rejectWithValue }) => {
         try {
             const response = await getAllParkingLots();
-            if (response && +response.EC === 1) {
-                return response.DT || [];
+            if (response?.ok) {
+                return response.data || [];
             }
             return rejectWithValue('Failed to fetch parking lots');
         } catch (error) {
@@ -82,8 +72,8 @@ export const fetchUserTickets = createAsyncThunk(
     async (user, { rejectWithValue }) => {
         try {
             const response = await getAllTicketUser(user);
-            if (response && Array.isArray(response.DT)) {
-                return response.DT;
+            if (response && Array.isArray(response.data)) {
+                return response.data;
             }
             return rejectWithValue('Failed to fetch tickets');
         } catch (error) {
@@ -124,9 +114,8 @@ export const userSlice = createSlice({
     reducers: {
         login: (state, action) => {
             state.isAuthenticated = true
-            state.token = action.payload.token
             state.account = action.payload.account
-            state.userData = action.payload
+            state.userData = action.payload.userData
             state.isLoading = false
         },
         logout: (state) => {
@@ -158,7 +147,6 @@ export const userSlice = createSlice({
             })
             .addCase(fetchUserAccount.fulfilled, (state, action) => {
                 state.isAuthenticated = action.payload.isAuthenticated
-                state.token = action.payload.token
                 state.account = action.payload.account
                 state.userData = action.payload.userData
                 state.isLoading = false

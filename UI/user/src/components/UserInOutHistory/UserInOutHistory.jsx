@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
+﻿import React, { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Button } from "react-bootstrap";
 import "./ViewHistory.css";
 import TicketsTable from "./TicketsTable";
-import Pagination from "../Employee/Employee_ManageTicket/Pagination";
+import Pagination from "./Pagination";
 import { toast } from "react-toastify";
 import { findTicketInPeriodOfTime, getAllParkingLots, getAllTicketUser } from "../../services/userServices";
 import { useSelector } from "react-redux";
@@ -26,9 +26,9 @@ const UserInOutHistory = (props) => {
         setLoading(true);
         try {
             const response = await getAllTicketUser(user);
-            if (response && response.DT) {
-                setAllTickets(response.DT);
-                setFilteredTickets(response.DT);
+            if (response && response.data) {
+                setAllTickets(response.data);
+                setFilteredTickets(response.data);
             }
         } catch (error) {
             console.error("Error at fetchTickets in ViewHistory:", error);
@@ -41,8 +41,8 @@ const UserInOutHistory = (props) => {
     const fetchAllParkingLots = async () => {
         try {
             let response = await getAllParkingLots();
-            if (response && +response.EC === 1) {
-                setParkingLotList(response.DT || []);
+            if (response && response.ok) {
+                setParkingLotList(response.data || []);
             }
         } catch (err) {
             console.error("Error fetching parking lots:", err);
@@ -138,8 +138,8 @@ const UserInOutHistory = (props) => {
         setLoading(true);
         try {
             let response = await findTicketInPeriodOfTime({ dateFromFilter, dateToFilter, user, parkingLotFilter });
-            if (response && response.DT) {
-                setFilteredTickets(response.DT);
+            if (response && response.data) {
+                setFilteredTickets(response.data);
                 setCurrentPage(1);
             }
         } catch (error) {

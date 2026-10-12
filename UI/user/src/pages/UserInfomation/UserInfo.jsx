@@ -63,8 +63,8 @@ const UserInfo = () => {
             if (userCodeToFetch) {
                 try {
                     const res = await getDataUser(userCodeToFetch);
-                    if (res && +res.EC === 1 && res.DT) {
-                        merged = { ...merged, ...(res.DT.userData || res.DT) };
+                    if (res && res.ok && res.data) {
+                        merged = { ...merged, ...(res.data.userData || res.data) };
                     }
                 } catch (err) {
                     console.error("Lỗi khi tải thông tin cá nhân:", err);

@@ -48,12 +48,12 @@ const ModalEditUser = (props) => {
 
     const handleLogout = async () => {
         let data = await logoutUser();
-        localStorage.removeItem("jwt");
-        if (data && +data.EC === 1) {
+
+        if (data && data.ok) {
             toast.success('Đã đăng xuất');
             navigate("/login");
         } else {
-            toast.error(data?.EM || 'Đã đăng xuất');
+            toast.error(data?.message || 'Đã đăng xuất');
             navigate("/login");
         }
     };
@@ -136,13 +136,13 @@ const ModalEditUser = (props) => {
 
     const handleConfirmUser = async () => {
         let response = await updateCurrentUser(userData);
-        if (response && +response.EC === 1) {
+        if (response && response.ok) {
             toast.success('Cập nhật thông tin thành công.');
             closeConfirm();
             props.onClose();
             handleLogout();
         } else {
-            toast.error(response?.EM || 'Cập nhật thất bại.');
+            toast.error(response?.message || 'Cập nhật thất bại.');
         }
     };
 

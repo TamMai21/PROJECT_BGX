@@ -158,12 +158,12 @@ function UserRegisterFace() {
                 });
                 resetRegistration();
             } else {
-                throw new Error(response?.data?.message || 'Đăng ký thất bại');
+                throw new Error(response?.message || 'Đăng ký thất bại');
             }
         } catch (error) {
             console.error('Error at submitRegistration:', error);
             setStatus({
-                message: 'Lỗi đăng ký: ' + (error.response?.data?.message || error.message),
+                message: 'Lỗi đăng ký: ' + (error.response?.message || error.message),
                 type: 'error'
             });
         }

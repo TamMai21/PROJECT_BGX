@@ -95,17 +95,17 @@ const ForgetPwd = () => {
     // alert(`me is ${emailUser} and ${userCode}`)
     setIsLoading(true)
     let response = await handleSubmitVerifyForgotPwd({ emailUser })
-    if (response && +response.EC === 1) {
-      toast.success(response.EM)
-      // console.log('responde.DT', response.DT);
-      setUserCode(response.DT)
-      setVerifyCodeFromEmail(response.DT)
+    if (response && response.ok) {
+      toast.success(response.message)
+      // console.log('responde.data', response.data);
+      setUserCode(response.data)
+      setVerifyCodeFromEmail(response.data)
       setShowConfirm(true)
       setIsLoading(false)
       setTimeLeft(120);  // Reset lại thời gian khi gửi mã mới
       setIsReSend(false);  // Ẩn nút gửi lại
     } else {
-      toast.error(response.EM)
+      toast.error(response.message)
       setIsLoading(false)
     }
   }
@@ -113,14 +113,14 @@ const ForgetPwd = () => {
   const handleResendComfirmVerify = async () => {
     setIsReSend(false)
     let response = await handleSubmitVerifyForgotPwd({ emailUser })
-    if (response && +response.EC === 1) {
-      toast.success(response.EM)
-      // console.log('responde.DT', response.DT);
-      setVerifyCodeFromEmail(response.DT)
+    if (response && response.ok) {
+      toast.success(response.message)
+      // console.log('responde.data', response.data);
+      setVerifyCodeFromEmail(response.data)
       setTimeLeft(120);  // Reset lại thời gian khi gửi mã mới
       setIsReSend(false);  // Ẩn nút gửi lại
     } else {
-      toast.error(response.EM)
+      toast.error(response.message)
       toast.error('Có lỗi, vui lòng thử lại')
       setShowConfirm(false)
     }
@@ -129,12 +129,12 @@ const ForgetPwd = () => {
   const handleSubmitVerify = async () => {
     //alert(`verrify is ${verifyInput}`)
     let response = await handleSubmitVerifyCodeForgotPwd({ verifyInput, emailUser })
-    if (response && +response.EC === 1) {
-      toast.success(response.EM)
+    if (response && response.ok) {
+      toast.success(response.message)
       setShowNotifyPasswordChanged(true)
       setShowConfirm(false)
     } else {
-      toast.error(response.EM)
+      toast.error(response.message)
     }
     // if (true) {
     //   setShowConfirm(false);

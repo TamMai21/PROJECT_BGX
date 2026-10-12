@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import io from 'socket.io-client';
 import { NOTIFICATION_URL, API_URL } from '@env';
-import axios from 'axios';
+import api from '../customize/axios';
 import { setUnreadNotificationCount, fetchUserAccount } from '../redux/slice/userSlice';
 import { store } from '../redux/store/store';
 
@@ -17,13 +17,12 @@ const getNotifyServer = () => {
         return NOTIFICATION_URL;
     }
     if (API_URL && API_URL !== 'undefined') {
-        return API_URL.replace(':1014', ':3001');
+        return API_URL.includes(':1014') ? API_URL.replace(':1014', ':3001') : API_URL;
     }
-    return 'http://172.19.200.82:3001';
+    return 'https://smartpark.cellvany.id.vn';
 };
 
 const NOTIFY_SERVER = getNotifyServer();
-const NOTIFY_API_SERVER = (API_URL && API_URL !== 'undefined') ? API_URL : 'http://172.19.200.82:1014';
 
 // Các type thông báo cần reload số dư ví
 const BALANCE_RELATED_TYPES = ['deposit', 'PARKING_IN', 'PARKING_OUT', 'transfer', 'payment', 'withdraw'];
@@ -43,7 +42,7 @@ export const useGlobalSocket = () => {
         // Fetch số thông báo chưa đọc ban đầu
         const fetchInitialUnreadCount = async () => {
             try {
-                const response = await axios.get(`${NOTIFY_API_SERVER}/api/notifications/${userCode}`, { timeout: 5000 });
+                const response = await api.get(`/api/notifications/${userCode}`, { timeout: 5000 });
                 const notifications = response.data || [];
                 const unread = notifications.filter(n => !n.isRead).length;
                 dispatch(setUnreadNotificationCount(unread));
@@ -60,6 +59,7 @@ export const useGlobalSocket = () => {
         let socket = null;
         try {
             socket = io(NOTIFY_SERVER, {
+                withCredentials: true,
                 transports: ['websocket', 'polling'],
                 timeout: 8000,
                 reconnection: true,
@@ -77,7 +77,7 @@ export const useGlobalSocket = () => {
                 console.log('🔔 [GlobalSocket] Nhận thông báo mới:', data?.type, data?.title);
 
                 // Lấy lại count thực tế từ server
-                axios.get(`${NOTIFY_API_SERVER}/api/notifications/${userCode}`, { timeout: 5000 })
+                api.get(`/api/notifications/${userCode}`, { timeout: 5000 })
                     .then(res => {
                         const unread = (res.data || []).filter(n => !n.isRead).length;
                         dispatch(setUnreadNotificationCount(unread));

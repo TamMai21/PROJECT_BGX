@@ -1,0 +1,16 @@
+[{
+  "_id": {
+    "$oid": "663f40bbbcb845c887d41ae3"
+  },
+  "adminCode": "22222222",
+  "cccdId": "123123123123",
+  "adminId": "1",
+  "email": "1fahfik@gmail.com",
+  "phoneNumber": "0123122123",
+  "address": "Quận 1",
+  "dateOfBirth": "2002-01-01T00:00:00.000Z",
+  "faceImage": "null",
+  "gender": "true",
+  "name": "NGUYEN VAN A",
+  "role": "Sinh viên"
+}]

@@ -1,5 +1,5 @@
 import axios from "axios";
-import db from "../models/index";
+import db from "../data/index";
 import userServices from "./userServices";
 import vehicleServices from "./vehicleService";
 const {

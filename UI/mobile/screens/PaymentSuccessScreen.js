@@ -9,8 +9,7 @@ import {
 } from 'react-native';
 import { MaterialIcons, Ionicons } from '@expo/vector-icons';
 import { useDispatch, useSelector } from 'react-redux';
-import axios from 'axios';
-import { API_URL } from '@env';
+import api from '../customize/axios';
 import { fetchUserAccount, updateBalance } from '../redux/slice/userSlice';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -45,8 +44,7 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
         .catch(err => console.log('❌ Error saving active membership:', err));
 
       if (userInfo.userCode) {
-        const apiBaseUrl = API_URL || 'http://192.168.0.252:1014';
-        axios.post(`${apiBaseUrl}/api/user/package/register`, {
+        api.post('/api/user/package/register', {
           userCode: userInfo.userCode,
           packageId: targetPackageId,
           packageName: targetPkgName,
@@ -58,8 +56,7 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
     }
 
     if (userInfo.userCode && type !== 'topup') {
-      const notificationBaseUrl = API_URL || 'http://192.168.0.252:1014';
-      const NOTIFY_API = `${notificationBaseUrl}/api/notifications`;
+      const NOTIFY_API = '/api/notifications';
       const formattedAmount = amount ? amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + 'đ' : '0đ';
       const isMembership = type === 'membership' || packageId;
       const pkgTitleName = route.params?.packageName || description || 'Gói đỗ xe';
@@ -79,22 +76,9 @@ const PaymentSuccessScreen = ({ navigation, route }) => {
         type: type === 'topup' ? "deposit" : isMembership ? "membership" : "wallet"
       };
 
-      axios.post(NOTIFY_API, notiData)
+      api.post(NOTIFY_API, notiData)
         .then(() => console.log('✅ Registration notification sent successfully'))
         .catch(err => console.log('❌ Error sending registration notification:', err?.message));
-
-      if (isMembership) {
-        // Gửi thêm thông báo nhắc nhở gia hạn/sắp hết hạn
-        const reminderNotiData = {
-          userId: userInfo.userCode,
-          title: "⏰ Nhắc nhở gói thành viên sắp hết hạn",
-          message: `Gói đỗ xe ${pkgTitleName} của bạn sắp hết hạn trong vài ngày tới. Vui lòng gia hạn để không bị gián đoạn quyền lợi đỗ xe ưu tiên!`,
-          type: "reminder"
-        };
-        axios.post(NOTIFY_API, reminderNotiData)
-          .then(() => console.log('✅ Expiry reminder notification sent'))
-          .catch(err => console.log('❌ Error sending reminder notification:', err?.message));
-      }
     }
   }, [dispatch, userInfo.userCode]);
 

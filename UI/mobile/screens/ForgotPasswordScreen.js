@@ -35,11 +35,11 @@ const ForgotPasswordScreen = ({ navigation }) => {
     try {
       setLoading(true);
       const res = await handleSubmitVerifyForgotPwd({ emailUser: email });
-      if (res && +res.EC === 1) {
-        Alert.alert('Thành công', res.EM || 'Đã gửi mã xác minh tới email');
+      if (res?.ok) {
+        Alert.alert('Thành công', res.message || 'Đã gửi mã xác minh tới email');
         navigation.navigate('VerifyCode', { email });
       } else {
-        Alert.alert('Lỗi', res?.EM || 'Gửi mã xác minh thất bại');
+        Alert.alert('Lỗi', res?.message || 'Gửi mã xác minh thất bại');
       }
 
     } catch (e) {

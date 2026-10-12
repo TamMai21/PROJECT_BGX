@@ -200,7 +200,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
             return (
                 <View style={styles.packageBadge}>
                     <Text style={styles.packageBadgeText}>
-                        🎫 0 đ ({item.packageName || item.paymentMethod || 'Gói xe thành viên'})
+                        0 đ (Miễn phí gói)
                     </Text>
                 </View>
             );
@@ -288,7 +288,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
                     <>
                         <View style={styles.divider} />
                         {/* Phương thức thanh toán */}
-                        {item.paymentMethod && (
+                        {(item.paymentMethod || item.isPackagePayment) && (
                             <View style={styles.detailRow}>
                                 <View style={styles.detailLeft}>
                                     <MaterialIcons name="credit-card" size={18} color="#757575" />
@@ -296,9 +296,11 @@ const ParkingHistoryScreen = ({ navigation }) => {
                                 </View>
                                 <Text style={[
                                     styles.detailValue,
-                                    item.isPackagePayment && { color: '#2E7D32' }
+                                    item.isPackagePayment && { color: '#2E7D32', fontWeight: '600' }
                                 ]}>
-                                    {item.isPackagePayment ? '🎫 Gói xe thành viên' : item.paymentMethod}
+                                    {item.isPackagePayment
+                                        ? `🎫 ${item.packageName || (item.paymentMethod && item.paymentMethod !== 'Ví điện tử' && item.paymentMethod !== 'Tiền mặt / QR' ? item.paymentMethod : 'Gói xe thành viên')}`
+                                        : item.paymentMethod}
                                 </Text>
                             </View>
                         )}

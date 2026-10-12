@@ -99,7 +99,19 @@ const createSupportTicket = async (req, res) => {
       userCode,
       category,
       description,
+      status: "PENDING",
     });
+    try {
+      const Notification = require("../modelsMongo/Notification");
+      await Notification.create({
+        userId: "ADMIN",
+        title: `Phiếu hỗ trợ mới từ ${userCode}`,
+        message: `Người dùng ${userCode} vừa gửi phiếu hỗ trợ mở khóa ví điện tử: "${description}"`,
+        type: "support"
+      });
+    } catch (notiErr) {
+      console.log("Could not create admin notification:", notiErr.message);
+    }
     await writeAudit({
       userCode,
       eventType: "SUPPORT_TICKET_CREATED",
@@ -142,4 +154,64 @@ const listSupportTickets = async (req, res) => {
   }
 };
 
-export default { chat, createSupportTicket, listSupportTickets };
+const listAllSupportTickets = async (req, res) => {
+  try {
+    const tickets = await SupportTicket.find({})
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    return res.status(200).json({ EC: 1, EM: "Lấy tất cả phiếu hỗ trợ thành công.", DT: tickets });
+  } catch (error) {
+    console.error("List all support tickets error:", error);
+    return res.status(500).json({ EC: -1, EM: "Không thể lấy phiếu hỗ trợ.", DT: [] });
+  }
+};
+
+const updateSupportTicketStatus = async (req, res) => {
+  const { ticketCode, status } = req.body || {};
+  if (!ticketCode || !status) {
+    return res.status(400).json({ EC: -1, EM: "Thiếu mã phiếu hoặc trạng thái mới.", DT: null });
+  }
+  try {
+    const ticket = await SupportTicket.findOneAndUpdate(
+      { ticketCode },
+      { status },
+      { new: true }
+    );
+    if (!ticket) {
+      return res.status(404).json({ EC: -1, EM: "Không tìm thấy phiếu hỗ trợ.", DT: null });
+    }
+    return res.status(200).json({ EC: 1, EM: "Cập nhật trạng thái phiếu hỗ trợ thành công.", DT: ticket });
+  } catch (error) {
+    console.error("Update support ticket status error:", error);
+    return res.status(500).json({ EC: -1, EM: "Không thể cập nhật phiếu hỗ trợ.", DT: null });
+  }
+};
+
+const cancelSupportTicket = async (req, res) => {
+  const userCode = getUserCode(req);
+  const { ticketCode } = req.body || {};
+  if (!userCode) {
+    return res.status(401).json({ EC: -1, EM: "Không xác định được tài khoản đăng nhập.", DT: null });
+  }
+  if (!ticketCode) {
+    return res.status(400).json({ EC: -1, EM: "Thiếu mã phiếu hỗ trợ.", DT: null });
+  }
+  try {
+    const ticket = await SupportTicket.findOneAndUpdate(
+      { ticketCode, userCode, status: { $in: ["PENDING", "OPEN"] } },
+      { status: "CANCELLED" },
+      { new: true }
+    );
+    if (!ticket) {
+      return res.status(404).json({ EC: -1, EM: "Không tìm thấy phiếu hoặc phiếu đã được xử lý.", DT: null });
+    }
+    return res.status(200).json({ EC: 1, EM: "Đã hủy phiếu hỗ trợ thành công.", DT: ticket });
+  } catch (error) {
+    console.error("Cancel support ticket error:", error);
+    return res.status(500).json({ EC: -1, EM: "Không thể hủy phiếu hỗ trợ lúc này.", DT: null });
+  }
+};
+
+export default { chat, createSupportTicket, listSupportTickets, listAllSupportTickets, updateSupportTicketStatus, cancelSupportTicket };
+

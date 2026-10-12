@@ -2,10 +2,11 @@ import React, { useEffect, useState } from 'react';
 import './Login.scss';
 import { Link, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { loginEmployee, loginUser } from '../../services/userServices';
+import { loginUser } from '../../services/userServices';
 import { FaEye, FaEyeSlash } from 'react-icons/fa';
 import { useDispatch, useSelector } from 'react-redux';
 import { login } from '../../redux/slice/userSlice';
+import { toAuthState } from '../../dto/auth.dto';
 import Footer from '../Footer/Footer';
 import logoIUH from '../../image/Logo_IUH.png';
 
@@ -19,7 +20,6 @@ const Login = () => {
     const [showPassword, setShowPassword] = useState(false);
     const [isValidUserCode, setIsValidUserCode] = useState(true);
     const [isValidPassword, setIsValidPassword] = useState(true);
-    const [whoIsLogging, setWhoIsLogging] = useState('Client'); // 'Client' hoặc 'Employee'
 
     const handleLogin = async () => {
         setIsValidUserCode(true);
@@ -37,27 +37,15 @@ const Login = () => {
         }
 
         try {
-            let response = whoIsLogging === 'Client' 
-                ? await loginUser(userCode, password, whoIsLogging) 
-                : await loginEmployee(userCode, password, whoIsLogging);
+            const response = await loginUser(userCode, password, 'Client');
 
-            if (response && +response.EC === 1) {
-                let groupWithRoles = response.DT.groupWithRoles;
-                let userData = response.DT.userData;
-                let token = response.DT.access_token;
-                let data = {
-                    isAuthenticated: true,
-                    token: token,
-                    account: { groupWithRoles },
-                    userData: userData,
-                };
-
-                toast.success(response.EM || 'Đăng nhập thành công!');
-                localStorage.setItem('jwt', token);
-                dispatch(login(data));
-                navigate(whoIsLogging === 'Employee' ? '/employee/parking-lots' : '/');
-            } else if (response && response.EM) {
-                toast.error(response.EM);
+            const authState = toAuthState(response, 'user');
+            if (authState) {
+                toast.success(response.message || response.message || 'Đăng nhập thành công!');
+                dispatch(login(authState));
+                navigate('/');
+            } else if (response?.error || response?.message) {
+                toast.error(response?.error?.message || response.message);
             }
         } catch (err) {
             toast.error('Đăng nhập thất bại. Vui lòng kiểm tra lại kết nối!');
@@ -113,30 +101,8 @@ const Login = () => {
 
                     {/* Form Side */}
                     <div className="col-lg-7 login-form-side">
-                        {/* Role Selection Tabs */}
-                        <div className="role-tabs">
-                            <button
-                                type="button"
-                                className={whoIsLogging === 'Client' ? 'active' : ''}
-                                onClick={() => setWhoIsLogging('Client')}
-                            >
-                                <i className="bi bi-person me-2"></i>
-                                Sinh viên / Người dùng
-                            </button>
-                            <button
-                                type="button"
-                                className={whoIsLogging === 'Employee' ? 'active' : ''}
-                                onClick={() => setWhoIsLogging('Employee')}
-                            >
-                                <i className="bi bi-person-badge me-2"></i>
-                                Nhân viên Bãi xe
-                            </button>
-                        </div>
-
                         <div className="form-title">
-                            <h4>
-                                {whoIsLogging === 'Client' ? 'Đăng nhập Người Dùng' : 'Đăng nhập Nhân Viên'}
-                            </h4>
+                            <h4>Đăng nhập Người dùng</h4>
                             <p>Nhập thông tin tài khoản để truy cập hệ thống bãi xe</p>
                         </div>
 
@@ -148,7 +114,7 @@ const Login = () => {
                                     <input
                                         type="text"
                                         className={isValidUserCode ? '' : 'is-invalid'}
-                                        placeholder={whoIsLogging === 'Client' ? 'Ví dụ: SV0001 hoặc NV0001' : 'Nhập mã nhân viên'}
+                                        placeholder="Ví dụ: 20000000"
                                         value={userCode}
                                         onChange={(e) => setUserCode(e.target.value)}
                                         onKeyDown={handlePressEnter}

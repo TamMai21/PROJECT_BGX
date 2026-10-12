@@ -53,7 +53,6 @@ const NavHeader = () => {
 
   const handleLogout = async () => {
     let data = await logoutUser();
-    localStorage.removeItem("jwt");
     dispatch(logout());
     if (data && +data.EC === 1) {
       toast.success("Đã đăng xuất");

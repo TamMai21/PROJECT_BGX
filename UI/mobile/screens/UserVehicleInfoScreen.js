@@ -41,23 +41,29 @@ export default function UserVehicleInfoScreen() {
   });
 
   const load = useCallback(async () => {
-    if (!user?.userData?.userData?.userCode) {
-      console.log('User code not found:', user?.userData?.userData?.userCode);
+    const userCode =
+      user?.userData?.userData?.userCode ||
+      user?.userData?.userCode ||
+      user?.account?.userCode ||
+      user?.userCode;
+
+    if (!userCode) {
+      console.log('User code not found:', userCode);
       Alert.alert('Lỗi', 'Không tìm thấy mã người dùng (userCode).');
       return;
     }
     try {
       setLoading(true);
-      const response = await getAllVehicles(user?.userData?.userData?.userCode);
-      if (response?.EC === 1) {
-        const vehicles = Array.isArray(response?.DT)
-          ? response.DT
-          : (response?.DT?.vehicles ?? []);
+      const response = await getAllVehicles(userCode);
+      if (response?.ok) {
+        const vehicles = Array.isArray(response?.data)
+          ? response.data
+          : (response?.data?.vehicles ?? []);
         setData({ vehicles: vehicles });
       } else if (Array.isArray(response)) {
         setData({ vehicles: response });
       } else {
-        Alert.alert('Lỗi', response?.EM || 'Không lấy được danh sách phương tiện');
+        Alert.alert('Lỗi', response?.message || 'Không lấy được danh sách phương tiện');
       }
     } catch (e) {
       console.error('getAllVehicles error', e);
@@ -65,7 +71,7 @@ export default function UserVehicleInfoScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user?.userData?.userData?.userCode]);
+  }, [user]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -101,13 +107,13 @@ export default function UserVehicleInfoScreen() {
     try {
       setActionLoading(true);
       const res = await updateVehicle(userCode, vehicleId, editForm);
-      if (res?.EC === 0 || res?.EC === 1 || res?.status === 200 || res?.success) {
+      if (res?.ok) {
         Alert.alert('Thành công', 'Đã cập nhật thông tin phương tiện.');
         setIsEditing(false);
         setSelectedVehicle((prev) => ({ ...prev, ...editForm }));
         load();
       } else {
-        Alert.alert('Lỗi', res?.EM || 'Không thể cập nhật phương tiện.');
+        Alert.alert('Lỗi', res?.message || 'Không thể cập nhật phương tiện.');
       }
     } catch (err) {
       console.error('Update vehicle err', err);
@@ -134,13 +140,13 @@ export default function UserVehicleInfoScreen() {
             try {
               setActionLoading(true);
               const res = await deleteVehicle(userCode, vehicleId);
-              if (res?.EC === 0 || res?.EC === 1 || res?.status === 200 || res?.success) {
+              if (res?.ok) {
                 Alert.alert('Thành công', 'Đã xóa phương tiện.');
                 setSelectedVehicle(null);
                 setIsEditing(false);
                 load();
               } else {
-                Alert.alert('Lỗi', res?.EM || 'Không thể xóa phương tiện.');
+                Alert.alert('Lỗi', res?.message || 'Không thể xóa phương tiện.');
               }
             } catch (err) {
               console.error('Delete vehicle err', err);
@@ -205,7 +211,7 @@ export default function UserVehicleInfoScreen() {
   const makeAbsoluteUrl = (u) => {
     if (!u) return '';
     if (/^http?:\/\//i.test(u)) return u;
-    const BASE = (API_URL && API_URL !== 'undefined') ? API_URL : 'http://192.168.0.252:1014';
+    const BASE = (API_URL && API_URL !== 'undefined') ? API_URL : 'https://smartpark.cellvany.id.vn';
     return `${BASE}${u.startsWith('/') ? '' : '/'}${u}`;
   };
 

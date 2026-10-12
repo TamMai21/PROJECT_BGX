@@ -6,9 +6,8 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { MaterialIcons } from '@expo/vector-icons';
 
 import { useDispatch, useSelector } from 'react-redux';
-import { logout } from '../redux/slice/userSlice';
+import { fetchUserAccount, logout } from '../redux/slice/userSlice';
 import { AUTH_EXPIRED_EVENT } from '../utils/authSession';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 
 import HomePage from '../screens/HomePage';
@@ -46,6 +45,7 @@ import TransferSuccessScreen from '../screens/TransferSuccessScreen';
 import UserRegisterVehicleScreen from '../screens/UserRegisterVehicleScreen';
 import UserVehicleInfoScreen from '../screens/UserVehicleInfoScreen';
 import AIChatScreen from '../screens/AIChatScreen';
+import SupportTicketsScreen from '../screens/SupportTicketsScreen';
 
 const Stack = createStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -114,6 +114,7 @@ const ProfileStackNavigator = () => {
       <Stack.Screen name="AppSettings" component={AppSettingsScreen} />
       <Stack.Screen name="Help" component={HelpScreen} />
       <Stack.Screen name="About" component={AboutScreen} />
+      <Stack.Screen name="SupportTickets" component={SupportTicketsScreen} />
       <Stack.Screen name="UserVehicles" component={UserVehicleInfoScreen} />
       <Stack.Screen name="UserRegisterVehicle" component={UserRegisterVehicleScreen} />
       <Stack.Screen name="PaymentMethods" component={PaymentMethodsScreen} />
@@ -245,12 +246,7 @@ const AppNavigator = ({ promotions, announcements }) => {
     const subscription = DeviceEventEmitter.addListener(AUTH_EXPIRED_EVENT, () => {
       dispatch(logout());
     });
-
-    AsyncStorage.getItem('jwt').then(token => {
-      if (!token || token === 'null' || token === 'undefined') {
-        dispatch(logout());
-      }
-    });
+    dispatch(fetchUserAccount());
 
     return () => subscription.remove();
   }, [dispatch]);
@@ -319,6 +315,7 @@ const AppNavigator = ({ promotions, announcements }) => {
             <Stack.Screen name="ParkingMap" component={ParkingMapScreen} />
             <Stack.Screen name="ParkingHistoryDetail" component={ParkingHistoryDetailScreen} />
             <Stack.Screen name="Membership" component={MembershipScreen} />
+            <Stack.Screen name="SupportTickets" component={SupportTicketsScreen} />
             <Stack.Screen name="UserRegisterVehicle" component={UserRegisterVehicleScreen} options={{ title:'Đăng ký phương tiện' }} />
             <Stack.Screen name="UserVehicles" component={UserVehicleInfoScreen} options={{ title: 'Phương tiện của tôi' }}
             />

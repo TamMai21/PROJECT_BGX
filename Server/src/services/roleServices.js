@@ -1,4 +1,4 @@
-import db from "../models";
+import db from "../data";
 
 const createNewRole = async (roles) => {
     try {

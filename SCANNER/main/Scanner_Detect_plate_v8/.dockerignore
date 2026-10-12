@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.git/
+data/
+web_php_camera/
+README.md
+render.yaml
+requirements.txt
+requirements_render.txt

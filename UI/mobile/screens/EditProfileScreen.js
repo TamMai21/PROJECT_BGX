@@ -63,7 +63,7 @@ const EditProfileScreen = ({ navigation }) => {
 
       setLoading(true);
       const res = await updateCurrentUser(updatedUser);
-      if (res && res.EC === 1) {
+      if (res?.ok) {
         Alert.alert('Thành công', 'Cập nhật thành công.', [
           {
             text: 'OK',
@@ -73,7 +73,7 @@ const EditProfileScreen = ({ navigation }) => {
           }
         ]);
       } else {
-        Alert.alert('Lỗi', res.EM || 'Cập nhật thất bại');
+        Alert.alert('Lỗi', res.message || 'Cập nhật thất bại');
       }
     } catch (err) {
       Alert.alert('Lỗi', 'Đã có lỗi xảy ra khi cập nhật');

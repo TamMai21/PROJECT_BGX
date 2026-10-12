@@ -87,11 +87,13 @@ const handlePaymentUrl = (req, res) => {
   try {
     let rawAmount = req.query.amount || req.body.amount || 10000;
     let amount = typeof rawAmount === 'string' ? parseInt(rawAmount.replace(/\./g, ""), 10) : rawAmount;
+    let userCode = req.query.userCode || req.body.userCode || "";
+    let ewalletId = req.query.ewalletId || req.body.ewalletId || "";
     let orderId = moment(new Date()).format("DDHHmmss");
 
     const host = req.headers.host || "localhost:1014";
     const protocol = req.get("x-forwarded-proto")?.split(",")[0] || req.protocol || "http";
-    const gatewayUrl = `${protocol}://${host}/order/pay_gateway?amount=${amount}&orderId=${orderId}`;
+    const gatewayUrl = `${protocol}://${host}/order/pay_gateway?amount=${amount}&orderId=${orderId}&userCode=${encodeURIComponent(userCode)}&ewalletId=${encodeURIComponent(ewalletId)}`;
 
     const platform = req.query.platform || req.body.platform;
     if (platform === "mobile" || req.headers["accept"]?.includes("application/json")) {
@@ -115,6 +117,8 @@ router.post("/create_payment_url_v2", handlePaymentUrl);
 router.get("/pay_gateway", function (req, res) {
   const amount = parseInt(req.query.amount || 10000, 10);
   const orderId = req.query.orderId || moment(new Date()).format("DDHHmmss");
+  const userCode = req.query.userCode || "";
+  const ewalletId = req.query.ewalletId || "";
   const amountFormatted = amount.toLocaleString("vi-VN");
   const amountInCents = amount * 100;
 
@@ -194,6 +198,8 @@ router.get("/pay_gateway", function (req, res) {
         <input type="hidden" name="vnp_ResponseCode" value="00" />
         <input type="hidden" name="vnp_Amount" value="${amountInCents}" />
         <input type="hidden" name="vnp_TxnRef" value="${orderId}" />
+        <input type="hidden" name="userCode" value="${userCode}" />
+        <input type="hidden" name="ewalletId" value="${ewalletId}" />
         <button type="submit" class="btn-pay">✓ XÁC NHẬN THANH TOÁN VNPAY</button>
       </form>
 
@@ -212,13 +218,29 @@ router.get("/pay_gateway", function (req, res) {
   res.send(html);
 });
 
-router.get("/vnpay_return_gateway", function (req, res) {
+router.get("/vnpay_return_gateway", async function (req, res) {
   const code = req.query.vnp_ResponseCode || req.query.code || "00";
   const rawAmount = req.query.vnp_Amount || req.query.amount || "0";
   const amount = parseInt(rawAmount, 10) / 100;
   const txnRef = req.query.vnp_TxnRef || req.query.orderId || "";
+  const userCode = req.query.userCode || "";
+  const targetEwalletId = req.query.ewalletId || userCode;
 
   const isSuccess = code === "00";
+
+  if (isSuccess && amount > 0 && targetEwalletId) {
+    try {
+      const userServices = require("../services/userServices");
+      await userServices.updateEwalletUser({
+        userEwalletId: targetEwalletId,
+        amount: amount,
+        userCode: userCode,
+      });
+      console.log(`[VNPAY Gateway Direct] Credited ${amount} VNĐ to ewallet ${targetEwalletId}`);
+    } catch (err) {
+      console.error("[VNPAY Gateway Direct] Error crediting balance:", err);
+    }
+  }
 
   const html = `
 <!DOCTYPE html>
@@ -241,8 +263,8 @@ router.get("/vnpay_return_gateway", function (req, res) {
   <div class="card">
     <div class="icon">${isSuccess ? '✅' : '❌'}</div>
     <h2>${isSuccess ? 'Thanh toán thành công!' : 'Giao dịch bị hủy'}</h2>
-    <p>${isSuccess ? 'Hệ thống đang chuyển bạn về trang ví điện tử để cập nhật số dư...' : 'Bạn đã hủy giao dịch thanh toán qua VNPAY.'}</p>
-    <a href="${getClientUrl()}/user/ewalletFund?code=${code}&amount=${rawAmount}&vnp_TxnRef=${txnRef}" class="btn">Quay về ví điện tử</a>
+    <p>${isSuccess ? 'Hệ thống đã cộng số dư vào ví điện tử và đang chuyển bạn về trang cá nhân...' : 'Bạn đã hủy giao dịch thanh toán qua VNPAY.'}</p>
+    <a href="${getClientUrl()}/user/ewalletInfo?deposit=success" class="btn">Quay về ví điện tử</a>
   </div>
   <script>
     setTimeout(function() {
@@ -254,9 +276,9 @@ router.get("/vnpay_return_gateway", function (req, res) {
           txnRef: "${txnRef}"
         }));
       } else {
-        window.location.href = "${getClientUrl()}/user/ewalletFund?code=${code}&amount=${rawAmount}&vnp_TxnRef=${txnRef}";
+        window.location.href = "${getClientUrl()}/user/ewalletInfo?deposit=success";
       }
-    }, 1500);
+    }, 1200);
   </script>
 </body>
 </html>

@@ -4,7 +4,7 @@ import { UserDetail } from '../../modelsMongo/UserDetail'
 import { Admin } from "../../modelsMongo/Admin";
 import axios from 'axios';
 import nodemailer from 'nodemailer'
-import db from "../../models";
+import db from "../../data";
 import { VerifyCode } from '../../modelsMongo/VerifyCode'
 import { createJWT } from '../../middleware/jwtConfig'
 import { getGroupWithRoles } from '../JWTService'

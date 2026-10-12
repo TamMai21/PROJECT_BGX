@@ -8,3 +8,7 @@ export const createSupportTicket = (category, description) =>
 
 export const getSupportTickets = () =>
   axios.get("/api/user/support-tickets");
+
+export const cancelSupportTicket = (ticketCode) =>
+  axios.put("/api/user/support-tickets/cancel", { ticketCode });
+

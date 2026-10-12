@@ -1,12 +1,10 @@
 import React, { useState } from 'react';
-import { View, Text, Image, Pressable, StyleSheet, Alert, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, Image, Pressable, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { MaterialIcons } from '@expo/vector-icons';
+import { OCR_URL } from '@env';
 
-const OCR_BASE_URL =
-  Platform.OS === 'android'
-    ? 'http://localhost:5000'
-    : 'http://localhost:5000';
+const OCR_BASE_URL = OCR_URL || 'https://smartpark.cellvany.id.vn';
 
 export default function UploadVehicleImages({ data, setData }) {
   const [isProcessing, setIsProcessing] = useState(false);

@@ -18,14 +18,7 @@ function App() {
   const dispatch = useDispatch()
 
   useEffect(() => {
-    // Single Sign-On: Check if JWT token was passed in URL from localhost:3000
-    const urlParams = new URLSearchParams(window.location.search);
-    const tokenFromUrl = urlParams.get('token');
-    if (tokenFromUrl) {
-      localStorage.setItem('jwt', tokenFromUrl);
-    }
-
-    let session = sessionStorage.getItem('account')
+let session = sessionStorage.getItem('account')
     if (session) {
       setAccount(JSON.parse(session))
     }

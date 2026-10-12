@@ -8,7 +8,8 @@ const persistConfig = {
     storage: AsyncStorage,
     // Loại trừ những field không cần persist
     blacklist: [
-        "token", 
+        "isAuthenticated",
+        "userData",
         "account",
         "parkingLots",        
         "tickets",            

@@ -1,78 +1,27 @@
 import axios from "axios";
 import { toast } from "react-toastify";
+import { API_V2_MEDIA_TYPE, toApiResponse } from "../dto/apiResponse";
 
 const instance = axios.create({
-  // Empty in production so requests use the current Smart Parking domain.
-  baseURL: import.meta.env.VITE_API_URL || ''
-})
+  baseURL: import.meta.env.VITE_API_URL || '',
+  withCredentials: true,
+  headers: { Accept: API_V2_MEDIA_TYPE },
+});
 
-instance.defaults.withCredentials = true    //cho phép trao đổi cookie giữa client và server
+instance.interceptors.response.use(
+  (response) => toApiResponse(response.data, response.status),
+  (error) => {
+    if (!error.response) return Promise.reject(error);
+    const status = error.response.status || 500;
+    const payload = toApiResponse(error.response.data, status);
 
-// Đặt token trong request interceptor để luôn lấy token mới nhất
-instance.interceptors.request.use((config) => {
-  const token = localStorage.getItem("jwt");
-  if (token && token !== 'null' && token !== 'undefined') {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config
-}, (error) => {
-  return Promise.reject(error)
-})
-
-instance.interceptors.response.use((response) => {
-  //status 2xx
-  return response.data
-}, function (err) {
-  //status outside 2xx
-  const status = err && err.response && err.response.status || 500
-  // console.log('Status is: ', status)
-  switch (status) {
-    // authentication (token related issues)
-    case 401: {
-      if (window.location.pathname !== '/' && window.location.pathname !== '/login' && window.location.pathname !== '/user/forgotPassword') {
-        toast.error('Vui lòng đăng nhập trước.')
-      }
-      //window.location.href = '/login'
-      return err.response.data
+    if (status === 401 && !['/', '/login', '/admin/login', '/user/forgotPassword', '/employee/forgot-password'].includes(window.location.pathname)) {
+      toast.error('Vui lòng đăng nhập trước.');
+    } else if (status === 403) {
+      toast.error('Bạn không có quyền truy cập.');
     }
+    return payload;
+  },
+);
 
-    // forbidden (permission related issues)
-    case 403: {
-      toast.error('Bạn không có quyền truy cập')
-      console.log('unexpected eror 403')
-      return Promise.reject(err);
-    }
-
-    // bad request
-    case 400: {
-      console.log('unexpected eror 400')
-      return Promise.reject(err);
-    }
-
-    // not found
-    case 404: {
-      console.log('unexpected eror 404')
-      return Promise.reject(err);
-    }
-
-    // conflict
-    case 409: {
-      console.log('unexpected eror 409')
-      return Promise.reject(err);
-    }
-
-    // unprocessable
-    case 422: {
-      console.log('unexpected eror')
-      return Promise.reject(err);
-    }
-
-    // generic api error (server related) unexpected
-    default: {
-      console.log('unexpected eror 304', err)
-      return Promise.reject(err);
-    }
-  }
-})
-
-export default instance
+export default instance;

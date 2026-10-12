@@ -66,12 +66,12 @@ const ChangePasswordScreen = ({ navigation, route }) => {
     try {
       setLoading(true);
       const response = await updatePasswordUser({ userCode, oldPassword, password: newPassword });
-      if (response?.EC === 1) {
-        Alert.alert('Thành công', response.EM, [
+      if (response?.ok) {
+        Alert.alert('Thành công', response.message, [
           { text: 'Đăng nhập', onPress: () => navigation.navigate('Login') }
         ]);
       } else {
-        Alert.alert('Lỗi', response?.EM || 'Đã xảy ra lỗi, vui lòng thử lại');
+        Alert.alert('Lỗi', response?.message || 'Đã xảy ra lỗi, vui lòng thử lại');
       }
     } catch (error) {
       Alert.alert('Lỗi', 'Không thể kết nối máy chủ');
