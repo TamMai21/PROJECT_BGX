@@ -27,6 +27,19 @@ if [[ -z "${JWT_SECRET:-}" ]]; then
 fi
 JWT_SECRET="${JWT_SECRET:-$(openssl rand -hex 48)}"
 
+# Preserve Cloudinary credentials when this bootstrap script is rerun for GHCR
+# setup or another namespace task that does not explicitly supply new values.
+for key in CLOUDINARY_CLOUD_NAME CLOUDINARY_API_KEY CLOUDINARY_API_SECRET; do
+  if [[ -z "${!key:-}" ]]; then
+    encoded_value="$(kubectl get secret "$runtime_secret" \
+      --namespace "$namespace" \
+      -o "jsonpath={.data.$key}" 2>/dev/null || true)"
+    if [[ -n "$encoded_value" ]]; then
+      printf -v "$key" '%s' "$(printf '%s' "$encoded_value" | base64 --decode)"
+    fi
+  fi
+done
+
 secret_args=(
   create secret generic "$runtime_secret"
   --namespace "$namespace"
@@ -37,10 +50,9 @@ secret_args=(
   --from-literal=PLATE_RECOGNIZER_API_KEY="${PLATE_RECOGNIZER_API_KEY:-}"
   --from-literal=MAILUSER="${MAILUSER:-}"
   --from-literal=MAILUSER_PASSWORD="${MAILUSER_PASSWORD:-}"
-  --from-literal=BUCKET_NAME="${BUCKET_NAME:-}"
-  --from-literal=BUCKET_REGION="${BUCKET_REGION:-}"
-  --from-literal=ACCESS_KEY="${ACCESS_KEY:-}"
-  --from-literal=SECRET_KEY="${SECRET_KEY:-}"
+  --from-literal=CLOUDINARY_CLOUD_NAME="${CLOUDINARY_CLOUD_NAME:-}"
+  --from-literal=CLOUDINARY_API_KEY="${CLOUDINARY_API_KEY:-}"
+  --from-literal=CLOUDINARY_API_SECRET="${CLOUDINARY_API_SECRET:-}"
   --dry-run=client
   -o yaml
 )

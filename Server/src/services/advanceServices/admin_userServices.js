@@ -14,9 +14,7 @@ import { where } from 'sequelize'
 import xlsx from 'xlsx'
 import path from 'path'
 import { loginAdminAction } from '../loginService'
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
-import { s3 } from '../../config/s3Config'
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { getImageUrl } from '../../config/cloudinaryConfig'
 
 
 
@@ -426,20 +424,13 @@ const getListEmployeesWithPagination = async (page, limit) => {
 
 const getFaceImage = async (fileName) => {
     try {
-        //console.log('fileName at getFaceImage at adminUserServices: ', fileName);
-        const params = {
-            Bucket: process.env.BUCKET_NAME,
-            Key: fileName,
-        };
-        const command = new GetObjectCommand(params);
-        const presignedUrl = await getSignedUrl(s3, command, { expiresIn: 3600 });    //url ảnh hết hạn sau 60p
         return {
             EM: 'get image successfully',
             EC: 1,
-            DT: presignedUrl
+            DT: getImageUrl(fileName)
         };
     } catch (error) {
-        console.log('Error when generating presigned URL at getFaceImage at adminUserServices: ', error);
+        console.log('Error when generating Cloudinary URL at getFaceImage at adminUserServices: ', error.message);
         return {
             EM: 'Error when generating url image',
             EC: -1,

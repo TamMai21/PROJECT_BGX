@@ -3,8 +3,7 @@ import adminUserServices from '../services/advanceServices/admin_userServices'
 // import adminEmployeeServices from '../services/advanceServices/admin_employeeServices'
 import adminParkingLotServices from '../services/advanceServices/admin_parkingLotServices'
 require("dotenv").config()
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
-import { s3 } from '../config/s3Config'
+import { uploadImage } from '../config/cloudinaryConfig'
 import CryptoJS from 'crypto-js'
 import sharp from 'sharp'
 
@@ -183,25 +182,21 @@ const adminAddUser = async (req, res) => {
         //console.log('req: ', req.body);
         const { userCode, name, gender, phoneNumber, email, accountPassword } = req.body;
         const faceImage = req.file; // avatar
-        if (faceImage) {
-            // console.log('has a faceImage. ', faceImage);
+        if (!faceImage) {
+            return res.status(400).json({ EM: 'Face image is required', EC: -1, DT: [] })
         }
 
-        const imageBuffer = await sharp(req.file.buffer).resize({ height: 227, width: 152, fit: "contain" }).toBuffer()
+        const imageBuffer = await sharp(faceImage.buffer).resize({ height: 227, width: 152, fit: "contain" }).toBuffer()
         const imageName = randomName()
-
-        const params = {
-            Bucket: process.env.BUCKET_NAME,
-            Key: imageName,
-            Body: imageBuffer,
-            ContentType: req.file.mimetype
-        };
+        let uploadedImage;
 
         try {
-            const command = new PutObjectCommand(params)
-            await s3.send(command)
+            uploadedImage = await uploadImage(imageBuffer, {
+                public_id: `bgx-avatar-${imageName}`,
+                overwrite: false,
+            })
         } catch (error) {
-            console.log('Error when transporting image to S3 Bucket');
+            console.log('Error when uploading image to Cloudinary');
             return res.status(500).json({
                 EM: 'Lỗi không xác định',
                 EC: -1,
@@ -209,8 +204,8 @@ const adminAddUser = async (req, res) => {
             })
         }
         const faceImageInfo = {
-            imageUrl: `https://${process.env.BUCKET_NAME}.s3.amazonaws.com/${imageName}`,
-            fileName: faceImage.originalname,
+            imageUrl: uploadedImage.secure_url,
+            fileName: uploadedImage.public_id,
             mimeType: faceImage.mimetype,
         }
         const userData = {
@@ -222,7 +217,6 @@ const adminAddUser = async (req, res) => {
             accountPassword,
             faceImageInfo,
         };
-        console.log('userData in controller: ', userData);
         let response = await adminUserServices.createNewUser(userData)
         if (response) {
             return res.status(200).json({

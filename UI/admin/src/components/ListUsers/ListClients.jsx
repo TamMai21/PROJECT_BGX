@@ -538,17 +538,18 @@ const ListClients = (props) => {
 
     const fetchImageUser = async (faceAvatarFileName) => {
         let response = await fetchAvatarUser(faceAvatarFileName)
-        console.log('response at fetchImageUser: ', response);
+        return response?.data?.DT || null
     }
 
 
     //action: show detail, edit, delete
     const handleShowDetailModal = async (data) => {
         let dataDetailModal = await fetchDataUser(data.userCode)
-        console.log('data in detail modal: ', dataDetailModal, ' image in detail: ', dataDetailModal.faceImage.imageUrl);
         setShowDetailModal(true)
-        let imageUser = await fetchImageUser(dataDetailModal.faceImage.fileName)
-        setFaceImageView(imageUser)
+        const imagePublicId = dataDetailModal?.faceImage?.fileName
+        const imageUrl = dataDetailModal?.faceImage?.imageUrl
+            || (imagePublicId ? await fetchImageUser(imagePublicId) : null)
+        setFaceImageView(imageUrl || null)
     }
 
     const handleShowDeleteModal = async (data) => {

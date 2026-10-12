@@ -50,7 +50,7 @@ const fetchUser = (userCode, page, limit) => {
 
 const fetchAvatarUser = (fileName) => {
     try {
-        return axios.get(`/api/admin/user/getAvatar/${fileName}`)
+        return axios.get(`/api/admin/user/getAvatar/${encodeURIComponent(fileName)}`)
     } catch (error) {
         console.log('Error when fetching avatar user in adminServices: ', error);
     }
