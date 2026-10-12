@@ -1,16 +1,16 @@
 images:
   server:
-    tag: prod
+    tag: 6c8cd0b9287414ab40202373e25356ce33936abd
   user:
-    tag: prod
+    tag: 6c8cd0b9287414ab40202373e25356ce33936abd
   manager:
-    tag: prod
+    tag: 6c8cd0b9287414ab40202373e25356ce33936abd
   scanner:
-    tag: prod
+    tag: 6c8cd0b9287414ab40202373e25356ce33936abd
   scannerApi:
-    tag: prod
+    tag: 6c8cd0b9287414ab40202373e25356ce33936abd
   plateAi:
-    tag: prod
+    tag: 6c8cd0b9287414ab40202373e25356ce33936abd
 
 # Production hostnames and TLS issuer. Change these before the first release
 # if the VPS uses another domain or ClusterIssuer.
