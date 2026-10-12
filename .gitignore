@@ -27,5 +27,67 @@ build/
 **/.venv/
 **/venv/
 
-note.md
-guide.md
+# Keep directories traversable, but ignore every file unless explicitly
+# allowed below.
+*
+!*/
+!/.gitignore
+
+# Source/document directories that remain versioned.
+!/Server/**
+!/tai-lieu/**
+!/core_Vite/**
+!/docs/**
+!/SCANNER/**
+
+# Server runtime backups and tests are not versioned.
+/Server/**/backup/
+/Server/**/backups/
+/Server/**/test/
+/Server/**/tests/
+
+# Exclude the legacy scanner implementation.
+/SCANNER/main-cu/
+
+# Keep Docker build/deployment files wherever they are located.
+!**/Dockerfile
+!**/Dockerfile.*
+!**/.dockerignore
+!**/docker-compose*.yml
+!**/docker-compose*.yaml
+
+# Keep Excel workbooks.
+!**/*.xlsx
+
+# Ignore ordinary text files, but keep Python dependency manifests.
+*.txt
+!**/requirements.txt
+!**/requirements-*.txt
+!**/requirement.txt
+!**/requirement-*.txt
+
+# Never version local secrets or generated dependencies/artifacts, including
+# those located inside an allowed source directory.
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules/
+**/venv/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/dist/
+**/build/
+**/.cache/
+**/*.log
+**/*.tmp
+**/*.swp
+**/.DS_Store
+**/Thumbs.db
+
+# Local working notes.
+/note.md
+/guide.md
