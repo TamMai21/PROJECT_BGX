@@ -90,3 +90,4 @@ build/
 /note.md
 /guide.md
 !/UI/mobile/**
+!/deploy/**
