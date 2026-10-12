@@ -7,9 +7,8 @@ import { haandleGetParkingLotInfo } from '../../services/employeeServices';
 import { toast } from 'react-toastify';
 import { announceVehicleStatus } from '../../util/vehicleAudio';
 
-// The browser camera (left) and OpenCV/YOLO camera (right) are independent.
-// OpenCV source 0 is the computer's built-in camera.
-const YOLO_CAMERA_SOURCE = '0';
+// Production runs YOLO on the VPS, while camera frames come from this browser.
+const YOLO_CAMERA_SOURCE = 'browser';
 const isDroidCam = (camera) => /droid\s*cam/i.test(camera?.label || '');
 const findPreferredDroidCam = (cameras) =>
     cameras.find(camera => /droid\s*cam\s*video/i.test(camera?.label || '')) ||
@@ -794,7 +793,7 @@ export default function SmartGateSystem({
             }, 500);
         }
 
-        // This selector controls only the local camera. YOLO keeps source 0.
+        // This selector controls the browser camera whose frames are sent to YOLO.
     }, [isLocalStreaming, stopLocalStream, startLocalCamera]);
 
     useEffect(() => {

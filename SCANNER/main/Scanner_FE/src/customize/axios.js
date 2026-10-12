@@ -2,7 +2,7 @@ import axios from "axios";
 import { toast } from "react-toastify";
 
 const instance = axios.create({
-    baseURL: process.env.REACT_APP_MAIN_API_URL || "http://localhost:1000",
+    baseURL: process.env.REACT_APP_MAIN_API_URL || "",
     withCredentials: true,
 });
 

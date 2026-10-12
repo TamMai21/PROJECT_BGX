@@ -1,9 +1,5 @@
 node_modules
-npm-debug.log*
-.git
-.gitignore
-.env
 dist
-.vscode
-.idea
-README.md
+build
+.env*
+*.log

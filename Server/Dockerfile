@@ -1,38 +1,24 @@
-# Server/Dockerfile
-FROM node:18-slim
+FROM node:20-bookworm-slim
 
 WORKDIR /app
 
-# Install system dependencies (build tools, python3, mariadb client, libvips for sharp)
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    ca-certificates \
-    build-essential \
-    python3 \
-    mariadb-client \
-    g++ \
-    make \
-    libvips-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY wait-for-it.sh /wait-for-it.sh
-RUN sed -i 's/\r$//' /wait-for-it.sh && chmod +x /wait-for-it.sh
-
-RUN npm install -g @babel/node @babel/core sequelize-cli
+      ca-certificates build-essential python3 g++ make libvips-dev && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
-
 RUN npm config set fetch-timeout 600000 && \
     npm config set fetch-retries 5 && \
-    npm install
+    npm ci --omit=dev
 
 COPY . .
+COPY wait-for-it.sh /wait-for-it.sh
+RUN sed -i 's/\r$//' /wait-for-it.sh start.sh && \
+    chmod +x /wait-for-it.sh start.sh && \
+    mkdir -p /app/uploads && \
+    chown -R node:node /app
 
-COPY init/init.sql /app/init/init.sql
-
+USER node
 EXPOSE 1014 3001
-
-COPY start.sh ./
-RUN sed -i 's/\r$//' start.sh && chmod +x start.sh
-
 CMD ["./start.sh"]

@@ -1,0 +1,82 @@
+nameOverride: ""
+fullnameOverride: ""
+
+imagePullSecrets: []
+runtimeSecretName: bgx-runtime
+
+images:
+  server:
+    repository: ghcr.io/tammai21/project-bgx-server
+    tag: latest
+    pullPolicy: IfNotPresent
+  user:
+    repository: ghcr.io/tammai21/project-bgx-user
+    tag: latest
+    pullPolicy: IfNotPresent
+  manager:
+    repository: ghcr.io/tammai21/project-bgx-manager
+    tag: latest
+    pullPolicy: IfNotPresent
+  scanner:
+    repository: ghcr.io/tammai21/project-bgx-scanner
+    tag: latest
+    pullPolicy: IfNotPresent
+  scannerApi:
+    repository: ghcr.io/tammai21/project-bgx-scanner-api
+    tag: latest
+    pullPolicy: IfNotPresent
+  plateAi:
+    repository: ghcr.io/tammai21/project-bgx-plate-ai
+    tag: latest
+    pullPolicy: IfNotPresent
+
+hosts:
+  user: smartpark.cellvany.id.vn
+  manager: employee.smartpark.cellvany.id.vn
+  scanner: scanner.smartpark.cellvany.id.vn
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations: {}
+  tls:
+    enabled: true
+    clusterIssuer: letsencrypt-prod
+    secretName: bgx-tls
+
+mongodb:
+  image: mongo:7.0
+  database: DatabaseParking2
+  storageClassName: local-path
+  storage: 8Gi
+  resources:
+    requests: { cpu: 100m, memory: 384Mi }
+    limits: { cpu: 750m, memory: 1Gi }
+
+redis:
+  image: redis:7-alpine
+  resources:
+    requests: { cpu: 25m, memory: 48Mi }
+    limits: { cpu: 250m, memory: 192Mi }
+
+server:
+  uploadsStorageClassName: local-path
+  uploadsStorage: 2Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 750m, memory: 768Mi }
+
+frontends:
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+scannerApi:
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+plateAi:
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "2", memory: 2304Mi }

@@ -32,6 +32,7 @@ build/
 *
 !*/
 !/.gitignore
+!/.gitattributes
 
 # Source/document directories that remain versioned.
 !/Server/**
@@ -90,4 +91,12 @@ build/
 /note.md
 /guide.md
 !/UI/mobile/**
+!/UI/user/nginx.conf
+!/UI/manager/nginx.conf
 !/deploy/**
+!/.github/**
+
+# Runtime data belongs on persistent volumes, not in Git.
+/Server/uploads/**
+/SCANNER/main/Scanner_BE/src/config/uploads/**
+/SCANNER/main/Scanner_auto_detect/result/**

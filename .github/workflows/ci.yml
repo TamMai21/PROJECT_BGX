@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, prod]
+    paths-ignore:
+      - 'deploy/helm/bgx/values-production.yaml'
+      - 'deploy/argocd/**'
+      - '**/*.md'
+  pull_request:
+    branches: [develop, prod]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bgx-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Server/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  scanner-api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: SCANNER/main/Scanner_BE
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: SCANNER/main/Scanner_BE/package-lock.json
+      - run: npm ci
+      - run: node --check src/server.js
+
+  frontend:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: user, path: UI/user }
+          - { name: manager, path: UI/manager }
+          - { name: scanner, path: SCANNER/main/Scanner_FE }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: ${{ matrix.path }}/package-lock.json
+      - run: npm ci
+        working-directory: ${{ matrix.path }}
+      - run: npm run build
+        if: matrix.name != 'scanner'
+        working-directory: ${{ matrix.path }}
+      - run: CI=false npm run build
+        if: matrix.name == 'scanner'
+        working-directory: ${{ matrix.path }}
+
+  plate-ai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m compileall -q SCANNER/main/Scanner_auto_detect SCANNER/main/Scanner_Detect_plate_v8/src
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: UI/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: UI/mobile/package-lock.json
+      - run: npm ci
+      - run: cp .env.example .env
+      - run: npx expo export --platform android --output-dir /tmp/bgx-mobile-bundle
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint deploy/helm/bgx -f deploy/helm/bgx/values-production.yaml
+      - run: helm template bgx deploy/helm/bgx --namespace bgx -f deploy/helm/bgx/values-production.yaml > /tmp/bgx.yaml
+
+  release-images:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/prod'
+    needs: [server, scanner-api, frontend, plate-ai, mobile, helm]
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/release-images.yml
+    with:
+      image_tag: ${{ github.sha }}
+    secrets: inherit

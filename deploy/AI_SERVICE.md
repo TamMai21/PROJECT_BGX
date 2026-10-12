@@ -1,3 +1,8 @@
+# LEGACY Docker Compose AI notes — do not use on the production VPS
+
+The K3s production deployment runs `plate-ai` from the Helm chart at
+`deploy/helm/bgx`; it does not use the Compose profile documented below.
+
 # License plate AI service
 
 The Node server calls the Python FastAPI service over the private Docker network. It no longer starts a Python process for every request.

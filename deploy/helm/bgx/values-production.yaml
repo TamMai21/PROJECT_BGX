@@ -1,0 +1,27 @@
+images:
+  server:
+    tag: prod
+  user:
+    tag: prod
+  manager:
+    tag: prod
+  scanner:
+    tag: prod
+  scannerApi:
+    tag: prod
+  plateAi:
+    tag: prod
+
+# Production hostnames and TLS issuer. Change these before the first release
+# if the VPS uses another domain or ClusterIssuer.
+hosts:
+  user: smartpark.cellvany.id.vn
+  manager: employee.smartpark.cellvany.id.vn
+  scanner: scanner.smartpark.cellvany.id.vn
+
+ingress:
+  className: nginx
+  tls:
+    enabled: true
+    clusterIssuer: letsencrypt-prod
+    secretName: bgx-tls

@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: server
+  labels: {{- include "bgx.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/component: server
+  ports:
+    - name: http
+      port: 1014
+      targetPort: http
+    - name: socket
+      port: 3001
+      targetPort: socket
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: server
+  labels: {{- include "bgx.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: server
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: server
+          image: "{{ .Values.images.server.repository }}:{{ .Values.images.server.tag }}"
+          imagePullPolicy: {{ .Values.images.server.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 1014
+            - name: socket
+              containerPort: 3001
+          envFrom:
+            - secretRef:
+                name: {{ .Values.runtimeSecretName }}
+          env:
+            - { name: NODE_ENV, value: production }
+            - { name: PORT, value: "1014" }
+            - { name: NOTIFICATION_SOCKET_PORT, value: "3001" }
+            - { name: DATA_STORE, value: mongodb }
+            - { name: MONGO_HOST, value: mongodb }
+            - { name: MONGO_PORT, value: "27017" }
+            - { name: MONGO_DATABASE, value: {{ .Values.mongodb.database | quote }} }
+            - { name: REDIS_HOST, value: redis }
+            - { name: REDIS_PORT, value: "6379" }
+            - { name: CLIENT_URL, value: "https://{{ .Values.hosts.user }}" }
+            - { name: ADMIN_URL, value: "https://{{ .Values.hosts.manager }}" }
+            - { name: SCANNER_URL, value: "https://{{ .Values.hosts.scanner }}" }
+            - { name: NOTIFICATION_API_URL, value: "http://server:1014" }
+            - { name: OLLAMA_ENABLED, value: "false" }
+            - { name: PLATE_AI_ENABLED, value: "true" }
+            - { name: PLATE_AI_URL, value: "http://plate-ai:8000" }
+            - { name: PLATE_AI_TIMEOUT_MS, value: "60000" }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+          resources: {{- toYaml .Values.server.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: uploads
+              mountPath: /app/uploads
+      volumes:
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: server-uploads

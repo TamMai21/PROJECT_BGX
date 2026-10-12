@@ -1,0 +1,72 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "bgx.fullname" . }}
+  labels: {{- include "bgx.labels" . | nindent 4 }}
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if and .Values.ingress.tls.enabled .Values.ingress.tls.clusterIssuer }}
+    cert-manager.io/cluster-issuer: {{ .Values.ingress.tls.clusterIssuer | quote }}
+    {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .Values.hosts.user }}
+        - {{ .Values.hosts.manager }}
+        - {{ .Values.hosts.scanner }}
+      secretName: {{ .Values.ingress.tls.secretName }}
+  {{- end }}
+  rules:
+    {{- range $host, $frontend := dict .Values.hosts.user "user" .Values.hosts.manager "manager" }}
+    - host: {{ $host }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: server, port: { number: 1014 } } }
+          - path: /order
+            pathType: Prefix
+            backend: { service: { name: server, port: { number: 1014 } } }
+          - path: /uploads
+            pathType: Prefix
+            backend: { service: { name: server, port: { number: 1014 } } }
+          - path: /socket.io
+            pathType: Prefix
+            backend: { service: { name: server, port: { number: 3001 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ $frontend }}, port: { number: 80 } } }
+    {{- end }}
+    - host: {{ .Values.hosts.scanner }}
+      http:
+        paths:
+          - path: /scanner-api
+            pathType: Prefix
+            backend: { service: { name: scanner-api, port: { number: 8386 } } }
+          - path: /api
+            pathType: Prefix
+            backend: { service: { name: server, port: { number: 1014 } } }
+          - path: /order
+            pathType: Prefix
+            backend: { service: { name: server, port: { number: 1014 } } }
+          - path: /uploads
+            pathType: Prefix
+            backend: { service: { name: server, port: { number: 1014 } } }
+          - path: /socket.io
+            pathType: Prefix
+            backend: { service: { name: plate-ai, port: { number: 8000 } } }
+          - path: /detect
+            pathType: Prefix
+            backend: { service: { name: plate-ai, port: { number: 8000 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: scanner, port: { number: 80 } } }
+{{- end }}

@@ -1,22 +1,19 @@
-# SCANNER/main/Scanner_FE Multi-stage Dockerfile
-FROM node:18-alpine AS builder
-
+FROM node:20-alpine AS builder
 WORKDIR /app
-
 COPY package*.json ./
-RUN npm ci || npm install
-
+RUN npm ci
 COPY . .
+ARG REACT_APP_MAIN_API_URL=
+ARG REACT_APP_SCANNER_API_URL=/scanner-api
+ARG REACT_APP_AUTO_API_URL=/scanner-api
+ARG REACT_APP_NOTIFICATION_URL=
+ENV REACT_APP_MAIN_API_URL=$REACT_APP_MAIN_API_URL \
+    REACT_APP_SCANNER_API_URL=$REACT_APP_SCANNER_API_URL \
+    REACT_APP_AUTO_API_URL=$REACT_APP_AUTO_API_URL \
+    REACT_APP_NOTIFICATION_URL=$REACT_APP_NOTIFICATION_URL
 RUN npm run build
 
-FROM node:18-alpine AS runner
-
-WORKDIR /app
-
-RUN npm install -g serve
-
-COPY --from=builder /app/build ./build
-
-EXPOSE 3002
-
-CMD ["serve", "-s", "build", "-l", "3002"]
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/build /usr/share/nginx/html
+EXPOSE 8080

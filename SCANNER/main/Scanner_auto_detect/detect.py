@@ -82,7 +82,7 @@ def get_default_camera():
 @dataclass
 class StreamConfig:
     model_path: str = os.getenv("YOLO_MODEL", "yolov8n.pt")
-    default_source: str = os.getenv("VIDEO_SRC", get_default_camera())
+    default_source: str = os.getenv("VIDEO_SRC") or "browser"
     conf_threshold: float = float(os.getenv("CONF_THRES", "0.4")) # 0.25 m ac dinh
     iou_threshold: float = float(os.getenv("IOU_THRES", "0.45"))
     max_fps: int = int(os.getenv("MAX_FPS", "25"))
@@ -126,7 +126,10 @@ CORS(
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "secret-stream-key")
 socketio = SocketIO(
     app,
-    cors_allowed_origins=["http://localhost:3002", "http://127.0.0.1:3002"],
+    cors_allowed_origins=os.getenv(
+        "SCANNER_CLIENT_URL",
+        "http://localhost:3002,http://127.0.0.1:3002",
+    ).split(","),
     async_mode="threading",
     ping_timeout=60,
     ping_interval=25,
@@ -480,6 +483,13 @@ class WorkerManager:
 
 worker_manager = WorkerManager()
 
+# Browser mode is required in production because a remote VPS has no access to
+# the webcam attached to an employee's computer. A lightweight StreamWorker
+# instance is reused only for inference state and arrival cooldown; it never
+# opens a local VideoCapture device.
+_browser_processors: Dict[str, StreamWorker] = {}
+_browser_processors_lock = threading.RLock()
+
 # -----------------------
 # Socket Events
 # -----------------------
@@ -521,6 +531,65 @@ def on_license_plate_capture(data: Optional[Dict[str, Any]] = None):
     except Exception as e:
         emit(Events.ERROR, {"msg": f"capture error: {e}"})
 
+@socketio.on("client_frame")
+def on_client_frame(data: Optional[Dict[str, Any]] = None):
+    """Process a webcam frame uploaded by the authenticated scanner browser."""
+    if not data or not isinstance(data, dict):
+        emit(Events.ERROR, {"msg": "invalid frame payload"})
+        return
+
+    room_id = str(data.get("room_id") or "").strip()
+    encoded = data.get("image")
+    if not room_id or not isinstance(encoded, str):
+        emit(Events.ERROR, {"msg": "room_id and image are required"})
+        return
+
+    try:
+        if "," in encoded:
+            encoded = encoded.split(",", 1)[1]
+        raw = base64.b64decode(encoded, validate=True)
+        frame = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            raise ValueError("cannot decode browser frame")
+
+        # Return the frame for the server-preview panel.
+        preview = cv2.resize(frame, (config.frame_width, config.frame_height))
+        ok, buffer = cv2.imencode(
+            ".jpg", preview,
+            [int(cv2.IMWRITE_JPEG_QUALITY), config.jpeg_quality],
+        )
+        if ok:
+            socketio.emit(
+                Events.FRAME,
+                {"image": base64.b64encode(buffer).decode("utf-8")},
+                room=room_id,
+            )
+
+        with _browser_processors_lock:
+            processor = _browser_processors.get(room_id)
+            if processor is None:
+                processor = StreamWorker("browser", room_id)
+                _browser_processors[room_id] = processor
+
+        now = time.time()
+        with processor._infer_lock:
+            can_infer = (
+                not processor._is_inferring
+                and now - processor._last_infer_time >= 0.20
+            )
+            if can_infer:
+                processor._is_inferring = True
+
+        if can_infer:
+            threading.Thread(
+                target=processor._run_yolo_async,
+                args=(frame.copy(),),
+                daemon=True,
+            ).start()
+    except Exception as exc:
+        logger.warning("Invalid browser frame for room %s: %s", room_id, exc)
+        emit(Events.ERROR, {"msg": str(exc), "room_id": room_id})
+
 @socketio.on("start_stream")
 def on_start_stream(data: Optional[Dict[str, Any]] = None):
     if not data or not isinstance(data, dict):
@@ -538,6 +607,17 @@ def on_start_stream(data: Optional[Dict[str, Any]] = None):
     
     join_room(room_id)
     logger.info(f"Auto-joined room: {room_id}")
+
+    if str(source).lower() == "browser":
+        with _browser_processors_lock:
+            _browser_processors.setdefault(room_id, StreamWorker("browser", room_id))
+        emit(Events.STATUS, {
+            "ok": True,
+            "msg": f"Browser stream ready {room_id}",
+            "source": "browser",
+            "room_id": room_id,
+        })
+        return
     
     ok = worker_manager.start_worker(room_id, str(source))
     
@@ -558,7 +638,9 @@ def on_stop_stream(data: Optional[Dict[str, Any]] = None):
     room_id = (data or {}).get("room_id")
     if not room_id:
         emit(Events.ERROR, {"msg": "room_id is required"}); return
-    ok = worker_manager.stop_worker(room_id, wait=True)
+    with _browser_processors_lock:
+        browser_processor = _browser_processors.pop(room_id, None)
+    ok = browser_processor is not None or worker_manager.stop_worker(room_id, wait=True)
     if ok:
         emit(Events.STATUS, {"ok": True, "msg": f"Stream stopped {room_id}"})
     else:

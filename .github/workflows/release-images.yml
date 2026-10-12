@@ -1,0 +1,120 @@
+name: Release production images
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: bgx-release-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  OWNER: tammai21
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { name: server, context: Server, file: Server/Dockerfile, build_args: "" }
+          - { name: user, context: UI/user, file: UI/user/Dockerfile, build_args: "" }
+          - { name: manager, context: UI/manager, file: UI/manager/Dockerfile, build_args: "" }
+          - { name: scanner, context: SCANNER/main/Scanner_FE, file: SCANNER/main/Scanner_FE/Dockerfile, build_args: "REACT_APP_NOTIFICATION_URL=https://employee.smartpark.cellvany.id.vn" }
+          - { name: scanner-api, context: SCANNER/main/Scanner_BE, file: SCANNER/main/Scanner_BE/Dockerfile, build_args: "" }
+          - { name: plate-ai, context: SCANNER/main, file: SCANNER/main/Scanner_auto_detect/Dockerfile, build_args: "" }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.image_tag }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ env.OWNER }}/project-bgx-${{ matrix.name }}:${{ inputs.image_tag }}
+          cache-from: type=gha,scope=bgx-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=bgx-${{ matrix.name }}
+          build-args: ${{ matrix.build_args }}
+          provenance: true
+          sbom: true
+
+  scan:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [server, user, manager, scanner, scanner-api, plate-ai]
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ghcr.io/tammai21/project-bgx-${{ matrix.image }}:${{ inputs.image_tag }}
+          scan-type: image
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+
+  promote:
+    needs: [build, scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: prod
+          fetch-depth: 0
+      - name: Guard against promoting an older commit
+        id: guard
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          git fetch origin prod
+          if [ "$(git rev-parse origin/prod)" != "${IMAGE_TAG}" ]; then
+            echo "promote=false" >> "${GITHUB_OUTPUT}"
+          else
+            echo "promote=true" >> "${GITHUB_OUTPUT}"
+          fi
+      - name: Update immutable image tags
+        if: steps.guard.outputs.promote == 'true'
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          sed -i "s/tag: .*/tag: ${IMAGE_TAG}/" deploy/helm/bgx/values-production.yaml
+      - name: Commit production manifest
+        if: steps.guard.outputs.promote == 'true'
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          if git diff --quiet -- deploy/helm/bgx/values-production.yaml; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/helm/bgx/values-production.yaml
+          git commit -m "deploy: promote production images ${IMAGE_TAG} [skip ci]"
+          git push origin HEAD:prod
