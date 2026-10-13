@@ -1,6 +1,22 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { Camera, Play, Square, Wifi, WifiOff, Zap, Settings, AlertCircle, CheckCircle, Clock, Car, X, Bell, BellOff, Video, Monitor, Webcam } from 'lucide-react'
 
+const YOLO_CAMERA_SOURCE = 'browser'
+const isVirtualCamera = (camera) => /droid\s*cam|obs\s*virtual/i.test(camera?.label || '')
+const mapVideoDevices = (devices) => devices
+    .filter(device => device.kind === 'videoinput')
+    .map((device, index) => ({
+        deviceId: device.deviceId,
+        label: device.label || `Camera ${index + 1}`,
+        index: index.toString()
+    }))
+const findPreferredCamera = (cameras) => cameras.find(camera => !isVirtualCamera(camera)) || cameras[0]
+const findSecondaryCamera = (cameras, primary) =>
+    cameras.find(camera => camera.deviceId !== primary?.deviceId && !isVirtualCamera(camera))
+    || cameras.find(camera => camera.deviceId !== primary?.deviceId && /droid\s*cam\s*video/i.test(camera.label))
+    || cameras.find(camera => camera.deviceId !== primary?.deviceId)
+    || primary
+
 function useVideoSocket(serverUrl, roomId, maxFps = 25) {
     const [socket, setSocket] = useState(null);
     const [isConnected, setIsConnected] = useState(false);
@@ -17,6 +33,9 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
     const fpsGateRef = useRef(0);
 
     useEffect(() => {
+        let activeSocket = null;
+        let disposed = false;
+
         const loadSocketIO = () => {
             return new Promise((resolve, reject) => {
                 if (window.io) {
@@ -33,6 +52,8 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
         };
 
         loadSocketIO().then((io) => {
+            if (disposed) return;
+
             const s = io(serverUrl, {
                 transports: ['polling', 'websocket'],
                 timeout: 10000,
@@ -40,6 +61,7 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
                 reconnectionAttempts: 5,
                 reconnectionDelay: 2000,
             });
+            activeSocket = s;
             setSocket(s);
 
             s.on('connect', () => {
@@ -100,18 +122,19 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
             s.on('vehicle_arrival', onArrival);
             s.on('pong', (d) => console.log('pong:', d));
 
-            return () => {
-                s.off('status', onStatus);
-                s.off('error', onError);
-                s.off('frame', onFrame);
-                s.off('detections', onDetections);
-                s.off('vehicle_arrival', onArrival);
-                s.disconnect();
-            };
         }).catch((error) => {
+            if (disposed) return;
             console.error('Failed to load Socket.IO:', error);
             setLastError({ msg: 'Failed to load Socket.IO library' });
         });
+
+        return () => {
+            disposed = true;
+            if (activeSocket) {
+                activeSocket.removeAllListeners();
+                activeSocket.disconnect();
+            }
+        };
     }, [serverUrl, roomId, maxFps]);
 
     return {
@@ -157,8 +180,11 @@ export default function SmartGateSystem({
     plateDetectionUrl = serverUrl
 }) {
     const localVideoRef = useRef(null)
+    const yoloVideoRef = useRef(null)
     const canvasRef = useRef(null)
     const streamRef = useRef(null)
+    const yoloStreamRef = useRef(null)
+    const cameraRequestRef = useRef(0)
 
     const [roomId] = useState(() => `room_${Date.now()}`)
     const [isLocalStreaming, setIsLocalStreaming] = useState(false)
@@ -169,8 +195,10 @@ export default function SmartGateSystem({
     const [showSettings, setShowSettings] = useState(false)
 
     const [availableCameras, setAvailableCameras] = useState([])
+    const [selectedPreviewCamera, setSelectedPreviewCamera] = useState('0')
     const [selectedCamera, setSelectedCamera] = useState('0')
-    const [showCameraSelector, setShowCameraSelector] = useState(false)
+    const [showPreviewCameraSelector, setShowPreviewCameraSelector] = useState(false)
+    const [showYoloCameraSelector, setShowYoloCameraSelector] = useState(false)
 
     const [notificationsEnabled, setNotificationsEnabled] = useState(false)
     const [notificationPermission, setNotificationPermission] = useState(Notification?.permission || 'default')
@@ -260,18 +288,16 @@ export default function SmartGateSystem({
         const getCameras = async () => {
             try {
                 const devices = await navigator.mediaDevices.enumerateDevices();
-                const videoDevices = devices.filter(device => device.kind === 'videoinput');
-                setAvailableCameras(videoDevices.map((device, index) => ({
-                    deviceId: device.deviceId,
-                    label: device.label || `Camera ${index + 1}`,
-                    index: index.toString()
-                })));
+                const cameras = mapVideoDevices(devices)
+                setAvailableCameras(cameras)
+                const previewCamera = findPreferredCamera(cameras)
+                const yoloCamera = findSecondaryCamera(cameras, previewCamera)
+                if (previewCamera) setSelectedPreviewCamera(previewCamera.index)
+                if (yoloCamera) setSelectedCamera(yoloCamera.index)
             } catch (error) {
                 console.error('Error getting cameras:', error);
-                setAvailableCameras([
-                    { deviceId: '0', label: 'Camera 1', index: '0' },
-                    { deviceId: '1', label: 'Camera 2', index: '1' }
-                ]);
+                setAvailableCameras([])
+                setError(error.message || 'Không thể đọc danh sách camera.')
             }
         };
         getCameras();
@@ -534,50 +560,139 @@ export default function SmartGateSystem({
         }
     }, [socket, isConnected, roomId]);
 
-    const startLocalCamera = useCallback(async () => {
+    const startLocalCamera = useCallback(async (requestedPreviewIndex = null, requestedYoloIndex = null) => {
+        const requestId = ++cameraRequestRef.current
+        let permissionStream = null
+        let previewStream = null
+        let yoloStream = null
+        const ensureRequestIsCurrent = () => {
+            if (requestId !== cameraRequestRef.current) {
+                const cancelledError = new Error('Camera request cancelled')
+                cancelledError.name = 'AbortError'
+                throw cancelledError
+            }
+        }
+
         try {
-            const constraints = {
+            if (!navigator.mediaDevices?.getUserMedia || !navigator.mediaDevices?.enumerateDevices) {
+                throw new Error('Trình duyệt không hỗ trợ camera. Hãy dùng Chrome hoặc Edge qua HTTPS.')
+            }
+
+            setError(null)
+            const previewIndex = typeof requestedPreviewIndex === 'string'
+                ? requestedPreviewIndex
+                : selectedPreviewCamera
+            const yoloIndex = typeof requestedYoloIndex === 'string'
+                ? requestedYoloIndex
+                : selectedCamera
+
+            streamRef.current?.getTracks().forEach(track => track.stop())
+            yoloStreamRef.current?.getTracks().forEach(track => track.stop())
+            streamRef.current = null
+            yoloStreamRef.current = null
+
+            let cameras = mapVideoDevices(await navigator.mediaDevices.enumerateDevices())
+            const labelsAreHidden = cameras.length === 0
+                || cameras.every(camera => !camera.deviceId || /^Camera \d+$/.test(camera.label))
+
+            if (labelsAreHidden) {
+                permissionStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+                ensureRequestIsCurrent()
+                cameras = mapVideoDevices(await navigator.mediaDevices.enumerateDevices())
+                permissionStream.getTracks().forEach(track => track.stop())
+                permissionStream = null
+            }
+
+            if (cameras.length === 0) {
+                throw new Error('Không tìm thấy camera nào trên thiết bị.')
+            }
+
+            setAvailableCameras(cameras)
+            const previewDevice = cameras.find(camera => camera.index === previewIndex)
+                || findPreferredCamera(cameras)
+            let yoloDevice = cameras.find(camera => camera.index === yoloIndex)
+                || findSecondaryCamera(cameras, previewDevice)
+
+            if (cameras.length > 1 && yoloDevice.deviceId === previewDevice.deviceId) {
+                yoloDevice = findSecondaryCamera(cameras, previewDevice)
+            }
+
+            const constraintsFor = (device) => ({
                 video: {
-                    deviceId: availableCameras.find(cam => cam.index === selectedCamera)?.deviceId || { exact: selectedCamera },
+                    deviceId: { exact: device.deviceId },
                     width: { ideal: 1280, max: 1920 },
                     height: { ideal: 720, max: 1080 },
                     frameRate: { ideal: config.maxFps, max: 60 }
                 },
-                audio: false,
+                audio: false
+            })
+
+            previewStream = await navigator.mediaDevices.getUserMedia(constraintsFor(previewDevice))
+            ensureRequestIsCurrent()
+            if (yoloDevice.deviceId === previewDevice.deviceId) {
+                yoloStream = previewStream.clone()
+            } else {
+                yoloStream = await navigator.mediaDevices.getUserMedia(constraintsFor(yoloDevice))
+                ensureRequestIsCurrent()
             }
 
-            const stream = await navigator.mediaDevices.getUserMedia(constraints)
+            const activePreviewId = previewStream.getVideoTracks()[0]?.getSettings()?.deviceId
+            const activeYoloId = yoloStream.getVideoTracks()[0]?.getSettings()?.deviceId
+            const activePreviewCamera = cameras.find(camera => camera.deviceId === activePreviewId) || previewDevice
+            const activeYoloCamera = cameras.find(camera => camera.deviceId === activeYoloId) || yoloDevice
+            setSelectedPreviewCamera(activePreviewCamera.index)
+            setSelectedCamera(activeYoloCamera.index)
+
+            streamRef.current = previewStream
+            yoloStreamRef.current = yoloStream
             if (localVideoRef.current) {
-                localVideoRef.current.srcObject = stream
-                streamRef.current = stream
-                localVideoRef.current.onloadedmetadata = () => {
-                    console.log('Camera ready:', {
-                        width: localVideoRef.current.videoWidth,
-                        height: localVideoRef.current.videoHeight,
-                        camera: selectedCamera
-                    })
-                }
+                localVideoRef.current.srcObject = previewStream
+                await localVideoRef.current.play().catch(() => {})
             }
+            if (yoloVideoRef.current) {
+                yoloVideoRef.current.srcObject = yoloStream
+                await yoloVideoRef.current.play().catch(() => {})
+            }
+
+            ensureRequestIsCurrent()
             setIsLocalStreaming(true)
-            setError(null)
 
             if (config.syncMode && socket && isConnected) {
                 setTimeout(() => {
-                    startServerStream()
-                }, 1000)
+                    startServerStream(activeYoloCamera)
+                }, 500)
             }
-        } catch (e) {
-            setError('Không thể truy cập camera: ' + e.message)
-            console.error('Camera error:', e)
-        }
-    }, [config.maxFps, selectedCamera, availableCameras, config.syncMode, socket, isConnected])
+        } catch (cameraError) {
+            permissionStream?.getTracks().forEach(track => track.stop())
+            previewStream?.getTracks().forEach(track => track.stop())
+            yoloStream?.getTracks().forEach(track => track.stop())
+            if (localVideoRef.current) localVideoRef.current.srcObject = null
+            if (yoloVideoRef.current) yoloVideoRef.current.srcObject = null
+            streamRef.current = null
+            yoloStreamRef.current = null
 
+            if (cameraError?.name === 'AbortError') return
+            setIsLocalStreaming(false)
+
+            const message = cameraError?.name === 'NotAllowedError' || cameraError?.name === 'SecurityError'
+                ? 'Bạn chưa cấp quyền camera. Hãy cho phép camera trong thanh địa chỉ rồi thử lại.'
+                : `Không thể mở hai camera: ${cameraError.message}`
+            setError(message)
+            console.error('Camera error:', cameraError)
+        }
+    }, [config.maxFps, selectedPreviewCamera, selectedCamera, config.syncMode, socket, isConnected])
     const stopLocalStream = useCallback(() => {
+        cameraRequestRef.current += 1
         if (streamRef.current) {
             streamRef.current.getTracks().forEach(track => track.stop())
             streamRef.current = null
         }
+        if (yoloStreamRef.current) {
+            yoloStreamRef.current.getTracks().forEach(track => track.stop())
+            yoloStreamRef.current = null
+        }
         if (localVideoRef.current) localVideoRef.current.srcObject = null
+        if (yoloVideoRef.current) yoloVideoRef.current.srcObject = null
         setIsLocalStreaming(false)
 
         if (config.syncMode) {
@@ -585,7 +700,7 @@ export default function SmartGateSystem({
         }
     }, [config.syncMode])
 
-    const startServerStream = useCallback(() => {
+    const startServerStream = useCallback((camera = null) => {
         if (!socket || !isConnected) {
             setError('Chưa kết nối đến server. Vui lòng kiểm tra kết nối.')
             return
@@ -594,12 +709,14 @@ export default function SmartGateSystem({
         setTimeout(() => {
             socket.emit('start_stream', {
                 room_id: roomId,
-                source: selectedCamera
+                source: YOLO_CAMERA_SOURCE,
+                camera_id: camera?.deviceId || availableCameras.find(item => item.index === selectedCamera)?.deviceId || '',
+                camera_label: camera?.label || availableCameras.find(item => item.index === selectedCamera)?.label || ''
             })
         }, 200)
         setIsServerStreaming(true)
         setError(null)
-    }, [socket, isConnected, roomId, selectedCamera])
+    }, [socket, isConnected, roomId, selectedCamera, availableCameras])
 
     const stopServerStream = useCallback(() => {
         if (!socket) return
@@ -608,24 +725,21 @@ export default function SmartGateSystem({
         setReceivedFrame(null)
     }, [socket, roomId])
 
-    const handleCameraChange = useCallback(async (newCameraIndex) => {
-        setSelectedCamera(newCameraIndex)
-
+    const handlePreviewCameraChange = useCallback(async (newCameraIndex) => {
+        setSelectedPreviewCamera(newCameraIndex)
+        setError(null)
         if (isLocalStreaming) {
-            stopLocalStream()
-            setTimeout(() => {
-                startLocalCamera()
-            }, 500)
+            await startLocalCamera(newCameraIndex, selectedCamera)
         }
+    }, [isLocalStreaming, selectedCamera, startLocalCamera])
 
-        if (isServerStreaming && config.syncMode) {
-            stopServerStream()
-            setTimeout(() => {
-                startServerStream()
-            }, 1000)
+    const handleYoloCameraChange = useCallback(async (newCameraIndex) => {
+        setSelectedCamera(newCameraIndex)
+        setError(null)
+        if (isLocalStreaming) {
+            await startLocalCamera(selectedPreviewCamera, newCameraIndex)
         }
-    }, [isLocalStreaming, isServerStreaming, config.syncMode, stopLocalStream, startLocalCamera, stopServerStream, startServerStream])
-
+    }, [isLocalStreaming, selectedPreviewCamera, startLocalCamera])
     useEffect(() => {
         if (detections && detections.length > 0) {
             setTotalDetections(prev => prev + detections.length)
@@ -637,6 +751,30 @@ export default function SmartGateSystem({
             setLastInferenceTime(arrival.inference_ms)
         }
     }, [arrival])
+
+    useEffect(() => {
+        if (!isServerStreaming || !isLocalStreaming || !socket || !isConnected) return undefined
+
+        const canvas = document.createElement('canvas')
+        canvas.width = 640
+        canvas.height = 360
+        const context = canvas.getContext('2d')
+        const yoloCamera = availableCameras.find(camera => camera.index === selectedCamera)
+        const interval = setInterval(() => {
+            const video = yoloVideoRef.current
+            if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return
+
+            context.drawImage(video, 0, 0, canvas.width, canvas.height)
+            socket.emit('client_frame', {
+                image: canvas.toDataURL('image/jpeg', 0.65),
+                room_id: roomId,
+                camera_id: yoloCamera?.deviceId || '',
+                camera_label: yoloCamera?.label || ''
+            })
+        }, 1000 / Math.min(config.maxFps || 15, 15))
+
+        return () => clearInterval(interval)
+    }, [isServerStreaming, isLocalStreaming, socket, isConnected, roomId, config.maxFps, availableCameras, selectedCamera])
 
     useEffect(() => {
         return () => {
@@ -719,6 +857,7 @@ export default function SmartGateSystem({
                 </div>
 
                 <canvas ref={canvasRef} style={{ display: 'none' }} />
+                <video ref={yoloVideoRef} autoPlay playsInline muted style={{ display: 'none' }} />
 
                 <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-slate-200">
                     <div className="flex flex-wrap gap-4 items-center justify-between">
@@ -788,20 +927,50 @@ export default function SmartGateSystem({
                         <div className="flex flex-wrap gap-3">
                             <div className="relative">
                                 <button
-                                    onClick={() => setShowCameraSelector(!showCameraSelector)}
-                                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
+                                    onClick={() => setShowPreviewCameraSelector(!showPreviewCameraSelector)}
+                                    className="flex items-center gap-2 px-4 py-2 bg-slate-700 text-white rounded-lg hover:bg-slate-800 transition-colors font-medium"
                                 >
                                     <Video size={18} />
-                                    Camera {parseInt(selectedCamera) + 1}
+                                    Camera trái: {availableCameras.find(camera => camera.index === selectedPreviewCamera)?.label || `Camera ${parseInt(selectedPreviewCamera) + 1}`}
                                 </button>
-                                {showCameraSelector && (
-                                    <div className="absolute top-full left-0 mt-2 bg-white border border-slate-200 rounded-lg shadow-lg z-10 min-w-48">
+                                {showPreviewCameraSelector && (
+                                    <div className="absolute top-full left-0 mt-2 bg-white border border-slate-200 rounded-lg shadow-lg z-20 min-w-64">
                                         {availableCameras.map((camera) => (
                                             <button
                                                 key={camera.index}
                                                 onClick={() => {
-                                                    handleCameraChange(camera.index);
-                                                    setShowCameraSelector(false);
+                                                    handlePreviewCameraChange(camera.index)
+                                                    setShowPreviewCameraSelector(false)
+                                                }}
+                                                className={`w-full text-left px-4 py-2 hover:bg-slate-50 ${selectedPreviewCamera === camera.index ? 'bg-slate-100 text-slate-900 font-medium' : 'text-slate-700'} first:rounded-t-lg last:rounded-b-lg`}
+                                            >
+                                                <div className="flex items-center gap-2">
+                                                    <Webcam size={16} />
+                                                    <span>{camera.label}</span>
+                                                    {selectedPreviewCamera === camera.index && <CheckCircle size={16} className="ml-auto" />}
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="relative">
+                                <button
+                                    onClick={() => setShowYoloCameraSelector(!showYoloCameraSelector)}
+                                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
+                                >
+                                    <Zap size={18} />
+                                    Camera YOLO: {availableCameras.find(camera => camera.index === selectedCamera)?.label || `Camera ${parseInt(selectedCamera) + 1}`}
+                                </button>
+                                {showYoloCameraSelector && (
+                                    <div className="absolute top-full left-0 mt-2 bg-white border border-slate-200 rounded-lg shadow-lg z-20 min-w-64">
+                                        {availableCameras.map((camera) => (
+                                            <button
+                                                key={camera.index}
+                                                onClick={() => {
+                                                    handleYoloCameraChange(camera.index)
+                                                    setShowYoloCameraSelector(false)
                                                 }}
                                                 className={`w-full text-left px-4 py-2 hover:bg-slate-50 ${selectedCamera === camera.index ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-slate-700'} first:rounded-t-lg last:rounded-b-lg`}
                                             >
@@ -817,17 +986,17 @@ export default function SmartGateSystem({
                             </div>
 
                             <button
-                                onClick={startLocalCamera}
+                                onClick={() => startLocalCamera()}
                                 disabled={isLocalStreaming}
                                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
                             >
                                 <Camera size={18} />
-                                {isLocalStreaming ? 'Camera đang bật' : 'Bật Camera'}
+                                {isLocalStreaming ? 'Hai camera đang bật' : 'Bật 2 Camera'}
                             </button>
 
                             {!config.syncMode && (
                                 <button
-                                    onClick={isServerStreaming ? stopServerStream : startServerStream}
+                                    onClick={isServerStreaming ? stopServerStream : () => startServerStream()}
                                     disabled={!isConnected}
                                     className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed ${isServerStreaming ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-green-600 text-white hover:bg-green-700'}`}
                                 >
@@ -1118,7 +1287,7 @@ export default function SmartGateSystem({
                         <div className="p-4 border-b border-slate-100">
                             <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
                                 <Camera size={20} />
-                                Camera Trái - Nguồn gốc (Cam {parseInt(selectedCamera) + 1})
+                                Camera Trái - Nguồn gốc (Cam {parseInt(selectedPreviewCamera) + 1})
                             </h3>
                             <div className="text-xs text-slate-500 mt-1">
                                 {isLocalStreaming && localVideoRef.current ?
@@ -1136,7 +1305,7 @@ export default function SmartGateSystem({
                                 </div>
                             )}
                             <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
-                                Camera {parseInt(selectedCamera) + 1}
+                                Camera {parseInt(selectedPreviewCamera) + 1}
                             </div>
                             {!isLocalStreaming && (
                                 <div className="absolute inset-0 flex items-center justify-center text-slate-400">

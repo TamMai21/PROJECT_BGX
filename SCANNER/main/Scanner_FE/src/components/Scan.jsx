@@ -44,6 +44,8 @@ const defaultPlatePlaceholder = `data:image/svg+xml;utf8,${encodeURIComponent(`
 const Scan = () => {
   const frontCameraRefs = [useRef(null)];
   const backCameraRefs = [useRef(null)];
+  const frontStreamRef = useRef(null);
+  const backStreamRef = useRef(null);
   const frontImages = useRef([]);
   const backImages = useRef([]);
   const stationaryId = useSelector(state => state.user.stationaryId)
@@ -89,7 +91,7 @@ const Scan = () => {
         // Xin quyền truy cập camera trước
         const stream = await navigator.mediaDevices.getUserMedia({
           video: true,
-          audio: true
+          audio: false
         });
 
         // Dừng stream ngay sau khi có quyền
@@ -125,25 +127,69 @@ const Scan = () => {
     }
     getDevices();
   }, []);
-  const setupStream = async (deviceId, refs) => {
+  const stopCameraStream = (streamRef, videoRefs) => {
+    const stream = streamRef.current;
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+
+    videoRefs.forEach(ref => {
+      if (ref.current?.srcObject === stream) {
+        ref.current.srcObject = null;
+      }
+    });
+  };
+
+  const setupStream = async (deviceId, videoRefs, streamRef, isCancelled) => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { deviceId: { exact: deviceId } }
+        video: { deviceId: { exact: deviceId } },
+        audio: false
       });
-      refs.forEach(ref => {
+
+      if (isCancelled()) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+
+      streamRef.current = stream;
+      videoRefs.forEach(ref => {
         if (ref.current) ref.current.srcObject = stream;
       });
     } catch (err) {
-      console.error("Lỗi khi truy cập camera:", err);
+      if (!isCancelled()) {
+        console.error("Lỗi khi truy cập camera:", err);
+      }
     }
   };
 
   useEffect(() => {
-    if (selectedDeviceId1) setupStream(selectedDeviceId1, frontCameraRefs);
-  }, [selectedDeviceId1]);
+    let cancelled = false;
+    stopCameraStream(frontStreamRef, frontCameraRefs);
+
+    if (selectedDeviceId1 && !isCarMode) {
+      setupStream(selectedDeviceId1, frontCameraRefs, frontStreamRef, () => cancelled);
+    }
+
+    return () => {
+      cancelled = true;
+      stopCameraStream(frontStreamRef, frontCameraRefs);
+    };
+  }, [selectedDeviceId1, isCarMode]);
 
   useEffect(() => {
-    if (selectedDeviceId2) setupStream(selectedDeviceId2, backCameraRefs);
+    let cancelled = false;
+    stopCameraStream(backStreamRef, backCameraRefs);
+
+    if (selectedDeviceId2) {
+      setupStream(selectedDeviceId2, backCameraRefs, backStreamRef, () => cancelled);
+    }
+
+    return () => {
+      cancelled = true;
+      stopCameraStream(backStreamRef, backCameraRefs);
+    };
   }, [selectedDeviceId2]);
 
   const handleCapture = (cardData) => {
