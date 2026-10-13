@@ -9,19 +9,21 @@ import { announceVehicleStatus } from '../../util/vehicleAudio';
 
 // Production runs YOLO on the VPS, while camera frames come from this browser.
 const YOLO_CAMERA_SOURCE = 'browser';
-const isDroidCam = (camera) => /droid\s*cam/i.test(camera?.label || '');
-const findPreferredDroidCam = (cameras) =>
-    cameras.find(camera => /droid\s*cam\s*video/i.test(camera?.label || '')) ||
-    cameras.find(camera => /droid\s*cam/i.test(camera?.label || '') && !/source\s*2/i.test(camera?.label || '')) ||
-    cameras.find(isDroidCam);
+
+const mapVideoDevices = (devices) => devices
+    .filter(device => device.kind === 'videoinput')
+    .map((device, index) => ({
+        deviceId: device.deviceId,
+        label: device.label || `Camera ${index + 1}`,
+        index: index.toString()
+    }));
 
 const logAvailableCameras = (cameras, stage) => {
     console.group(`Available cameras - ${stage}`);
     console.table(cameras.map(camera => ({
         index: camera.index,
         label: camera.label,
-        deviceId: camera.deviceId,
-        isDroidCam: isDroidCam(camera)
+        deviceId: camera.deviceId
     })));
     console.groupEnd();
 };
@@ -195,6 +197,8 @@ export default function SmartGateSystem({
     const [availableCameras, setAvailableCameras] = useState([]);
     const [selectedCamera, setSelectedCamera] = useState('0');
     const [showCameraSelector, setShowCameraSelector] = useState(false);
+    const selectedCameraInfo = availableCameras.find(camera => camera.index === selectedCamera);
+    const selectedCameraLabel = selectedCameraInfo?.label || `Camera ${parseInt(selectedCamera, 10) + 1}`;
 
     const [notificationsEnabled, setNotificationsEnabled] = useState(false);
     const [notificationPermission, setNotificationPermission] = useState(
@@ -333,28 +337,32 @@ export default function SmartGateSystem({
     useEffect(() => {
         const getCameras = async () => {
             try {
+                if (!navigator.mediaDevices?.enumerateDevices) {
+                    throw new Error('Trình duyệt không hỗ trợ truy cập camera.');
+                }
+
                 const devices = await navigator.mediaDevices.enumerateDevices();
-                const videoDevices = devices.filter(device => device.kind === 'videoinput');
-                const cameras = videoDevices.map((device, index) => ({
-                    deviceId: device.deviceId,
-                    label: device.label || `Camera ${index + 1}`,
-                    index: index.toString()
-                }));
+                const cameras = mapVideoDevices(devices);
                 setAvailableCameras(cameras);
                 logAvailableCameras(cameras, 'initial enumeration');
-
-                // Always prefer DroidCam for the local (left) preview.
-                const droidCam = findPreferredDroidCam(cameras);
-                if (droidCam) setSelectedCamera(droidCam.index);
+                setSelectedCamera(current =>
+                    cameras.some(camera => camera.index === current)
+                        ? current
+                        : (cameras[0]?.index || '0')
+                );
             } catch (error) {
                 console.error('Error getting cameras:', error);
-                setAvailableCameras([
-                    { deviceId: '0', label: 'Camera 1', index: '0' },
-                    { deviceId: '1', label: 'Camera 2', index: '1' }
-                ]);
+                setAvailableCameras([]);
+                setError(error.message || 'Không thể đọc danh sách camera.');
             }
         };
+
         getCameras();
+
+        navigator.mediaDevices?.addEventListener?.('devicechange', getCameras);
+        return () => {
+            navigator.mediaDevices?.removeEventListener?.('devicechange', getCameras);
+        };
     }, []);
 
     useEffect(() => {
@@ -645,107 +653,111 @@ export default function SmartGateSystem({
         }
     }, [socket, isConnected, roomId]);
 
-    const startLocalCamera = useCallback(async () => {
-        try {
-            // Camera labels can be hidden until permission has been granted. Refresh
-            // them at start time and bind the left preview to DroidCam's deviceId.
-            let refreshedDevices = await navigator.mediaDevices.enumerateDevices();
-            let refreshedCameras = refreshedDevices
-                .filter(device => device.kind === 'videoinput')
-                .map((device, index) => ({
-                    deviceId: device.deviceId,
-                    label: device.label || `Camera ${index + 1}`,
-                    index: index.toString()
-                }));
-            logAvailableCameras(refreshedCameras, 'before permission');
-            let selectedDevice = findPreferredDroidCam(refreshedCameras);
+    const startLocalCamera = useCallback(async (requestedCameraIndex = null) => {
+        let permissionStream = null;
+        let stream = null;
 
-            if (!selectedDevice && refreshedCameras.some(camera => /^Camera \d+$/.test(camera.label))) {
-                const permissionStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-                permissionStream.getTracks().forEach(track => track.stop());
-                refreshedDevices = await navigator.mediaDevices.enumerateDevices();
-                refreshedCameras = refreshedDevices
-                    .filter(device => device.kind === 'videoinput')
-                    .map((device, index) => ({
-                        deviceId: device.deviceId,
-                        label: device.label || `Camera ${index + 1}`,
-                        index: index.toString()
-                    }));
-                logAvailableCameras(refreshedCameras, 'after permission');
-                selectedDevice = findPreferredDroidCam(refreshedCameras);
+        try {
+            if (!navigator.mediaDevices?.getUserMedia || !navigator.mediaDevices?.enumerateDevices) {
+                throw new Error('Trình duyệt không hỗ trợ camera. Hãy dùng Chrome hoặc Edge qua HTTPS.');
+            }
+
+            setError(null);
+            const requestedIndex = typeof requestedCameraIndex === 'string'
+                ? requestedCameraIndex
+                : selectedCamera;
+
+            if (streamRef.current) {
+                streamRef.current.getTracks().forEach(track => track.stop());
+                streamRef.current = null;
+            }
+
+            let refreshedCameras = mapVideoDevices(await navigator.mediaDevices.enumerateDevices());
+            const labelsAreHidden = refreshedCameras.length === 0
+                || refreshedCameras.every(camera => !camera.deviceId || /^Camera \d+$/.test(camera.label));
+
+            if (labelsAreHidden) {
+                permissionStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                refreshedCameras = mapVideoDevices(await navigator.mediaDevices.enumerateDevices());
+            }
+
+            if (refreshedCameras.length === 0) {
+                throw new Error('Không tìm thấy camera nào trên thiết bị.');
             }
 
             setAvailableCameras(refreshedCameras);
-            if (!selectedDevice) {
-                throw new Error('Khong tim thay DroidCam. Hay mo DroidCam Client truoc khi bat camera.');
-            }
-            setSelectedCamera(selectedDevice.index);
-            console.log('Selected left camera:', {
-                label: selectedDevice.label,
-                index: selectedDevice.index,
-                deviceId: selectedDevice.deviceId
-            });
-            const constraints = {
-                video: {
-                    ...(selectedDevice?.deviceId ? { deviceId: { exact: selectedDevice.deviceId } } : {}),
-                    width: { ideal: 1280 },
-                    height: { ideal: 720 },
-                    frameRate: { ideal: config.maxFps }
-                },
-                audio: false,
-            };
+            logAvailableCameras(refreshedCameras, 'after permission');
 
-            let stream;
-            try {
-                stream = await navigator.mediaDevices.getUserMedia(constraints);
-            } catch (cameraError) {
-                // Never silently fall back to the laptop camera: the left side is
-                // reserved for DroidCam and using another source would swap roles.
-                throw new Error(`Khong the mo DroidCam: ${cameraError.message}`);
-                /* istanbul ignore next */
-                if (cameraError?.name !== 'OverconstrainedError' && cameraError?.name !== 'NotFoundError') {
-                    throw cameraError;
+            const permissionDeviceId = permissionStream?.getVideoTracks()[0]?.getSettings()?.deviceId;
+            const selectedDevice = refreshedCameras.find(camera => camera.index === requestedIndex)
+                || refreshedCameras.find(camera => camera.deviceId === permissionDeviceId)
+                || refreshedCameras[0];
+
+            if (permissionStream && selectedDevice.deviceId === permissionDeviceId) {
+                stream = permissionStream;
+                permissionStream = null;
+            } else {
+                permissionStream?.getTracks().forEach(track => track.stop());
+                permissionStream = null;
+
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            deviceId: { exact: selectedDevice.deviceId },
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 },
+                            frameRate: { ideal: config.maxFps }
+                        },
+                        audio: false
+                    });
+                } catch (cameraError) {
+                    if (cameraError?.name === 'NotAllowedError' || cameraError?.name === 'SecurityError') {
+                        throw cameraError;
+                    }
+
+                    console.warn('Camera đã chọn không mở được, chuyển sang camera mặc định.', cameraError);
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 },
+                            frameRate: { ideal: config.maxFps }
+                        },
+                        audio: false
+                    });
                 }
-
-                console.warn('Camera đã chọn không còn khả dụng, chuyển sang camera mặc định.');
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: {
-                        width: { ideal: 1280 },
-                        height: { ideal: 720 }
-                    },
-                    audio: false,
-                });
-
-                const activeDeviceId = stream.getVideoTracks()[0]?.getSettings()?.deviceId;
-                const fallbackCamera = availableCameras.find(cam => cam.deviceId === activeDeviceId);
-                if (fallbackCamera) setSelectedCamera(fallbackCamera.index);
             }
+
+            const activeDeviceId = stream.getVideoTracks()[0]?.getSettings()?.deviceId;
+            const activeCamera = refreshedCameras.find(camera => camera.deviceId === activeDeviceId) || selectedDevice;
+            setSelectedCamera(activeCamera.index);
+
             if (localVideoRef.current) {
                 localVideoRef.current.srcObject = stream;
                 streamRef.current = stream;
-                localVideoRef.current.onloadedmetadata = () => {
-                    console.log('Camera ready:', {
-                        width: localVideoRef.current.videoWidth,
-                        height: localVideoRef.current.videoHeight,
-                        camera: selectedDevice.label,
-                        deviceId: selectedDevice.deviceId
-                    });
-                };
+                await localVideoRef.current.play().catch(() => {});
             }
+
             setIsLocalStreaming(true);
-            setError(null);
 
             if (config.syncMode && socket && isConnected) {
                 setTimeout(() => {
                     startServerStream();
                 }, 1000);
             }
-        } catch (e) {
-            setError('Không thể truy cập camera: ' + e.message);
-            console.error('Camera error:', e);
-        }
-    }, [config.maxFps, availableCameras, config.syncMode, socket, isConnected]);
+        } catch (cameraError) {
+            permissionStream?.getTracks().forEach(track => track.stop());
+            stream?.getTracks().forEach(track => track.stop());
+            if (localVideoRef.current) localVideoRef.current.srcObject = null;
+            streamRef.current = null;
+            setIsLocalStreaming(false);
 
+            const message = cameraError?.name === 'NotAllowedError' || cameraError?.name === 'SecurityError'
+                ? 'Bạn chưa cấp quyền camera. Hãy cho phép camera trong thanh địa chỉ rồi thử lại.'
+                : `Không thể truy cập camera: ${cameraError.message}`;
+            setError(message);
+            console.error('Camera error:', cameraError);
+        }
+    }, [config.maxFps, config.syncMode, socket, isConnected, selectedCamera]);
     const stopLocalStream = useCallback(() => {
         if (streamRef.current) {
             streamRef.current.getTracks().forEach(track => track.stop());
@@ -785,17 +797,12 @@ export default function SmartGateSystem({
 
     const handleCameraChange = useCallback(async (newCameraIndex) => {
         setSelectedCamera(newCameraIndex);
+        setError(null);
 
         if (isLocalStreaming) {
-            stopLocalStream();
-            setTimeout(() => {
-                startLocalCamera();
-            }, 500);
+            await startLocalCamera(newCameraIndex);
         }
-
-        // This selector controls the browser camera whose frames are sent to YOLO.
-    }, [isLocalStreaming, stopLocalStream, startLocalCamera]);
-
+    }, [isLocalStreaming, startLocalCamera]);
     useEffect(() => {
         if (detections && detections.length > 0) {
             setTotalDetections(prev => prev + detections.length);
@@ -939,7 +946,7 @@ export default function SmartGateSystem({
 
                             <div className={`flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200`}>
                                 <Webcam size={16} />
-                                <span className="font-medium text-sm">Camera {parseInt(selectedCamera) + 1}</span>
+                                <span className="font-medium text-sm max-w-52 truncate" title={selectedCameraLabel}>{selectedCameraLabel}</span>
                             </div>
 
                             <div className={`flex items-center gap-2 px-3 py-2 rounded-lg ${config.autoDetectPlate ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
@@ -980,6 +987,23 @@ export default function SmartGateSystem({
                     </div>
                 </div>
 
+                {error && (
+                    <div className="flex items-start justify-between gap-3 p-4 mb-6 rounded-xl border border-red-200 bg-red-50 text-red-700">
+                        <div className="flex items-start gap-2">
+                            <AlertCircle size={20} className="mt-0.5 shrink-0" />
+                            <span className="text-sm font-medium">{error}</span>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setError(null)}
+                            className="p-1 rounded hover:bg-red-100"
+                            aria-label="Đóng thông báo"
+                        >
+                            <X size={18} />
+                        </button>
+                    </div>
+                )}
+
                 <div className="bg-white rounded-xl shadow-sm p-6 mb-6 border border-slate-200">
                     <div className="flex flex-wrap gap-3 items-center justify-between">
                         <div className="flex flex-wrap gap-3">
@@ -989,7 +1013,7 @@ export default function SmartGateSystem({
                                     className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
                                 >
                                     <Video size={18} />
-                                    Camera {parseInt(selectedCamera) + 1}
+                                    <span className="max-w-56 truncate" title={selectedCameraLabel}>{selectedCameraLabel}</span>
                                 </button>
                                 {showCameraSelector && (
                                     <div className="absolute top-full left-0 mt-2 bg-white border border-slate-200 rounded-lg shadow-lg z-10 min-w-48">
@@ -1009,12 +1033,17 @@ export default function SmartGateSystem({
                                                 </div>
                                             </button>
                                         ))}
+                                        {availableCameras.length === 0 && (
+                                            <div className="px-4 py-3 text-sm text-slate-500">
+                                                Không tìm thấy camera
+                                            </div>
+                                        )}
                                     </div>
                                 )}
                             </div>
 
                             <button
-                                onClick={startLocalCamera}
+                                onClick={() => startLocalCamera()}
                                 disabled={isLocalStreaming}
                                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
                             >
@@ -1292,7 +1321,7 @@ export default function SmartGateSystem({
                         <div className="p-4 border-b border-slate-100">
                             <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
                                 <Camera size={20} />
-                                Video gốc (Camera {parseInt(selectedCamera) + 1})
+                                Video gốc ({selectedCameraLabel})
                             </h3>
                             <div className="text-xs text-slate-500 mt-1">
                                 {isLocalStreaming && localVideoRef.current ?
@@ -1311,7 +1340,7 @@ export default function SmartGateSystem({
                                 </div>
                             )}
                             <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
-                                Camera {parseInt(selectedCamera) + 1}
+                                <span className="max-w-64 truncate" title={selectedCameraLabel}>{selectedCameraLabel}</span>
                             </div>
                             {!isLocalStreaming && (
                                 <div className="absolute inset-0 flex items-center justify-center text-slate-400">
@@ -1329,7 +1358,7 @@ export default function SmartGateSystem({
                         <div className="p-4 border-b border-slate-100">
                             <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
                                 <Zap size={20} />
-                                Video YOLO (AI Processing Camera {parseInt(selectedCamera) + 1})
+                                Video YOLO (AI Processing {selectedCameraLabel})
                             </h3>
                             <div className="text-xs text-slate-500 mt-1">
                                 {receivedFrame ? 'Nhận dữ liệu từ server' : 'Chờ dữ liệu'}
@@ -1359,7 +1388,7 @@ export default function SmartGateSystem({
                                 </div>
                             )}
                             <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
-                                Camera {parseInt(selectedCamera) + 1}
+                                <span className="max-w-64 truncate" title={selectedCameraLabel}>{selectedCameraLabel}</span>
                             </div>
                             {detectionCount > 0 && (
                                 <div className="absolute bottom-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
