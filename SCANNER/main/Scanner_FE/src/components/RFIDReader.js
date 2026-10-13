@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Card, ListGroup } from "react-bootstrap";
+import { getRfidWebSocketUrl } from "../util/rfidWebSocket";
 
 function RFIDReader() {
   const [uid, setUid] = useState("");
@@ -7,7 +8,7 @@ function RFIDReader() {
   const [logs, setLogs] = useState([]);
 
   useEffect(() => {
-    const ws = new WebSocket(process.env.REACT_APP_RFID_WS_URL || "ws://localhost:8386/rfid");
+    const ws = new WebSocket(getRfidWebSocketUrl());
 
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
