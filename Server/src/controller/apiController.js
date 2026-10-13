@@ -29,8 +29,9 @@ const sessionDtoFor = (source) => {
   return { user: toUserProfileDto(source) };
 };
 
-const setCompactAuthCookie = (res, source, maxAge) => {
-  const token = createJWT(toAuthTokenPayload(source));
+const createCompactAuthToken = (source) => createJWT(toAuthTokenPayload(source));
+
+const setAuthCookie = (res, token, maxAge) => {
   if (!token) return false;
   res.cookie("jwt", token, { ...authCookieOptions, maxAge });
   return true;
@@ -39,7 +40,20 @@ const setCompactAuthCookie = (res, source, maxAge) => {
 const sendLoginResult = (req, res, result, maxAge) => {
   if (!wantsApiV2(req)) {
     if (result?.DT?.access_token) {
-      res.cookie("jwt", result.DT.access_token, { ...authCookieOptions, maxAge });
+      const source = sourceFromLoginResult(result);
+      const token = source && createCompactAuthToken(source);
+      if (!token) {
+        return failure(res, { status: 500, code: "SESSION_CREATE_FAILED", message: "Không thể tạo phiên đăng nhập" });
+      }
+
+      setAuthCookie(res, token, maxAge);
+      result = {
+        ...result,
+        DT: {
+          ...result.DT,
+          access_token: token,
+        },
+      };
     }
     return res.status(200).json(result);
   }
@@ -53,7 +67,8 @@ const sendLoginResult = (req, res, result, maxAge) => {
   }
 
   const source = sourceFromLoginResult(result);
-  if (!source || !setCompactAuthCookie(res, source, maxAge)) {
+  const token = source && createCompactAuthToken(source);
+  if (!token || !setAuthCookie(res, token, maxAge)) {
     return failure(res, { status: 500, code: "SESSION_CREATE_FAILED", message: "Không thể tạo phiên đăng nhập" });
   }
   return success(res, sessionDtoFor(source), { message: "Đăng nhập thành công" });
@@ -68,14 +83,10 @@ const handleLogin = async (req, res) => {
   }
 };
 
-// Stationary/scanner keeps its legacy token response until that separate app is migrated.
+// Keep the stationary endpoint compatible with older clients while issuing a compact token.
 const handleLoginAtStationary = async (req, res) => {
   try {
-    const data = await loginService.loginStationaryAction(req.body);
-    if (data?.DT?.access_token) {
-      res.cookie("jwt", data.DT.access_token, { ...authCookieOptions, maxAge: 24 * 60 * 60 * 1000 });
-    }
-    return res.status(200).json(data);
+    return sendLoginResult(req, res, await loginService.loginStationaryAction(req.body), 24 * 60 * 60 * 1000);
   } catch (error) {
     return res.status(500).json({ EM: "Error at server", EC: -1, DT: "" });
   }

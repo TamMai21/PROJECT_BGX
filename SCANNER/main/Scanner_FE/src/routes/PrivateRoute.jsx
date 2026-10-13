@@ -1,6 +1,4 @@
-import React, { useContext, useEffect } from 'react';
-import { Outlet, Route } from 'react-router-dom';
-import { UserContext } from '../context/UserContext';
+import React from 'react';
 import { Navigate } from 'react-router-dom/dist';
 import { useSelector } from 'react-redux';
 

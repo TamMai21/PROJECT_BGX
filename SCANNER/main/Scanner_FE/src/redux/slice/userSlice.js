@@ -1,122 +1,72 @@
-import { createAsyncThunk, createSlice } from '@reduxjs/toolkit'
-import axios from '../../customize/axios'
-import { getUserAccount, updateUserBalance } from '../../services/userServices'
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { getUserAccount, updateUserBalance } from '../../services/userServices';
+import { toAuthState } from '../../dto/auth.dto';
 
-const getStationaryId = (userData) => {
-    return userData?.ParkingLot?.parkingLotName || 
-           userData?.userData?.ParkingLot?.parkingLotName || 
-           userData?.parkingLotName || 
-           userData?.parkingLotId || 
-           "T";
-};
+const getStationaryId = (userData) => (
+    userData?.assignedParkingLot?.parkingLotName
+    || userData?.assignedParkingLot?.id
+    || userData?.ParkingLot?.parkingLotName
+    || userData?.userData?.ParkingLot?.parkingLotName
+    || userData?.parkingLotName
+    || userData?.parkingLotId
+    || 'T'
+);
 
 const initialState = {
     isLoading: true,
     isAuthenticated: false,
-    account: {}, //data cua user,
+    account: {},
     userData: {},
-    stationaryId: "T"
-}
+    stationaryId: 'T',
+};
+
+const withStationary = (authState) => ({
+    ...authState,
+    stationaryId: getStationaryId(authState?.userData),
+});
 
 export const fetchUserAccount = createAsyncThunk(
     'user/fetchUserAccount',
     async (_, { rejectWithValue }) => {
         try {
-            let response = await getUserAccount()
-            // console.log('response: ', response.EC);
-            if (response && response.EC === 1) {
-                let groupWithRoles = response.DT.groupWithRoles
-                let userData = response.DT
-                let data = {
-                    isAuthenticated: true,
-                    account: { groupWithRoles },
-                    userData: userData,
-                    isLoading: false
-                }
-                // console.log('userData in server: ', userData);
-                // console.log('data in context: ', data);
-                return data
-            }
-            else {   //ko co nguoi dung
-                localStorage.removeItem("token");
-                return rejectWithValue({ isAuthenticated: false, isLoading: false });
-            }
+            const authState = toAuthState(await getUserAccount());
+            return authState ? withStationary(authState) : rejectWithValue({ isAuthenticated: false });
         } catch (error) {
-            localStorage.removeItem("token");
-            return rejectWithValue({ isAuthenticated: false, isLoading: false });
+            return rejectWithValue({ isAuthenticated: false });
         }
-    }
-)
+    },
+);
 
 export const updateBalance = createAsyncThunk(
     'user/updateBalance',
     async ({ ewalletId, amount }, { rejectWithValue }) => {
-        try {
-            console.log('data: ', ewalletId, amount);
+        const response = await updateUserBalance(ewalletId, amount);
+        return response?.ok ? response.data : rejectWithValue('Không thể cập nhật số dư');
+    },
+);
 
-            const response = await updateUserBalance(ewalletId, amount);
-            if (response && response.EC === 1) {
-                console.log('res: ', response);
-
-                return response.DT;  // Trả về dữ liệu user mới sau khi cập nhật balance
-            } else {
-                return rejectWithValue('Không thể cập nhật số dư');
-            }
-        } catch (error) {
-            return rejectWithValue('Lỗi khi cập nhật số dư');
-        }
-    }
-)
-
-export const userSlice = createSlice({
+const userSlice = createSlice({
     name: 'user',
     initialState,
     reducers: {
-        login: (state, action) => {
-            state.isAuthenticated = true
-            state.account = action.payload.account
-            state.userData = action.payload
-            state.isLoading = false
-            state.stationaryId = getStationaryId(action.payload)
-        },
-        logout: (state) => {
-            localStorage.removeItem("token");
-            sessionStorage.removeItem("token");
-            return { ...initialState, isLoading: false };
-        }
+        login: (_, action) => withStationary(action.payload),
+        logout: () => ({ ...initialState, isLoading: false }),
     },
     extraReducers: (builder) => {
         builder
-            .addCase(fetchUserAccount.pending, (state, action) => {
-                state.isLoading = true
-                state.isAuthenticated = false
+            .addCase(fetchUserAccount.pending, (state) => {
+                state.isLoading = true;
             })
-            .addCase(fetchUserAccount.fulfilled, (state, action) => {
-                state.isAuthenticated = action.payload.isAuthenticated
-                state.account = action.payload.account
-                state.userData = action.payload.userData
-                state.isLoading = false
-                state.stationaryId = getStationaryId(action.payload.userData)
-            })
-            .addCase(fetchUserAccount.rejected, (state, action) => {
-                state.isLoading = false
-                state.isAuthenticated = false
-            })
-            //cap nhat so du
+            .addCase(fetchUserAccount.fulfilled, (_, action) => action.payload)
+            .addCase(fetchUserAccount.rejected, () => ({ ...initialState, isLoading: false }))
             .addCase(updateBalance.fulfilled, (state, action) => {
-                const amount = action.meta.arg.amount; // lấy amount từ input của thunk
-                console.log('log add from .addCase: ', amount);
-
-                if (typeof state.userData.userData.balance === 'number') {
-                    state.userData.userData.balance += parseInt(amount); // cộng thêm số tiền vừa nạp
-                } else {
-                    state.userData.userData.balance = parseInt(amount); // nếu chưa có thì gán luôn
+                const amount = Number(action.meta.arg.amount || 0);
+                if (state.userData?.userData && Number.isFinite(amount)) {
+                    state.userData.userData.balance = Number(state.userData.userData.balance || 0) + amount;
                 }
-            })
-            .addCase(updateBalance.rejected, (state, action) => {
-                console.error(action.payload);
-            })
-    }
-})
-export const { login, logout } = userSlice.actions
-export default userSlice.reducer
+            });
+    },
+});
+
+export const { login, logout } = userSlice.actions;
+export default userSlice.reducer;

@@ -7,6 +7,7 @@ import { FaEye, FaEyeSlash } from 'react-icons/fa';
 import { useDispatch, useSelector } from 'react-redux';
 import { login } from '../../redux/slice/userSlice';
 import { Button } from 'react-bootstrap';
+import { toAuthState } from '../../dto/auth.dto';
 
 const Login = () => {
     const user = useSelector(state => state.user);
@@ -36,23 +37,13 @@ const Login = () => {
         try {
             let response = await loginEmployee(userCode, password, 'Employee');
 
-            if (response && +response.EC === 1) {
-                let groupWithRoles = response.DT.groupWithRoles;
-                let userData = response.DT.userData;
-                let token = response.DT.access_token;
-                if (token) {
-                    localStorage.setItem("token", token);
-                }
-                let data = {
-                    isAuthenticated: true,
-                    account: { groupWithRoles },
-                    userData: userData,
-                };
-                toast.success(response.EM || 'Đăng nhập thành công');
-                dispatch(login(data));
+            const authState = toAuthState(response);
+            if (authState) {
+                toast.success(response.message || 'Đăng nhập thành công');
+                dispatch(login(authState));
                 navigate("/");
             } else {
-                toast.error(response?.EM || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản.');
+                toast.error(response?.error?.message || response?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại tài khoản.');
             }
         } catch (err) {
             toast.error('Có lỗi xảy ra trong quá trình đăng nhập.');

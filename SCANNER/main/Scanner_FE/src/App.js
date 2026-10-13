@@ -1,28 +1,25 @@
-import { useContext, useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import './App.css';
 import NavHeader from './components/Header/NavHeader';
 import { BrowserRouter } from 'react-router-dom';
 import { ToastContainer, Bounce } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css'
-import _ from "lodash"
 import AppRoute from './routes/AppRoute';
 import { Watch } from 'react-loader-spinner';
-import { UserContext } from './context/UserContext';
 import { useDispatch, useSelector } from 'react-redux';
-import Footer from './components/Footer/Footer';
 import { fetchUserAccount } from './redux/slice/userSlice';
 
 
 function App() {
-  const [account, setAccount] = useState({})
   const dispatch = useDispatch()
 
   useEffect(() => {
-let session = sessionStorage.getItem('account')
-    if (session) {
-      setAccount(JSON.parse(session))
-    }
-
+    // Remove credentials/session state left by Scanner_FE versions that used
+    // bearer tokens and redux-persist. Authentication now comes from the
+    // server-issued HttpOnly cookie.
+    localStorage.removeItem('token')
+    sessionStorage.removeItem('token')
+    localStorage.removeItem('persist:root')
     dispatch(fetchUserAccount())
   }, [dispatch])
 

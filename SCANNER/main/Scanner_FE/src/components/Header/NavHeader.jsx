@@ -54,11 +54,11 @@ const NavHeader = () => {
   const handleLogout = async () => {
     let data = await logoutUser();
     dispatch(logout());
-    if (data && +data.EC === 1) {
+    if (data?.ok) {
       toast.success("Đã đăng xuất");
       navigate("/login");
     } else {
-      toast.error(data?.EM || "Đã đăng xuất");
+      toast.error(data?.message || "Đã đăng xuất");
       navigate("/login");
     }
   };
