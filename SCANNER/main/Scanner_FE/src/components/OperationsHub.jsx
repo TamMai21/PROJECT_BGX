@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Scan from './Scan';
-import SmartGateSystem3 from './auto/SmartGateSystem3';
+import SmartGateSystem4 from './auto/SmartGateSystem4';
 
 const tabStyle = (active) => ({
     border: 'none',
@@ -36,7 +36,7 @@ const OperationsHub = () => {
 
             <div className="card shadow-sm border-0">
                 <div className="card-body p-0">
-                    {activeTab === 'detect' ? <SmartGateSystem3 serverUrl={window.location.origin} /> : <Scan />}
+                    {activeTab === 'detect' ? <SmartGateSystem4 serverUrl={window.location.origin} /> : <Scan />}
                 </div>
             </div>
         </div>
