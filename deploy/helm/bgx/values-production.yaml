@@ -1,18 +1,18 @@
 images:
   admin:
-    tag: 1ad053fd166750703458f82f16f48660a8d4c192
+    tag: e34b128c43208cc4b1be89799a0ca24a0b085f53
   server:
-    tag: 1ad053fd166750703458f82f16f48660a8d4c192
+    tag: e34b128c43208cc4b1be89799a0ca24a0b085f53
   user:
-    tag: 1ad053fd166750703458f82f16f48660a8d4c192
+    tag: e34b128c43208cc4b1be89799a0ca24a0b085f53
   manager:
-    tag: 1ad053fd166750703458f82f16f48660a8d4c192
+    tag: e34b128c43208cc4b1be89799a0ca24a0b085f53
   scanner:
-    tag: 1ad053fd166750703458f82f16f48660a8d4c192
+    tag: e34b128c43208cc4b1be89799a0ca24a0b085f53
   scannerApi:
-    tag: 1ad053fd166750703458f82f16f48660a8d4c192
+    tag: e34b128c43208cc4b1be89799a0ca24a0b085f53
   plateAi:
-    tag: 1ad053fd166750703458f82f16f48660a8d4c192
+    tag: e34b128c43208cc4b1be89799a0ca24a0b085f53
 
 # TLS terminates at host Nginx using a separate BGX Certbot certificate.
 hosts:
