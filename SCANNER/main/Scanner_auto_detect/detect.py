@@ -204,10 +204,18 @@ def parse_camera_source(source: str) -> Any:
 # Streaming Worker
 # -----------------------
 class StreamWorker(threading.Thread):
-    def __init__(self, source: str, room: Optional[str] = None):
+    def __init__(
+        self,
+        source: str,
+        room: Optional[str] = None,
+        camera_id: str = "",
+        camera_label: str = "",
+    ):
         super().__init__(daemon=True)
         self.source = parse_camera_source(source)
         self.room = room
+        self.camera_id = camera_id
+        self.camera_label = camera_label
         self.stop_event = threading.Event()
         self.cap: Optional[cv2.VideoCapture] = None
         self.last_frame_time = 0.0
@@ -322,6 +330,8 @@ class StreamWorker(threading.Thread):
             # Emit detections
             socketio.emit(Events.DETECTIONS, {
                 "room_id": self.room,
+                "camera_id": self.camera_id,
+                "camera_label": self.camera_label,
                 "timestamp": int(time.time() * 1000),
                 "inference_ms": round(infer_ms, 2),
                 "detection_count": len(detections),
@@ -347,6 +357,8 @@ class StreamWorker(threading.Thread):
                         Events.VEHICLE_ARRIVAL,
                         {
                             "room_id": self.room,
+                            "camera_id": self.camera_id,
+                            "camera_label": self.camera_label,
                             "timestamp": int(now * 1000),
                             "count": len(relevant_detections),
                             "vehicle_types": vehicle_types,
@@ -385,7 +397,11 @@ class StreamWorker(threading.Thread):
             _, buffer = cv2.imencode('.jpg', display_frame, [int(cv2.IMWRITE_JPEG_QUALITY), config.jpeg_quality])
             frame_b64 = base64.b64encode(buffer).decode("utf-8")
             
-            socketio.emit(Events.FRAME, {"image": frame_b64}, room=self.room)
+            socketio.emit(Events.FRAME, {
+                "image": frame_b64,
+                "camera_id": self.camera_id,
+                "camera_label": self.camera_label,
+            }, room=self.room)
         except Exception as e:
             logger.error(f"Frame emission error: {e}")
             return True
@@ -540,6 +556,8 @@ def on_client_frame(data: Optional[Dict[str, Any]] = None):
 
     room_id = str(data.get("room_id") or "").strip()
     encoded = data.get("image")
+    camera_id = str(data.get("camera_id") or "")[:256]
+    camera_label = str(data.get("camera_label") or "")[:128]
     if not room_id or not isinstance(encoded, str):
         emit(Events.ERROR, {"msg": "room_id and image are required"})
         return
@@ -561,15 +579,27 @@ def on_client_frame(data: Optional[Dict[str, Any]] = None):
         if ok:
             socketio.emit(
                 Events.FRAME,
-                {"image": base64.b64encode(buffer).decode("utf-8")},
+                {
+                    "image": base64.b64encode(buffer).decode("utf-8"),
+                    "camera_id": camera_id,
+                    "camera_label": camera_label,
+                },
                 room=room_id,
             )
 
         with _browser_processors_lock:
             processor = _browser_processors.get(room_id)
             if processor is None:
-                processor = StreamWorker("browser", room_id)
+                processor = StreamWorker(
+                    "browser",
+                    room_id,
+                    camera_id=camera_id,
+                    camera_label=camera_label,
+                )
                 _browser_processors[room_id] = processor
+            else:
+                processor.camera_id = camera_id
+                processor.camera_label = camera_label
 
         now = time.time()
         with processor._infer_lock:
@@ -598,6 +628,8 @@ def on_start_stream(data: Optional[Dict[str, Any]] = None):
     
     room_id = data.get("room_id")
     source = data.get("source", config.default_source)
+    camera_id = str(data.get("camera_id") or "")[:256]
+    camera_label = str(data.get("camera_label") or "")[:128]
     
     if not room_id:
         emit(Events.ERROR, {"msg": "room_id is required"})
@@ -610,11 +642,24 @@ def on_start_stream(data: Optional[Dict[str, Any]] = None):
 
     if str(source).lower() == "browser":
         with _browser_processors_lock:
-            _browser_processors.setdefault(room_id, StreamWorker("browser", room_id))
+            processor = _browser_processors.get(room_id)
+            if processor is None:
+                processor = StreamWorker(
+                    "browser",
+                    room_id,
+                    camera_id=camera_id,
+                    camera_label=camera_label,
+                )
+                _browser_processors[room_id] = processor
+            else:
+                processor.camera_id = camera_id
+                processor.camera_label = camera_label
         emit(Events.STATUS, {
             "ok": True,
             "msg": f"Browser stream ready {room_id}",
             "source": "browser",
+            "camera_id": camera_id,
+            "camera_label": camera_label,
             "room_id": room_id,
         })
         return
