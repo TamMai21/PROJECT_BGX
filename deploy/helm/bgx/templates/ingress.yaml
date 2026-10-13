@@ -49,6 +49,9 @@ spec:
     - host: {{ .Values.hosts.scanner }}
       http:
         paths:
+          - path: /rfid
+            pathType: Prefix
+            backend: { service: { name: scanner-api, port: { number: 8386 } } }
           - path: /scanner-api
             pathType: Prefix
             backend: { service: { name: scanner-api, port: { number: 8386 } } }

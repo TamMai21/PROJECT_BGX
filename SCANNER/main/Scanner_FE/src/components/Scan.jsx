@@ -14,6 +14,7 @@ import { base64ToBlob } from '../util/convertImgFile';
 import { toast } from "react-toastify";
 import { haandleGetParkingLotInfo, handleSaveInOutHistory } from "../services/employeeServices";
 import { announceVehicleStatus } from "../util/vehicleAudio";
+import { getRfidWebSocketUrl } from "../util/rfidWebSocket";
 
 const defaultFacePlaceholder = `data:image/svg+xml;utf8,${encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="400" height="250" viewBox="0 0 400 250" fill="none">
@@ -246,7 +247,7 @@ const Scan = () => {
   const [cardData, setCardData] = useState({});
 
   useEffect(() => {
-    const ws = new WebSocket(process.env.REACT_APP_RFID_WS_URL || "ws://localhost:8386/rfid");
+    const ws = new WebSocket(getRfidWebSocketUrl());
 
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
