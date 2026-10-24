@@ -9,7 +9,7 @@ const nonSecurePath = [
   "/admin/ewallet/status", "/api/admin/ewallet/status", "/user/toggleEwalletSelf", "/api/user/toggleEwalletSelf",
   "/admin/package/cancel", "/api/admin/package/cancel", "/user/package/register", "/api/user/package/register",
   "/user/package/cancel", "/api/user/package/cancel",
-  "/vehicles-by-usercode", "/api/vehicles-by-usercode",
+  "/user/vehicles-by-usercode", "/api/user/vehicles-by-usercode",
   "/user/infomation", "/api/user/infomation",
   "/user/deductEwallet", "/api/user/deductEwallet",
   "/employee/handleSaveInOutHistory", "/api/employee/handleSaveInOutHistory",
