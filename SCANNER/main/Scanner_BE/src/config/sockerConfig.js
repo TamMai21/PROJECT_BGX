@@ -70,9 +70,15 @@ const publishRfidData = async (rawData) => {
         if (!wss) return;
         wss.clients.forEach(async (client) => {
             if (client.readyState === WebSocket.OPEN) {
-                const clientIp = client._socket.remoteAddress;
-                const key = `rfid:${clientIp}`;
-                await redis.set(key, JSON.stringify({ uid, mode }), 'EX', 30);
+                try {
+                    const clientIp = client._socket.remoteAddress;
+                    const key = `rfid:${clientIp}`;
+                    if (redis && typeof redis.set === 'function') {
+                        await redis.set(key, JSON.stringify({ uid, mode }), 'EX', 30);
+                    }
+                } catch (rErr) {
+                    console.warn("⚠️ Không lưu được vào Redis tạm:", rErr.message);
+                }
                 client.send(JSON.stringify({ uid, mode }));
             }
         });
