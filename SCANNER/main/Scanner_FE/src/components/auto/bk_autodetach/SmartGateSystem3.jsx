@@ -809,30 +809,8 @@ export default function SmartGateSystem({
         }
     }, [arrival]);
 
-    // Tự động gửi frame từ camera trình duyệt sang YOLO AI Server để nhận diện & vẽ khung live
-    useEffect(() => {
-        let frameInterval = null;
-        if (isServerStreaming && isLocalStreaming && socket && isConnected && localVideoRef.current) {
-            const canvas = document.createElement('canvas');
-            canvas.width = 640;
-            canvas.height = 360;
-            const ctx = canvas.getContext('2d');
-
-            frameInterval = setInterval(() => {
-                if (localVideoRef.current && localVideoRef.current.readyState === 4) {
-                    ctx.drawImage(localVideoRef.current, 0, 0, canvas.width, canvas.height);
-                    const b64Image = canvas.toDataURL('image/jpeg', 0.6);
-                    socket.emit('client_frame', {
-                        image: b64Image,
-                        room_id: roomId
-                    });
-                }
-            }, 1000 / Math.min(config.maxFps || 15, 15));
-        }
-        return () => {
-            if (frameInterval) clearInterval(frameInterval);
-        };
-    }, [isServerStreaming, isLocalStreaming, socket, isConnected, roomId, config.maxFps]);
+    // Lưu ý: Với Phương án 2 Camera độc lập (Camera 1: DroidCam/Biển số, Camera 2: Laptop Webcam/YOLO):
+    // Không gửi frame camera local qua socket `client_frame` nữa để tránh xung đột với luồng camera 2 (OpenCV source 0) phát từ server.
 
     useEffect(() => {
         return () => {
@@ -1293,7 +1271,7 @@ export default function SmartGateSystem({
                         <div className="p-4 border-b border-slate-100">
                             <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
                                 <Camera size={20} />
-                                Video gốc (Camera {parseInt(selectedCamera) + 1})
+                                Video gốc (Camera 1 - Biển số)
                             </h3>
                             <div className="text-xs text-slate-500 mt-1">
                                 {isLocalStreaming && localVideoRef.current ?
@@ -1312,7 +1290,7 @@ export default function SmartGateSystem({
                                 </div>
                             )}
                             <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
-                                Camera {parseInt(selectedCamera) + 1}
+                                Camera 1
                             </div>
                             {!isLocalStreaming && (
                                 <div className="absolute inset-0 flex items-center justify-center text-slate-400">
@@ -1330,7 +1308,7 @@ export default function SmartGateSystem({
                         <div className="p-4 border-b border-slate-100">
                             <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
                                 <Zap size={20} />
-                                Video YOLO (AI Processing Camera {parseInt(selectedCamera) + 1})
+                                Video YOLO (AI Processing Camera 2)
                             </h3>
                             <div className="text-xs text-slate-500 mt-1">
                                 {receivedFrame ? 'Nhận dữ liệu từ server' : 'Chờ dữ liệu'}
@@ -1360,7 +1338,7 @@ export default function SmartGateSystem({
                                 </div>
                             )}
                             <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
-                                Camera {parseInt(selectedCamera) + 1}
+                                Camera 2
                             </div>
                             {detectionCount > 0 && (
                                 <div className="absolute bottom-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
