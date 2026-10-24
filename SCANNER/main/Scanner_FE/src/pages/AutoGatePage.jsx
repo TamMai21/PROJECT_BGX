@@ -1,5 +1,5 @@
 import React from 'react';
-import SmartGateSystem4 from '../components/auto/SmartGateSystem4';
+import SmartGateSystem3 from '../components/auto/SmartGateSystem3';
 
 const AutoGatePage = () => {
     const yoloServerUrl = process.env.REACT_APP_YOLO_SERVER_URL || 'http://localhost:8000';
@@ -7,7 +7,7 @@ const AutoGatePage = () => {
 
     return (
         <div className="auto-gate-page-container">
-            <SmartGateSystem4 serverUrl={yoloServerUrl} plateDetectionUrl={plateServerUrl} />
+            <SmartGateSystem3 serverUrl={yoloServerUrl} plateDetectionUrl={plateServerUrl} />
         </div>
     );
 };
