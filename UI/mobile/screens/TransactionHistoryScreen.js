@@ -214,9 +214,12 @@ const TransactionHistoryScreen = ({ navigation }) => {
               }}
             />
           }
-          contentContainerStyle={styles.transactionList}
           renderItem={({ item }) => (
-            <TouchableOpacity style={styles.transactionItem}>
+            <TouchableOpacity 
+              style={styles.transactionItem}
+              activeOpacity={0.7}
+              onPress={() => navigation.navigate('TransactionDetail', { transaction: item })}
+            >
               <View
                 style={[
                   styles.transactionIconContainer,

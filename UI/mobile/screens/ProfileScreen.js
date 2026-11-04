@@ -138,9 +138,15 @@ const ProfileScreen = ({ navigation }) => {
                         <View style={styles.profileInfo}>
                             <Text style={styles.userName}>{userInfo.name}</Text>
                             <Text style={styles.userRole}>{userInfo.role}</Text>
-                            <View style={styles.userCodeBadge}>
-                                <MaterialIcons name="badge" size={14} color="#1565C0" />
-                                <Text style={styles.userCode}>{userInfo.userCode}</Text>
+                            <View style={styles.badgeRow}>
+                                <View style={styles.userCodeBadge}>
+                                    <MaterialIcons name="badge" size={14} color="#1565C0" />
+                                    <Text style={styles.userCode}>{userInfo.userCode}</Text>
+                                </View>
+                                <View style={styles.rfidBadge}>
+                                    <MaterialIcons name="nfc" size={14} color="#2E7D32" />
+                                    <Text style={styles.rfidCode}>RFID: {userInfo.rfidCard || 'F464DE00'}</Text>
+                                </View>
                             </View>
                         </View>
                     </View>
@@ -173,6 +179,11 @@ const ProfileScreen = ({ navigation }) => {
                         <MaterialIcons name="phone" size={20} color="#4CAF50" />
                         <Text style={styles.quickInfoLabel}>Điện thoại</Text>
                         <Text style={styles.quickInfoValue}>{userInfo.phoneNumber}</Text>
+                    </View>
+                    <View style={styles.quickInfoItem}>
+                        <MaterialIcons name="nfc" size={20} color="#E65100" />
+                        <Text style={styles.quickInfoLabel}>Thẻ xe RFID</Text>
+                        <Text style={[styles.quickInfoValue, { color: '#E65100' }]}>{userInfo.rfidCard || 'F464DE00'}</Text>
                     </View>
                 </View>
 
@@ -307,6 +318,12 @@ const styles = StyleSheet.create({
         color: '#78909C',
         marginBottom: 8,
     },
+    badgeRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: 8,
+    },
     userCodeBadge: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -321,6 +338,21 @@ const styles = StyleSheet.create({
         fontSize: 12,
         color: '#1565C0',
         fontWeight: '600',
+    },
+    rfidBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#E8F5E9',
+        alignSelf: 'flex-start',
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+        gap: 4,
+    },
+    rfidCode: {
+        fontSize: 12,
+        color: '#2E7D32',
+        fontWeight: '700',
     },
     balanceCard: {
         flexDirection: 'row',

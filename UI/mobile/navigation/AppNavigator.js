@@ -287,7 +287,7 @@ const AppNavigator = ({ promotions, announcements }) => {
             <Stack.Screen
               name="AIChat"
               component={AIChatScreen}
-              options={{ presentation: 'modal', gestureEnabled: true }}
+              options={{ presentation: 'card', headerShown: false }}
             />
 
             {/* Các màn hình dùng chung */}

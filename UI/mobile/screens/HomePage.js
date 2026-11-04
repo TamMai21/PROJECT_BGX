@@ -60,18 +60,70 @@ const HomePage = ({ navigation, promotions, announcements }) => {
     });
   };
 
+// Metadata chi tiết các khu vực bãi xe trong trường (Khớp với thuyết minh Đồ án)
+const PARKING_LOT_METADATA = {
+  'GL': {
+    friendlyName: 'Khu Giảng đường H-X (GL)',
+    location: 'Cổng 2 • Dãy phòng học lý thuyết',
+    iconColor: '#1565C0',
+    iconBg: '#E3F2FD',
+  },
+  'GR': {
+    friendlyName: 'Khu Giảng đường A-B (GR)',
+    location: 'Cổng 1 • Tòa nhà trung tâm hiệu bộ',
+    iconColor: '#1565C0',
+    iconBg: '#E3F2FD',
+  },
+  'BL': {
+    friendlyName: 'Khu Thư viện trung tâm (BL)',
+    location: 'Tòa nhà Thư viện trung tâm 7 tầng',
+    iconColor: '#E65100',
+    iconBg: '#FFF3E0',
+  },
+  'BR': {
+    friendlyName: 'Khu Ký túc xá sinh viên (BR)',
+    location: 'Khuôn viên Ký túc xá sinh viên',
+    iconColor: '#2E7D32',
+    iconBg: '#E8F5E9',
+  },
+  'VR': {
+    friendlyName: 'Khu Nhà thi đấu & Thể thao (VR)',
+    location: 'Cạnh Sân vận động & Nhà thể thao',
+    iconColor: '#C62828',
+    iconBg: '#FFEBEE',
+  },
+  'G1L': {
+    friendlyName: 'Khu Giảng đường tầng 1 (G1L)',
+    location: 'Bãi xe nổi tầng 1 bên trái',
+    iconColor: '#1565C0',
+    iconBg: '#E3F2FD',
+  },
+  'T': {
+    friendlyName: 'Bãi xe sân thượng (T)',
+    location: 'Tầng thượng tòa nhà giữ xe',
+    iconColor: '#1565C0',
+    iconBg: '#E3F2FD',
+  },
+};
+
   // Map parking areas với useMemo
   const parkingAreas = useMemo(() => {
     if (!isAuthenticated) return [];
     return (parkingLots || []).map(p => {
+      const rawCode = String(p.parkingLotName || p.code || p.name || '').trim().toUpperCase();
+      const meta = PARKING_LOT_METADATA[rawCode] || {};
       const cap = parseInt(p.capacity || p.totalSpot || 500, 10);
       const occ = parseInt(p.currentVehicles || p.occupiedSpot || 0, 10);
       const avail = typeof p.available === 'number' ? p.available : Math.max(0, cap - occ);
 
       return {
-        id: p.parkingLotId || p.id,
-        name: p.parkingLotName || p.name || 'Bãi xe',
-        description: p.location || p.description || p.parkingLotName || 'Đại học Công nghiệp TP.HCM',
+        id: p.parkingLotId || p.id || rawCode,
+        code: rawCode,
+        name: meta.friendlyName || (rawCode ? `Khu vực ${rawCode}` : p.name || 'Bãi xe'),
+        location: meta.location || p.location || p.description || 'Đại học Công nghiệp TP.HCM',
+        description: meta.location || p.location || p.description || 'Đại học Công nghiệp TP.HCM',
+        iconColor: meta.iconColor || '#1565C0',
+        iconBg: meta.iconBg || '#E3F2FD',
         total: cap,
         available: avail,
         status: p.status || 'Active',
@@ -218,36 +270,87 @@ const HomePage = ({ navigation, promotions, announcements }) => {
     return amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + ' đ';
   }, []);
 
-  const renderParkingArea = useCallback(({ item }) => (
-    <TouchableOpacity
-      style={styles.parkingItem}
-      onPress={() => navigation.navigate('ParkingDetail', { parkingArea: item })}
-    >
-      <View style={styles.parkingInfo}>
-        <View style={styles.parkingIconContainer}>
-          <FontAwesome5 name="parking" size={20} color="#1565C0" />
+  const renderParkingArea = useCallback(({ item }) => {
+    const total = item.total || 500;
+    const avail = Math.max(0, item.available);
+    const fillPercent = Math.max(0, Math.min(100, Math.round((avail / total) * 100)));
+
+    let statusBadge = {
+      label: 'Còn chỗ',
+      badgeBg: '#E8F5E9',
+      textColor: '#2E7D32',
+      barColor: '#43A047',
+    };
+
+    if (avail <= 15 || fillPercent <= 5) {
+      statusBadge = {
+        label: 'Đã đầy',
+        badgeBg: '#FFEBEE',
+        textColor: '#C62828',
+        barColor: '#E53935',
+      };
+    } else if (avail <= 60 || fillPercent <= 15) {
+      statusBadge = {
+        label: 'Sắp đầy',
+        badgeBg: '#FFF3E0',
+        textColor: '#E65100',
+        barColor: '#FB8C00',
+      };
+    }
+
+    return (
+      <TouchableOpacity
+        style={styles.parkingItem}
+        activeOpacity={0.85}
+        onPress={() => navigation.navigate('ParkingDetail', { parkingArea: item })}
+      >
+        <View style={styles.parkingInfo}>
+          <View style={[styles.parkingIconContainer, { backgroundColor: item.iconBg || '#E3F2FD' }]}>
+            <FontAwesome5 name="parking" size={18} color={item.iconColor || '#1565C0'} />
+          </View>
+          <View style={styles.parkingTextContainer}>
+            <View style={styles.parkingTitleRow}>
+              <Text style={styles.parkingName} numberOfLines={1}>
+                {item.name}
+              </Text>
+              <View style={[styles.statusBadge, { backgroundColor: statusBadge.badgeBg }]}>
+                <Text style={[styles.statusBadgeText, { color: statusBadge.textColor }]}>
+                  {statusBadge.label}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.parkingMetaRow}>
+              <Text style={styles.parkingLocation} numberOfLines={1}>
+                <MaterialIcons name="place" size={13} color="#757575" /> {item.location}
+              </Text>
+            </View>
+
+            <View style={styles.parkingNumbersRow}>
+              <Text style={styles.parkingStatus}>
+                Còn trống: <Text style={[styles.parkingSlotHighlight, { color: statusBadge.textColor }]}>{avail}</Text> / {total} chỗ
+              </Text>
+              <Text style={[styles.parkingPercentText, { color: statusBadge.textColor }]}>
+                {fillPercent}% trống
+              </Text>
+            </View>
+          </View>
         </View>
-        <View style={styles.parkingTextContainer}>
-          <Text style={styles.parkingName}>Khu vực {item.name}</Text>
-          <Text style={styles.parkingStatus}>
-            {item.available} / {item.total} chỗ trống
-          </Text>
+
+        <View style={styles.parkingStatusBar}>
+          <View
+            style={[
+              styles.parkingStatusFill,
+              {
+                width: `${fillPercent}%`,
+                backgroundColor: statusBadge.barColor,
+              }
+            ]}
+          />
         </View>
-      </View>
-      <View style={styles.parkingStatusBar}>
-        <View
-          style={[
-            styles.parkingStatusFill,
-            {
-              width: `${Math.round((item.available / item.total) * 100)}%`,
-              backgroundColor: item.available < 15 ? '#F44336' :
-                item.available < 30 ? '#FF9800' : '#4CAF50'
-            }
-          ]}
-        />
-      </View>
-    </TouchableOpacity>
-  ), [navigation]);
+      </TouchableOpacity>
+    );
+  }, [navigation]);
 
   const renderPromotionItem = useCallback(({ item }) => (
     <TouchableOpacity
@@ -420,53 +523,120 @@ const styles = StyleSheet.create({
     color: '#1565C0',
     fontWeight: '500',
   },
+  sectionTitleWithLive: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  liveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8F5E9',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginLeft: 8,
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#2E7D32',
+    marginRight: 5,
+  },
+  liveText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#2E7D32',
+    letterSpacing: 0.2,
+  },
   parkingItem: {
     backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 14,
+    padding: 14,
     marginBottom: 12,
     elevation: 2,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1.5 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    borderWidth: 1,
+    borderColor: '#EEEEEE',
   },
   parkingInfo: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 12,
+    alignItems: 'flex-start',
   },
   parkingIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 12,
     backgroundColor: '#E3F2FD',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
+    marginTop: 2,
   },
   parkingTextContainer: {
     flex: 1,
   },
+  parkingTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 3,
+  },
   parkingName: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: '#212121',
-    marginBottom: 4,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1A237E',
+    flex: 1,
+    marginRight: 8,
+  },
+  statusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  parkingMetaRow: {
+    marginBottom: 6,
+  },
+  parkingLocation: {
+    fontSize: 12,
+    color: '#616161',
+  },
+  parkingNumbersRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   parkingStatus: {
+    fontSize: 13,
+    color: '#424242',
+  },
+  parkingSlotHighlight: {
+    fontWeight: '700',
     fontSize: 14,
-    color: '#757575',
+  },
+  parkingPercentText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   parkingStatusBar: {
-    height: 4,
-    backgroundColor: '#E0E0E0',
-    borderRadius: 2,
+    height: 6,
+    backgroundColor: '#ECEFF1',
+    borderRadius: 3,
     overflow: 'hidden',
+    marginTop: 10,
   },
   parkingStatusFill: {
     height: '100%',
-    borderRadius: 2,
+    borderRadius: 3,
   },
   promotionList: {
     paddingRight: 16,

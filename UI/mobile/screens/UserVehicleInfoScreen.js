@@ -195,6 +195,10 @@ export default function UserVehicleInfoScreen() {
           <Text style={styles.infoLabel}>Màu sơn</Text>
           <Text style={styles.infoValue}>{item.color || '-'}</Text>
         </View>
+        <View style={styles.infoRow}>
+          <Text style={styles.infoLabel}>Thẻ RFID</Text>
+          <Text style={[styles.infoValue, { color: '#1565C0', fontWeight: '700' }]}>{user?.userData?.userData?.rfidCard || 'F464DE00'}</Text>
+        </View>
       </View>
 
       <View style={styles.cardFooter}>
@@ -329,6 +333,7 @@ export default function UserVehicleInfoScreen() {
                       <DetailRow label="Chủ sở hữu" value={selectedVehicle?.ownerName} />
                       <DetailRow label="Địa chỉ" value={selectedVehicle?.address} />
                       <DetailRow label="Biển số" value={selectedVehicle?.licensePlate} />
+                      <DetailRow label="Thẻ RFID liên kết" value={user?.userData?.userData?.rfidCard || 'F464DE00'} />
                       <DetailRow 
                         label="Trạng thái" 
                         value={selectedVehicle?.status === 'active' ? 'Hoạt động' : 'Không hoạt động'} 

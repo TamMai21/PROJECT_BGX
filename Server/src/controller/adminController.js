@@ -68,6 +68,12 @@ const updateUserInfo = async (req, res) => {
                 EC: response.EC,
                 DT: response.DT
             })
+        } else {
+            return res.status(200).json({
+                EM: response?.EM || 'Không thể cập nhật người dùng',
+                EC: response?.EC ?? 0,
+                DT: []
+            })
         }
     } catch (error) {
         console.log('Error at updateUserInfo in adminController: ', error);

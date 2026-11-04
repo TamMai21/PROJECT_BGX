@@ -109,9 +109,13 @@ const NavHeader = () => {
         {/* Header Links & Actions */}
         <div className="d-flex align-items-center gap-3">
           <div className="header-nav-menu">
-            <NavLink to="/" className={({ isActive }) => `nav-link-custom ${isActive && location.pathname === '/' ? 'active' : ''}`}>
-              <i className="bi bi-house me-1"></i>
-              Trang chủ
+            <NavLink to="/" className={({ isActive }) => `nav-link-custom ${isActive && (location.pathname === '/' || location.pathname === '/auto') ? 'active' : ''}`}>
+              <i className="bi bi-camera-video me-1"></i>
+              Làn Auto Detect
+            </NavLink>
+            <NavLink to="/scan" className={({ isActive }) => `nav-link-custom ${isActive || location.pathname === '/rfid' ? 'active' : ''}`}>
+              <i className="bi bi-credit-card-2-front me-1"></i>
+              Làn quẹt thẻ RFID
             </NavLink>
             <NavLink to="/history" className={({ isActive }) => `nav-link-custom ${isActive ? 'active' : ''}`}>
               <i className="bi bi-clock-history me-1"></i>

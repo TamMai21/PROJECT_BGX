@@ -1,18 +1,18 @@
 images:
   admin:
-    tag: prod
+    tag: 3353b9177b7427d31d1c08128571c6935d273b71
   server:
-    tag: prod
+    tag: 3353b9177b7427d31d1c08128571c6935d273b71
   user:
-    tag: prod
+    tag: 3353b9177b7427d31d1c08128571c6935d273b71
   manager:
-    tag: prod
+    tag: 3353b9177b7427d31d1c08128571c6935d273b71
   scanner:
-    tag: prod
+    tag: 3353b9177b7427d31d1c08128571c6935d273b71
   scannerApi:
-    tag: prod
+    tag: 3353b9177b7427d31d1c08128571c6935d273b71
   plateAi:
-    tag: prod
+    tag: 3353b9177b7427d31d1c08128571c6935d273b71
 
 # TLS terminates at host Nginx using a separate BGX Certbot certificate.
 hosts:

@@ -340,11 +340,12 @@ const AdminVehicles = () => {
                                         <tr>
                                             <th>STT</th>
                                             <th>Biển Số Xe</th>
-                                            <th>Mã Người Dùng</th>
-                                            <th>Tên Chủ Xe</th>
+                                            <th>Mã Thẻ RFID</th>
+                                            <th>Chủ Sở Hữu & Mã SV/GV</th>
                                             <th>Loại Xe</th>
                                             <th>Hãng & Mẫu Xe</th>
                                             <th>Màu Sơn</th>
+                                            <th>Kiểm Duyệt Cà-Vẹt</th>
                                             <th>Vị Trí Đỗ Bãi</th>
                                             <th>Trạng Thái</th>
                                             <th className="text-center">Thao Tác</th>
@@ -355,18 +356,23 @@ const AdminVehicles = () => {
                                             <tr key={`veh-${index}`}>
                                                 <td>{(currentPage - 1) * pageSize + index + 1}</td>
                                                 <td>
-                                                    <span className="badge bg-dark text-white font-monospace px-3 py-2 fs-6 shadow-xs border border-secondary">
+                                                    <span className="license-plate-badge">
                                                         {item.licensePlate}
                                                     </span>
                                                 </td>
                                                 <td>
-                                                    <span className="badge bg-primary-subtle text-primary font-monospace px-2 py-1 fs-6">
-                                                        {item.userCode}
+                                                    <span className="rfid-badge">
+                                                        <i className="bi bi-broadcast text-primary"></i>
+                                                        {item.rfidCard || item.userCode}
                                                     </span>
                                                 </td>
-                                                <td><span className="fw-semibold text-dark">{item.ownerName}</span></td>
+                                                <td>
+                                                    <div className="fw-semibold text-dark">{item.ownerName}</div>
+                                                    <span className="text-secondary small font-monospace">{item.userCode}</span>
+                                                </td>
                                                 <td>
                                                     <span className="fw-medium text-dark">
+                                                        <i className={`bi ${isMotorbike(item.vehicleType) ? 'bi-bicycle text-warning' : 'bi-car-front-fill text-info'} me-1`}></i>
                                                         {isMotorbike(item.vehicleType) ? 'Xe máy' : 'Ô tô'}
                                                     </span>
                                                 </td>
@@ -374,6 +380,15 @@ const AdminVehicles = () => {
                                                     {item.brand} {item.modelCode}
                                                 </td>
                                                 <td className="small">{item.color}</td>
+                                                <td>
+                                                    <Badge 
+                                                        bg={(item.docStatus === 'APPROVED' || item.status === 'active') ? 'success-subtle' : 'warning-subtle'} 
+                                                        className={`px-2.5 py-1.5 border rounded-pill ${(item.docStatus === 'APPROVED' || item.status === 'active') ? 'text-success border-success-subtle' : 'text-warning border-warning-subtle'}`}
+                                                    >
+                                                        <i className={`bi ${(item.docStatus === 'APPROVED' || item.status === 'active') ? 'bi-patch-check-fill' : 'bi-clock-history'} me-1`}></i>
+                                                        {(item.docStatus === 'APPROVED' || item.status === 'active') ? 'Đã kiểm duyệt' : 'Chờ duyệt'}
+                                                    </Badge>
+                                                </td>
                                                 <td>
                                                     {item.inStation ? (
                                                         <Badge bg="success-subtle" className="text-success border border-success-subtle px-2 py-1">
@@ -391,29 +406,37 @@ const AdminVehicles = () => {
                                                     </Badge>
                                                 </td>
                                                 <td className="text-center">
-                                                    <div className="d-flex justify-content-center gap-1 flex-wrap">
-                                                    <Button 
-                                                        variant="outline-primary" 
-                                                        size="sm" 
-                                                        className="rounded-3 fw-semibold px-3 py-1 d-inline-flex align-items-center gap-1 shadow-xs"
-                                                        onClick={() => handleOpenDetail(item)}
-                                                    >
-                                                        <i className="bi bi-file-text-fill"></i>
-                                                        <span>Xem Cà Vẹt</span>
-                                                    </Button>
-                                                    <Button variant="outline-warning" size="sm" className="rounded-3 fw-semibold" onClick={() => handleOpenEdit(item)}>
-                                                        <i className="bi bi-pencil-square me-1"></i>Sửa
-                                                    </Button>
-                                                    <Button
-                                                        variant={item.status === 'active' ? 'outline-danger' : 'outline-success'}
-                                                        size="sm"
-                                                        className="rounded-3 fw-semibold"
-                                                        disabled={isUpdatingStatus}
-                                                        onClick={() => handleQuickToggleStatus(item)}
-                                                    >
-                                                        <i className={`bi ${item.status === 'active' ? 'bi-slash-circle' : 'bi-check-circle'} me-1`}></i>
-                                                        {item.status === 'active' ? 'Vô hiệu hóa' : 'Kích hoạt'}
-                                                    </Button>
+                                                    <div className="table-action-btns">
+                                                        <Button 
+                                                            variant="outline-primary" 
+                                                            size="sm" 
+                                                            className="rounded-2 fw-semibold px-2.5 py-1 d-inline-flex align-items-center gap-1 shadow-xs"
+                                                            onClick={() => handleOpenDetail(item)}
+                                                            title="Xem chi tiết hồ sơ Cà-vẹt"
+                                                        >
+                                                            <i className="bi bi-file-text-fill"></i>
+                                                            <span>Xem Cà Vẹt</span>
+                                                        </Button>
+                                                        <Button 
+                                                            variant="outline-secondary" 
+                                                            size="sm" 
+                                                            className="rounded-2 fw-semibold px-2.5 py-1" 
+                                                            onClick={() => handleOpenEdit(item)}
+                                                            title="Chỉnh sửa thông số xe"
+                                                        >
+                                                            <i className="bi bi-pencil-square me-1"></i>Sửa
+                                                        </Button>
+                                                        <Button
+                                                            variant={item.status === 'active' ? 'outline-danger' : 'outline-success'}
+                                                            size="sm"
+                                                            className="rounded-2 fw-semibold px-2.5 py-1"
+                                                            disabled={isUpdatingStatus}
+                                                            onClick={() => handleQuickToggleStatus(item)}
+                                                            title={item.status === 'active' ? 'Tạm khóa phương tiện' : 'Kích hoạt phương tiện'}
+                                                        >
+                                                            <i className={`bi ${item.status === 'active' ? 'bi-slash-circle' : 'bi-check-circle'} me-1`}></i>
+                                                            {item.status === 'active' ? 'Vô hiệu hóa' : 'Kích hoạt'}
+                                                        </Button>
                                                     </div>
                                                 </td>
                                             </tr>
@@ -473,14 +496,21 @@ const AdminVehicles = () => {
                     <Modal.Body className="pt-3">
                         {selectedVehicle && (
                             <>
-                                <div className="bg-dark text-white p-3 rounded-3 mb-4 d-flex justify-content-between align-items-center">
+                                <div className="bg-light p-3 rounded-3 mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2 border">
                                     <div>
-                                        <span className="small text-light d-block">Biển Số Đăng Ký</span>
-                                        <h3 className="fw-bold mb-0 font-monospace text-warning">{selectedVehicle.licensePlate}</h3>
+                                        <span className="small text-muted d-block">Biển Số Đăng Ký</span>
+                                        <span className="license-plate-badge fs-5 mt-1">{selectedVehicle.licensePlate}</span>
+                                    </div>
+                                    <div>
+                                        <span className="small text-muted d-block">Mã Thẻ RFID Liên Kết</span>
+                                        <span className="rfid-badge fs-6 mt-1">
+                                            <i className="bi bi-broadcast text-primary"></i>
+                                            {selectedVehicle.rfidCard || selectedVehicle.userCode}
+                                        </span>
                                     </div>
                                     <div className="text-end">
-                                        <span className="small text-light d-block">Chủ Sở Hữu</span>
-                                        <h5 className="fw-semibold mb-0">{selectedVehicle.ownerName} ({selectedVehicle.userCode})</h5>
+                                        <span className="small text-muted d-block">Chủ Sở Hữu</span>
+                                        <h5 className="fw-semibold mb-0 text-dark">{selectedVehicle.ownerName} ({selectedVehicle.userCode})</h5>
                                     </div>
                                 </div>
 
@@ -547,24 +577,41 @@ const AdminVehicles = () => {
                                 {/* Registration Certificate Images */}
                                 <div className="mb-3">
                                     <h6 className="fw-bold text-dark mb-2">Hình Ảnh Giấy Cà Vẹt & Biển Số Xe</h6>
-                                    {Array.isArray(selectedVehicle.url) && selectedVehicle.url.length > 0 ? (
-                                        <div className="d-flex gap-3 overflow-auto pb-2">
-                                            {selectedVehicle.url.map((imgUrl, idx) => (
+                                    <div className="row g-3">
+                                        <div className="col-md-4">
+                                            <div className="border rounded-3 p-2 text-center bg-light">
+                                                <span className="small text-secondary fw-semibold d-block mb-1">Mặt Trước Cà-Vẹt</span>
                                                 <img 
-                                                    key={idx} 
-                                                    src={getImageUrl(imgUrl)} 
-                                                    alt={`Cà vẹt ${idx + 1}`} 
-                                                    className="rounded-3 border shadow-xs"
-                                                    style={{ width: '220px', height: '140px', objectFit: 'cover' }}
-                                                    onError={(e) => { e.target.style.display='none'; }}
+                                                    src={selectedVehicle.url?.[0] ? getImageUrl(selectedVehicle.url[0]) : `https://placehold.co/400x250/2563eb/ffffff?text=CA+VET+MAT+TRUOC+-+${selectedVehicle.licensePlate}`} 
+                                                    alt="Mặt trước Cà Vẹt" 
+                                                    className="rounded-2 shadow-xs img-fluid"
+                                                    style={{ maxHeight: '140px', objectFit: 'cover', width: '100%' }}
                                                 />
-                                            ))}
+                                            </div>
                                         </div>
-                                    ) : (
-                                        <div className="p-4 bg-light rounded-3 text-center text-muted border">
-                                            Chưa tải lên ảnh cà vẹt phương tiện
+                                        <div className="col-md-4">
+                                            <div className="border rounded-3 p-2 text-center bg-light">
+                                                <span className="small text-secondary fw-semibold d-block mb-1">Mặt Sau Cà-Vẹt</span>
+                                                <img 
+                                                    src={selectedVehicle.url?.[1] ? getImageUrl(selectedVehicle.url[1]) : `https://placehold.co/400x250/1e293b/ffffff?text=CA+VET+MAT+SAU+-+${selectedVehicle.licensePlate}`} 
+                                                    alt="Mặt sau Cà Vẹt" 
+                                                    className="rounded-2 shadow-xs img-fluid"
+                                                    style={{ maxHeight: '140px', objectFit: 'cover', width: '100%' }}
+                                                />
+                                            </div>
                                         </div>
-                                    )}
+                                        <div className="col-md-4">
+                                            <div className="border rounded-3 p-2 text-center bg-light">
+                                                <span className="small text-secondary fw-semibold d-block mb-1">Ảnh Biển Số Thực Tế</span>
+                                                <img 
+                                                    src={selectedVehicle.url?.[2] ? getImageUrl(selectedVehicle.url[2]) : `https://placehold.co/400x250/047857/ffffff?text=BIEN+SO+-+${selectedVehicle.licensePlate}`} 
+                                                    alt="Biển số thực tế" 
+                                                    className="rounded-2 shadow-xs img-fluid"
+                                                    style={{ maxHeight: '140px', objectFit: 'cover', width: '100%' }}
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </>
                         )}
