@@ -16,10 +16,9 @@ const AdminParkingLot = () => {
         setLoading(true);
         try {
             const res = await fetchAllParkingLot();
-            if (res && res.ok && Array.isArray(res.data)) {
-                setParkingLots(res.data);
-            } else if (Array.isArray(res?.data)) {
-                setParkingLots(res.data);
+            const lotsData = res?.data?.DT || res?.DT || (Array.isArray(res?.data) ? res.data : []);
+            if (Array.isArray(lotsData) && lotsData.length > 0) {
+                setParkingLots(lotsData);
             } else {
                 // Fallback structured data if API returns empty array initially
                 setParkingLots([
@@ -192,9 +191,14 @@ const AdminParkingLot = () => {
                                 <Col lg={4} md={6} key={index}>
                                     <Card className="border-0 shadow-sm rounded-4 bg-white h-100 parking-lot-card">
                                         <Card.Header className="bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
-                                            <h6 className="fw-bold text-dark mb-0">
-                                                <i className="bi bi-geo-alt-fill text-danger me-2"></i>
-                                                {lot.parkingLotName || lot.name || `Khu bãi ${index + 1}`}
+                                            <h6 className="fw-bold text-dark mb-0 d-flex align-items-center gap-1.5">
+                                                <i className="bi bi-geo-alt-fill text-danger me-1"></i>
+                                                <span>{lot.name || lot.description || lot.parkingLotName || `Khu bãi ${index + 1}`}</span>
+                                                {lot.parkingLotName && lot.parkingLotName !== (lot.name || lot.description) && (
+                                                    <Badge bg="secondary-subtle" className="text-secondary fw-normal px-2 py-0.5 ms-1" style={{ fontSize: "0.72rem" }}>
+                                                        {lot.parkingLotName}
+                                                    </Badge>
+                                                )}
                                             </h6>
                                             <Badge bg={rate >= 90 ? "danger" : rate >= 60 ? "warning" : "success"} className="rounded-pill px-3">
                                                 {rate >= 90 ? "Đầy chỗ" : "Đang mở"}
@@ -217,15 +221,11 @@ const AdminParkingLot = () => {
                                             <div className="bg-light p-3 rounded-3 mb-3 small">
                                                 <div className="d-flex justify-content-between mb-2">
                                                     <span className="text-muted">Vị trí bãi:</span>
-                                                    <span className="fw-semibold text-dark">{lot.location || "Đại học Công nghiệp TP.HCM"}</span>
-                                                </div>
-                                                <div className="d-flex justify-content-between mb-2">
-                                                    <span className="text-muted">Số chỗ trống:</span>
-                                                    <span className="fw-bold text-success">{cap - occ > 0 ? cap - occ : 0} vị trí</span>
+                                                    <span className="fw-semibold text-dark">{lot.description || lot.location || "Đại học Công nghiệp TP.HCM"}</span>
                                                 </div>
                                                 <div className="d-flex justify-content-between">
-                                                    <span className="text-muted">Trạng thái rào chắn:</span>
-                                                    <span className="fw-semibold text-primary">Barie Tự Động</span>
+                                                    <span className="text-muted">Số chỗ trống:</span>
+                                                    <span className="fw-bold text-success">{cap - occ > 0 ? cap - occ : 0} vị trí</span>
                                                 </div>
                                             </div>
 

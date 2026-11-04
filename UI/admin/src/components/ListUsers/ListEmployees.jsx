@@ -217,14 +217,14 @@ const ListEmployees = (props) => {
 
     const isEmptyInputEdit = () => {
         setValidInputEdit(validInputEditDefault)
-        let field = ['userCode', 'name', 'phoneNumber', 'email', 'gender', 'dateOfBirth', 'address', 'password', 'repassword',]
+        let field = ['userCode', 'name', 'phoneNumber', 'email', 'gender']
         let check = true;
         for (let i = 0; i < field.length; i++) {
             if (!userDataEdit[field[i]]) {
                 let _validInputEdit = _.cloneDeep(validInputEditDefault)
                 _validInputEdit[field[i]] = false
                 setValidInputEdit(_validInputEdit)
-                toast.error(`${field[i]} is empty.`)
+                toast.error(`Vui lòng nhập: ${field[i]}`)
                 check = false;
                 break;
             }
@@ -233,103 +233,79 @@ const ListEmployees = (props) => {
     }
 
     const isAldult = (birthDateString) => {
-        // Chuyển chuỗi ngày thành đối tượng Date
+        if (!birthDateString) return true;
         const birthDate = new Date(birthDateString);
-
-        // Lấy ngày hiện tại
+        if (isNaN(birthDate.getTime())) return true;
         const today = new Date();
-
-        // Lấy năm, tháng, ngày từ ngày sinh
         const birthYear = birthDate.getFullYear();
         const birthMonth = birthDate.getMonth();
         const birthDay = birthDate.getDate();
-
-        // Tính tuổi
         let age = today.getFullYear() - birthYear;
-
-        // Kiểm tra xem đã qua sinh nhật năm nay chưa
         const hasHadBirthdayThisYear = today.getMonth() > birthMonth ||
             (today.getMonth() === birthMonth && today.getDate() >= birthDay);
-
-        // Nếu chưa qua sinh nhật năm nay thì giảm tuổi đi 1
         if (!hasHadBirthdayThisYear) {
             age--;
         }
-
-        // Kiểm tra tuổi có đủ 18 không
         return age >= 18;
     }
 
-
     const isValidValueEdit = () => {
-        const regexCode = /^NV\d{6}$/
-        // const regexFullName = 
-        const regexPhone = /^0\d{9}$/
-        const regexEmail = /^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~.-]{5,16}@gmail\.com$/;
-        const regexPwd = /^[\s\S]{7,16}$/;
+        const regexPhone = /^0\d{9,10}$/;
+        const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const regexPwd = /^[\s\S]{6,20}$/;
 
-        if (regexCode.test(userDataEdit['userCode']) === false) {
+        if (!userDataEdit['userCode']?.trim()) {
             toast.error('Mã không hợp lệ.')
-            setValidInputEdit({ ...validInputEditDefault, userCode: false })
+            setValidInputEdit(prev => ({ ...prev, userCode: false }))
             return false;
         } else {
-            setValidInputEdit({ ...validInputEditDefault, userCode: true })
+            setValidInputEdit(prev => ({ ...prev, userCode: true }))
         }
 
-        if (regexPhone.test(userDataEdit['phoneNumber']) === false) {
+        if (userDataEdit['phoneNumber'] && !regexPhone.test(userDataEdit['phoneNumber'])) {
             toast.error('Số điện thoại không hợp lệ.')
-            setValidInputEdit({ ...validInputEditDefault, phoneNumber: false })
+            setValidInputEdit(prev => ({ ...prev, phoneNumber: false }))
             return false;
         } else {
-            setValidInputEdit({ ...validInputEditDefault, phoneNumber: true })
+            setValidInputEdit(prev => ({ ...prev, phoneNumber: true }))
         }
 
-
-        if (regexEmail.test(userDataEdit['email']) === false) {
+        if (userDataEdit['email'] && !regexEmail.test(userDataEdit['email'])) {
             toast.error('Email không hợp lệ.')
-            setValidInputEdit({ ...validInputEditDefault, email: false })
+            setValidInputEdit(prev => ({ ...prev, email: false }))
             return false;
         } else {
-            setValidInputEdit({ ...validInputEditDefault, email: true })
+            setValidInputEdit(prev => ({ ...prev, email: true }))
         }
 
-
-
-        if (userDataEdit['gender'] === '') {
-            toast.error('Không được bỏ trống')
-            setValidInputEdit({ ...validInputEditDefault, gender: false })
+        if (!userDataEdit['gender']) {
+            toast.error('Vui lòng chọn giới tính.')
+            setValidInputEdit(prev => ({ ...prev, gender: false }))
             return false
         } else {
-            setValidInputEdit({ ...validInputEditDefault, gender: true })
+            setValidInputEdit(prev => ({ ...prev, gender: true }))
         }
 
-
-        if (!isAldult(userDataEdit['dateOfBirth'])) {
+        if (userDataEdit['dateOfBirth'] && !isAldult(userDataEdit['dateOfBirth'])) {
             toast.error('Bạn phải đủ 18 tuổi trở lên để sử dụng dịch vụ này.')
-            setValidInputEdit({ ...validInputEditDefault, dateOfBirth: false })
+            setValidInputEdit(prev => ({ ...prev, dateOfBirth: false }))
             return false
         } else {
-            setValidInputEdit({ ...validInputEditDefault, dateOfBirth: true })
+            setValidInputEdit(prev => ({ ...prev, dateOfBirth: true }))
         }
 
-
-        if (regexPwd.test(userDataEdit['password']) === false) {
-            toast.error('Mật khẩu không hợp lệ.')
-            setValidInputEdit({ ...validInputEditDefault, password: false })
-            return false;
-        } else {
-            setValidInputEdit({ ...validInputEditDefault, password: true })
+        if (userDataEdit['password']) {
+            if (!regexPwd.test(userDataEdit['password'])) {
+                toast.error('Mật khẩu mới phải từ 6 đến 20 ký tự.')
+                setValidInputEdit(prev => ({ ...prev, password: false }))
+                return false;
+            }
+            if (userDataEdit['password'] !== userDataEdit['repassword']) {
+                toast.error('Mật khẩu xác nhận không khớp.')
+                setValidInputEdit(prev => ({ ...prev, repassword: false }))
+                return false;
+            }
         }
-
-
-        if (userDataEdit['password'] !== userDataEdit['repassword']) {
-            toast.error('Mật khẩu không khớp.')
-            setValidInputEdit({ ...validInputEditDefault, password: false, repassword: false })
-            return false;
-        } else {
-            setValidInputEdit({ ...validInputEditDefault, password: true, repassword: true })
-        }
-
 
         return true;
     }
@@ -568,6 +544,27 @@ const ListEmployees = (props) => {
         setShowConfirmdelete(true)
     }
 
+    const handleShowEditDirect = async (item) => {
+        let response = await fetchUser(item.userCode)
+        const target = response?.data || item || {}
+        setDataDetail(target)
+        setDataBeforeEdit(target)
+        setUserDataEdit({
+            userCode: target.userCode || '',
+            name: target.name || target.userDetail?.name || '',
+            phoneNumber: target.phoneNumber || target.userDetail?.phoneNumber || '',
+            email: target.email || target.userDetail?.email || '',
+            gender: target.gender === true || target.userDetail?.gender === true || target.gender === 'Nam' ? 'Nam' : 'Nữ',
+            dateOfBirth: target.dateOfBirth || target.userDetail?.dateOfBirth ? convertMongoDateToInputDate(new Date(target.dateOfBirth || target.userDetail?.dateOfBirth)) : '',
+            address: target.address || target.userDetail?.address || '',
+            parkingLotId: target.parkingLotId || '',
+            password: '',
+            repassword: '',
+        })
+        setIsSaveEditDisabled(false)
+        setShowEditModal(true)
+    }
+
     const getListParkingLots = async () => {
         let response = await fetchAllParkingLot()
         if (response && response.ok) {
@@ -739,7 +736,14 @@ const ListEmployees = (props) => {
                                                 </span>
                                             </td>
                                             <td>
-                                                <div className="action-buttons d-flex gap-1">
+                                                <div className="action-buttons d-flex gap-2">
+                                                    <button
+                                                        className="btn btn-sm btn-light border text-primary rounded-2 p-1.5"
+                                                        onClick={() => handleShowEditDirect(item)}
+                                                        title="Chỉnh sửa thông tin"
+                                                    >
+                                                        <i className="bi bi-pencil-square"></i>
+                                                    </button>
                                                     <button
                                                         className="btn btn-sm btn-light border text-success rounded-2 p-1.5"
                                                         onClick={() => handleShowDetailModal(item)}
@@ -1192,6 +1196,7 @@ const ListEmployees = (props) => {
                                             name="gender"
                                             value="Nam"
                                             label="Nam"
+                                            checked={userData.gender === 'Nam'}
                                             onChange={(e) => handleOnchangeInput(e.target.value, "gender")}
                                         />
                                         <Form.Check 
@@ -1200,6 +1205,7 @@ const ListEmployees = (props) => {
                                             name="gender"
                                             value="Nữ"
                                             label="Nữ"
+                                            checked={userData.gender === 'Nữ'}
                                             onChange={(e) => handleOnchangeInput(e.target.value, "gender")}
                                         />
                                         {!validInput.gender && (

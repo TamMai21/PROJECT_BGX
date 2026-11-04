@@ -18,6 +18,8 @@ const nonSecurePath = [
   "/employee/getAllTicketOutArea", "/api/employee/getAllTicketOutArea",
   "/employee/getTicketByLicensePlate", "/api/employee/getTicketByLicensePlate",
   "/parking-lot", "/api/parking-lot",
+  "/admin/listparkinglot", "/api/admin/listparkinglot",
+  "/admin/listUser", "/api/admin/listUser",
 ];
 
 const isNonSecurePath = (reqPath) => nonSecurePath.some((path) => {

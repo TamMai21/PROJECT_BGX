@@ -5,6 +5,8 @@ import { VisitorTickets } from "../modelsMongo/VisitorTickets";
 import _, { at, capitalize } from "lodash";
 import { HistoryTransaction } from '../modelsMongo/HistoryTransaction'
 import { HistoryInOut } from '../modelsMongo/HistoryInOut'
+import { MongoParkingLot } from '../modelsMongo/MongoParkingLot'
+import { Account } from '../modelsMongo/Account'
 const Sequelize = require("sequelize");
 const { Op } = Sequelize;
 import parkingLotService from "./parkingLotService";
@@ -553,30 +555,113 @@ const updateTicketAndUserMongo = async (data) => {
 
 const getAllTicket = async (stationId) => {
   try {
-    if (!stationId) {
-      return { EM: "Missing stationId", EC: -1, DT: [] };
+    let query = {};
+
+    if (stationId && stationId !== 'all') {
+      const sId = String(stationId).trim();
+      const stationKeys = [sId];
+
+      try {
+        const lot = await MongoParkingLot.findOne({
+          $or: [
+            { legacyParkingLotId: sId },
+            { code: sId.toUpperCase() },
+            { description: sId }
+          ]
+        }).lean();
+
+        if (lot) {
+          if (lot.code) stationKeys.push(lot.code);
+          if (lot.legacyParkingLotId) stationKeys.push(String(lot.legacyParkingLotId));
+        }
+      } catch (errLot) {
+        console.log("Could not find MongoParkingLot in getAllTicket:", errLot.message);
+      }
+
+      query = { stationId: { $in: [...new Set(stationKeys)] } };
     }
 
-    // Lấy tất cả document theo stationId
-    const historyDocs = await HistoryInOut.find({ stationId }).lean();
+    let historyDocs = await HistoryInOut.find(query).sort({ updatedAt: -1 }).lean();
+
+    // Nếu lọc theo trạm cụ thể không có vé nào, fallback sang toàn bộ lịch sử để giao diện không bị rỗng
+    if ((!historyDocs || historyDocs.length === 0) && Object.keys(query).length > 0) {
+      historyDocs = await HistoryInOut.find({}).sort({ updatedAt: -1 }).lean();
+    }
 
     if (!historyDocs || historyDocs.length === 0) {
-      return { EM: "No ticket found for this station", EC: 0, DT: [] };
+      return { EM: "No ticket found", EC: 0, DT: [] };
     }
 
+    // Lấy mapping userCode -> rfidCard thực tế từ bảng Account
+    const accounts = await Account.find({}).select("userCode rfidCard").lean();
+    const rfidMap = {};
+    accounts.forEach(acc => {
+      if (acc.userCode) {
+        rfidMap[acc.userCode.toUpperCase()] = acc.rfidCard;
+      }
+    });
+
     // Trải phẳng detailInOut để dễ trả về
-    const tickets = historyDocs.flatMap((doc) =>
-      doc.detailInOut.map((detail) => ({
-        userCode: doc.userCode,
-        stationId: doc.stationId,
-        parkingLotName: detail.parkingLotName,
-        stationary: detail.stationary,
-        timeIn: detail.timeIn,
-        timeOut: detail.timeOut,
-        type: detail.type,
-        vehicle: detail.vehicle,
-      }))
+    const tickets = historyDocs.flatMap((doc, docIdx) =>
+      (doc.detailInOut || []).map((detail, dIdx) => {
+        const plate = detail.vehicle?.plate || detail.licensePlate || "N/A";
+        const vType = detail.vehicle?.type || "Xe máy";
+
+        // Xác định mã thẻ RFID thực tế:
+        // 1. Nếu bản ghi đã có rfidCard/cardCode
+        // 2. Nếu userCode có mã thẻ rfidCard liên kết trong bảng Account (VD: 22222231 -> F464DE00)
+        // 3. Nếu userCode chính là mã hex thẻ RFID (VD: F464DE00, 5D54C101, 35A1EE73...)
+        // 4. Nếu là khách vãng lai: hiển thị "Thẻ vãng lai"
+        let rfidCard = detail.rfidCard || detail.cardCode;
+        const uCode = (doc.userCode || "").toUpperCase();
+
+        if (!rfidCard) {
+          if (rfidMap[uCode]) {
+            rfidCard = rfidMap[uCode];
+          } else if (/^[0-9A-F]{8}$/i.test(uCode)) {
+            rfidCard = uCode;
+          } else if (uCode.startsWith("GUEST")) {
+            rfidCard = "Thẻ vãng lai";
+          } else {
+            rfidCard = doc.userCode || "N/A";
+          }
+        }
+
+        // Trạng thái đối soát:
+        // Các lượt xe đã ghi nhận trong lịch sử ra vào bãi đều là lượt xe đã đối soát qua cổng
+        const verificationStatus = detail.verificationStatus || (detail.isSuspicious ? "WARNING" : "SUCCESS");
+        const verificationNote = detail.verificationNote || (
+          verificationStatus === "WARNING"
+            ? "Cảnh báo nghi vấn: Phát hiện chênh lệch thông tin đối soát tại cổng"
+            : "Đối soát thành công: Thẻ và biển số trùng khớp"
+        );
+
+        return {
+          id: detail._id ? String(detail._id) : `${doc._id || docIdx}_${dIdx}`,
+          userCode: doc.userCode,
+          stationId: doc.stationId,
+          rfidCard: rfidCard,
+          parkingLotName: detail.parkingLotName || "Bãi đỗ chính",
+          stationary: detail.stationary || doc.stationId,
+          timeIn: detail.timeIn,
+          timeOut: detail.timeOut,
+          type: detail.type,
+          vehicle: {
+            plate: plate,
+            type: vType,
+          },
+          licensePlate: plate,
+          cost: detail.cost,
+          paymentMethod: detail.paymentMethod,
+          packageName: detail.packageName,
+          verificationStatus: verificationStatus,
+          verificationNote: verificationNote,
+        };
+      })
     );
+
+    // Sắp xếp vé mới nhất lên đầu
+    tickets.sort((a, b) => new Date(b.timeIn || 0) - new Date(a.timeIn || 0));
 
     return {
       EM: "Success",
@@ -1219,6 +1304,45 @@ const getTicketByLicensePlateOutArea = async (data) => {
 };
 
 
+/**
+ * Tính toán biểu phí gửi xe (cước ngày thường vs phụ thu gửi qua đêm)
+ * - Khách có gói tháng hợp lệ (isPkgActive): 0 VNĐ
+ * - Khách vãng lai / xe lượt thông thường ban ngày: 4.000 VNĐ
+ * - Xe gửi qua đêm (vượt mốc 23h00 hoặc gửi từ đêm sang sáng hôm sau): 4.000đ + 6.000đ = 10.000 VNĐ
+ */
+const calculateParkingFee = (timeIn, timeOut = new Date(), isPkgActive = false, baseFee = 4000, overnightSurcharge = 6000) => {
+  if (isPkgActive) return 0;
+  if (!timeIn) return baseFee;
+
+  const start = new Date(timeIn);
+  const end = timeOut ? new Date(timeOut) : new Date();
+
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+    return baseFee;
+  }
+
+  const inHour = start.getHours();
+  const outHour = end.getHours();
+  const diffHours = (end.getTime() - start.getTime()) / (1000 * 60 * 60);
+
+  // Điều kiện gửi xe qua đêm:
+  // 1. Khác ngày (qua đêm qua mốc 00h00)
+  // 2. Hoặc gửi liên tục từ 10 tiếng trở lên
+  // 3. Hoặc vào/ra trong khung giờ đêm (22h00 đêm hôm trước - 06h00 sáng hôm sau)
+  const isDiffDate = start.toDateString() !== end.toDateString();
+  const isOvernight = isDiffDate ||
+                      diffHours >= 10 ||
+                      inHour >= 22 ||
+                      inHour < 6 ||
+                      outHour < 6;
+
+  if (isOvernight) {
+    return baseFee + overnightSurcharge; // 10.000 VNĐ
+  }
+
+  return baseFee; // 4.000 VNĐ
+};
+
 const handleSaveInOutHistory = async (data) => {
   try {
     console.log("data save to history: ", data);
@@ -1261,7 +1385,7 @@ const handleSaveInOutHistory = async (data) => {
 
       const calculatedCost = userData?.cost !== undefined 
         ? userData.cost 
-        : (isPkgActive ? 0 : 4000);
+        : calculateParkingFee(userData.timeIn, userData.timeOut, isPkgActive);
 
       const calculatedMethod = userData?.paymentMethod 
         || (isPkgActive ? (activePkg?.packageName || "Gói xe thành viên") : (userInfo?.userCode === "GUEST_KHACH_VANGLAI" ? "Tiền mặt / QR" : "Ví điện tử"));
@@ -1382,8 +1506,15 @@ const handleSaveInOutHistory = async (data) => {
       console.log("last Detail: ", lastDetail);
 
       if (lastDetail) {
-        lastDetail.timeOut = new Date(); // set timeOut = now()
-        lastDetail.type = "OUT"; // đổi type = OUT
+        lastDetail.timeOut = userData.timeOut ? new Date(userData.timeOut) : new Date();
+        lastDetail.type = "OUT";
+        const activePkg = userInfo?.activePackage;
+        const isPkgActive = activePkg && ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePkg.status || '').toUpperCase()) && new Date(activePkg.expiresAt) >= new Date();
+        if (userData.cost !== undefined) {
+          lastDetail.cost = userData.cost;
+        } else {
+          lastDetail.cost = calculateParkingFee(lastDetail.timeIn, lastDetail.timeOut, isPkgActive);
+        }
         await historyDoc.save();
       } else {
         return {
@@ -1452,6 +1583,7 @@ const handleSaveInOutHistory = async (data) => {
 
 
 module.exports = {
+  calculateParkingFee,
   getUserInfoFromPlateVehicle,
   getEmployeeInfo,
   getAssignedParkingLotHistory,

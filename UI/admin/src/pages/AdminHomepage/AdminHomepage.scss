@@ -39,4 +39,53 @@
       height: 52px;
     }
   }
+
+  .custom-activity-table {
+    thead th {
+      border-bottom: 2px solid #e2e8f0;
+      padding-top: 0.85rem;
+      padding-bottom: 0.85rem;
+      background-color: #f8fafc;
+    }
+
+    tbody tr {
+      transition: background-color 0.15s ease;
+      td {
+        padding-top: 0.8rem;
+        padding-bottom: 0.8rem;
+        border-bottom: 1px solid #f1f5f9;
+      }
+
+      &:hover {
+        background-color: #f8fafc;
+      }
+    }
+  }
+
+  .parking-lots-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+
+    &::-webkit-scrollbar {
+      width: 5px;
+    }
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    &::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  }
+
+  .parking-lot-item {
+    transition: background-color 0.15s ease;
+    &:hover {
+      background-color: #f1f5f9 !important;
+    }
+  }
 }
+

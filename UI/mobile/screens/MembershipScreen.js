@@ -132,7 +132,17 @@ const MembershipScreen = ({ navigation, route }) => {
                     const isNotExpired = activePkg?.expiresAt ? new Date(activePkg.expiresAt) >= new Date() : true;
                     
                     const paramPackageId = route?.params?.activePackageId;
-                    const targetPkgId = paramPackageId || activePkg?.packageId;
+                    let targetPkgId = paramPackageId || activePkg?.packageId;
+                    const pkgName = (activePkg?.packageName || '').toLowerCase();
+
+                    // Chuẩn hóa khớp packageId giữa DB (standard_30d) và Mobile UI (student-basic)
+                    if (targetPkgId === 'standard_30d' || pkgName.includes('30 ngày') || pkgName.includes('tiết kiệm')) {
+                        targetPkgId = 'student-basic';
+                    } else if (targetPkgId === 'vip_90d' || pkgName.includes('90 ngày') || pkgName.includes('nâng cấp')) {
+                        targetPkgId = 'student-premium';
+                    } else if (pkgName.includes('180 ngày') || pkgName.includes('siêu cấp')) {
+                        targetPkgId = 'student-vip';
+                    }
 
                     if (targetPkgId && (activePkg?.status === 'ACTIVE' || activePkg?.status === 'APPROVED' || isCancelled || paramPackageId) && isNotExpired) {
                         if (isMounted) setCurrentActivePackageId(targetPkgId);
@@ -211,25 +221,39 @@ const MembershipScreen = ({ navigation, route }) => {
             </View>
 
             <View style={styles.container}>
-                <ScrollView style={styles.content}>
+                <ScrollView
+                    style={styles.scrollView}
+                    contentContainerStyle={styles.scrollContent}
+                    showsVerticalScrollIndicator={true}
+                    bounces={true}
+                    keyboardShouldPersistTaps="handled"
+                >
                 {/* Package Cards */}
                 <View style={styles.packagesContainer}>
                     {selectedType.packages.map((pkg) => {
-                        const isPkgActive = currentActivePackageId ? pkg.id === currentActivePackageId : pkg.isActive;
                         const isPkgCancelled = activePkgObj?.status === 'CANCELLED' || activePkgObj?.status === 'CANCELED';
+                        const isPkgActive = Boolean(
+                            (currentActivePackageId && pkg.id === currentActivePackageId) ||
+                            (activePkgObj && (activePkgObj.status === 'ACTIVE' || activePkgObj.status === 'APPROVED' || isPkgCancelled) && (
+                                pkg.id === activePkgObj.packageId ||
+                                (activePkgObj.packageId === 'standard_30d' && pkg.id === 'student-basic') ||
+                                (activePkgObj.packageId === 'vip_90d' && pkg.id === 'student-premium') ||
+                                (activePkgObj.packageName && pkg.name.toLowerCase().includes('30') && activePkgObj.packageName.toLowerCase().includes('30'))
+                            ))
+                        );
                         const expDateStr = activePkgObj?.expiresAt ? new Date(activePkgObj.expiresAt).toLocaleDateString('vi-VN') : '';
 
                         return (
-                        <TouchableOpacity
+                        <View
                             key={pkg.id}
                             style={[
                                 styles.packageCard,
                                 { backgroundColor: pkg.color || '#E3F2FD' }
                             ]}
-                            onPress={() => setSelectedPackage(pkg)}
                         >
                             {isPkgActive && (
                                 <View style={[styles.activeTag, isPkgCancelled && { backgroundColor: '#D97706' }]}>
+                                    <Ionicons name={isPkgCancelled ? "alert-circle" : "checkmark-circle"} size={13} color="white" style={{ marginRight: 4 }} />
                                     <Text style={styles.activeTagText}>
                                         {isPkgCancelled ? 'Đã hủy gia hạn' : 'Đang sử dụng'}
                                     </Text>
@@ -304,15 +328,18 @@ const MembershipScreen = ({ navigation, route }) => {
                                     </TouchableOpacity>
                                 </View>
                             ) : (
-                                <View style={{ marginTop: 10 }}>
+                                <View style={{ marginTop: 12 }}>
                                     {expDateStr ? (
-                                        <Text style={{ fontSize: 12, color: '#2E7D32', marginBottom: 6, fontWeight: '600', textAlign: 'center' }}>
-                                            Hạn dùng: {expDateStr}
-                                        </Text>
+                                        <View style={styles.activeExpiryBox}>
+                                            <Ionicons name="calendar-outline" size={14} color="#1565C0" />
+                                            <Text style={styles.activeExpiryText}>
+                                                Hạn dùng: {expDateStr}
+                                            </Text>
+                                        </View>
                                     ) : null}
-                                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                                    <View style={{ flexDirection: 'row', gap: 10 }}>
                                         <TouchableOpacity
-                                            style={[styles.registerButton, { backgroundColor: '#2E7D32', flex: 1 }]}
+                                            style={[styles.registerButton, styles.renewButton]}
                                             onPress={() => {
                                                 navigation.navigate('Payment', {
                                                     amount: pkg.price,
@@ -323,18 +350,19 @@ const MembershipScreen = ({ navigation, route }) => {
                                                 });
                                             }}
                                         >
+                                            <Ionicons name="refresh" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
                                             <Text style={styles.registerButtonText}>Gia hạn</Text>
                                         </TouchableOpacity>
                                         <TouchableOpacity
-                                            style={[styles.registerButton, { backgroundColor: '#D32F2F', flex: 1 }]}
+                                            style={styles.cancelPackageButton}
                                             onPress={handleCancelPackage}
                                         >
-                                            <Text style={styles.registerButtonText}>Hủy gói</Text>
+                                            <Text style={styles.cancelPackageButtonText}>Hủy gói</Text>
                                         </TouchableOpacity>
                                     </View>
                                 </View>
                             )}
-                        </TouchableOpacity>
+                        </View>
                     );
                     })}
                 </View>
@@ -380,6 +408,7 @@ const styles = StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: '#FFFFFF',
+        minHeight: 0,
     },
     header: {
         backgroundColor: '#1565C0',
@@ -394,9 +423,12 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: 'white',
     },
-    content: {
+    scrollView: {
         flex: 1,
+    },
+    scrollContent: {
         padding: 16,
+        paddingBottom: 70,
     },
     typeSelector: {
         flexDirection: 'row',
@@ -439,16 +471,18 @@ const styles = StyleSheet.create({
         position: 'absolute',
         top: 0,
         right: 0,
-        backgroundColor: '#4CAF50',
-        paddingHorizontal: 10,
+        backgroundColor: '#1565C0',
+        paddingHorizontal: 12,
         paddingVertical: 5,
         borderTopRightRadius: 12,
         borderBottomLeftRadius: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
     },
     activeTagText: {
         color: 'white',
         fontSize: 12,
-        fontWeight: '500',
+        fontWeight: '700',
     },
     packageName: {
         fontSize: 18,
@@ -514,6 +548,46 @@ const styles = StyleSheet.create({
     registerButtonText: {
         color: 'white',
         fontSize: 16,
+        fontWeight: '600',
+    },
+    activeExpiryBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#FFFFFF',
+        borderRadius: 8,
+        paddingVertical: 7,
+        paddingHorizontal: 12,
+        marginBottom: 10,
+        borderWidth: 1,
+        borderColor: '#BBDEFB',
+    },
+    activeExpiryText: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#1565C0',
+        marginLeft: 6,
+    },
+    renewButton: {
+        flex: 1.2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#1565C0',
+    },
+    cancelPackageButton: {
+        flex: 0.8,
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1.5,
+        borderColor: '#EF5350',
+        borderRadius: 8,
+        paddingVertical: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    cancelPackageButtonText: {
+        color: '#D32F2F',
+        fontSize: 15,
         fontWeight: '600',
     },
     modalOverlay: {

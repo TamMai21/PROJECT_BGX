@@ -17,6 +17,7 @@ const detectIntent = (message) => {
   if (/goi thanh vien|goi gui xe|goi do xe|membership|dang dung goi|dung goi nao|co dung goi|co goi nao|goi hien tai|goi nao khong/.test(text)) return "membership";
   if (/bai xe|cho trong|con cho|suc chua|dau xe o dau/.test(text)) return "parking_lots";
   if (/bien so|phuong tien|xe cua toi|xe toi|xe dang|dang ky xe/.test(text)) return "vehicles";
+  if (/the rfid|ma rfid|thong tin rfid|rfid cua toi|ma the xe|the xe cua toi|the giu xe/.test(text)) return "rfid_info";
   if (/mat the|rfid|camera|nhan dien|quet the|scanner/.test(text)) return "incident_help";
   if (/xin chao|chao ban|hello|\bhi\b/.test(text)) return "greeting";
   return "general_help";

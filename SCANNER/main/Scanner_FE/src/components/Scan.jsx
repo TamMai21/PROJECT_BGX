@@ -193,6 +193,33 @@ const Scan = () => {
     };
   }, [selectedDeviceId2]);
 
+  const startCameras = async () => {
+    try {
+      const allDevices = await navigator.mediaDevices.enumerateDevices();
+      const videoDevices = allDevices.filter(
+        (device) => device.kind === "videoinput" && device.deviceId
+      );
+      setDevices(videoDevices);
+
+      const dev1 = selectedDeviceId1 || videoDevices[0]?.deviceId || "";
+      const dev2 = selectedDeviceId2 || (videoDevices.length > 1 ? videoDevices[1]?.deviceId : dev1);
+
+      stopCameraStream(frontStreamRef, frontCameraRefs);
+      stopCameraStream(backStreamRef, backCameraRefs);
+
+      if (dev2) {
+        await setupStream(dev2, backCameraRefs, backStreamRef, () => false);
+      }
+      if (dev1 && !isCarMode) {
+        await setupStream(dev1, frontCameraRefs, frontStreamRef, () => false);
+      }
+      toast.success("Camera đã được khởi động!");
+    } catch (err) {
+      console.error("Lỗi khởi động camera:", err);
+      toast.error("Không thể khởi động camera. Vui lòng cấp quyền.");
+    }
+  };
+
   const handleCapture = (cardData) => {
     let captured = [];
 
@@ -808,10 +835,11 @@ const Scan = () => {
                 )}
 
                 <button
-                  onClick={handleCapture}
+                  onClick={startCameras}
                   className="btn btn-primary btn-sm fw-bold px-3 shadow-sm d-flex align-items-center gap-1"
+                  title="Khởi động hoặc làm mới luồng camera"
                 >
-                  <i className="bi bi-camera"></i> CHỤP
+                  <i className="bi bi-camera-video-fill"></i> KHỞI ĐỘNG CAMERA
                 </button>
               </div>
             </div>

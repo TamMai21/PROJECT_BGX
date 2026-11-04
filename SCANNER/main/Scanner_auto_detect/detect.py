@@ -83,7 +83,7 @@ def get_default_camera():
 class StreamConfig:
     model_path: str = os.getenv("YOLO_MODEL", "yolov8n.pt")
     default_source: str = os.getenv("VIDEO_SRC") or "browser"
-    conf_threshold: float = float(os.getenv("CONF_THRES", "0.4")) # 0.25 m ac dinh
+    conf_threshold: float = float(os.getenv("CONF_THRES", "0.25"))
     iou_threshold: float = float(os.getenv("IOU_THRES", "0.45"))
     max_fps: int = int(os.getenv("MAX_FPS", "25"))
     frame_width: int = int(os.getenv("FRAME_WIDTH", "960"))
@@ -95,8 +95,8 @@ config = StreamConfig()
 VEHICLE_CLASSES: Set[int] = {2, 3, 5, 7}
 
 ROI_POLY = np.array([[0, 0], [960, 0], [960, 540], [0, 540]], dtype=np.int32)
-ARRIVAL_COOLDOWN_SEC = float(os.getenv("ARRIVAL_COOLDOWN", "15.0"))
-MIN_BOX_AREA = int(os.getenv("MIN_BOX_AREA", "5000"))
+ARRIVAL_COOLDOWN_SEC = float(os.getenv("ARRIVAL_COOLDOWN", "5.0"))
+MIN_BOX_AREA = int(os.getenv("MIN_BOX_AREA", "1000"))
 
 class Events:
     FRAME = "frame"
@@ -224,6 +224,7 @@ class StreamWorker(threading.Thread):
         self._last_infer_time = 0.0
         self._is_inferring = False
         self._infer_lock = threading.Lock()
+        self.active_detections: List[Dict[str, Any]] = []
         logger.info(f"StreamWorker initialized with source type: {type(self.source).__name__}, value: {self.source}")
 
     def run(self):
@@ -316,6 +317,9 @@ class StreamWorker(threading.Thread):
                     area = (x2 - x1) * (y2 - y1)
                     class_name = result.names[cls_id] if hasattr(result, "names") and cls_id in result.names else str(cls_id)
                     
+                    if conf >= 0.2:
+                        logger.info(f"🔍 [YOLO Thấy] {class_name}: {conf:.2f} (diện tích={area}px)")
+                    
                     if cls_id not in VEHICLE_CLASSES or area < MIN_BOX_AREA or not point_in_roi(x1, y1, x2, y2):
                         continue
                     
@@ -326,6 +330,8 @@ class StreamWorker(threading.Thread):
                         "bbox": [x1, y1, x2, y2],
                         "area": area,
                     })
+
+            self.active_detections = detections
 
             # Emit detections
             socketio.emit(Events.DETECTIONS, {
@@ -394,6 +400,29 @@ class StreamWorker(threading.Thread):
         # ========================================
         try:
             display_frame = cv2.resize(frame, (config.frame_width, config.frame_height))
+            
+            # Vẽ bounding box trực tiếp lên stream live nếu có xe
+            if getattr(self, "active_detections", None):
+                scale_x = config.frame_width / max(1, frame.shape[1])
+                scale_y = config.frame_height / max(1, frame.shape[0])
+                for det in self.active_detections:
+                    bx1, by1, bx2, by2 = det["bbox"]
+                    sx1 = int(bx1 * scale_x)
+                    sy1 = int(by1 * scale_y)
+                    sx2 = int(bx2 * scale_x)
+                    sy2 = int(by2 * scale_y)
+                    lbl = f"{det['class_name']} {det['confidence']:.2f}"
+                    cv2.rectangle(display_frame, (sx1, sy1), (sx2, sy2), (0, 255, 0), 2)
+                    cv2.putText(
+                        display_frame,
+                        lbl,
+                        (sx1, max(22, sy1 - 8)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6,
+                        (0, 255, 0),
+                        2,
+                    )
+
             _, buffer = cv2.imencode('.jpg', display_frame, [int(cv2.IMWRITE_JPEG_QUALITY), config.jpeg_quality])
             frame_b64 = base64.b64encode(buffer).decode("utf-8")
             
