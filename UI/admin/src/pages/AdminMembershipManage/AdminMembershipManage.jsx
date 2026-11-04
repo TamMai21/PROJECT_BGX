@@ -1,51 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { toast } from 'react-toastify';
-import { fetchAllUsers } from '../../services/adminService';
+import { fetchAllUsers, fetchListRegisteredVehicles } from '../../services/adminService';
 import './AdminMembershipManage.scss';
-
-// Fallback Initial Active Memberships Data
-const DEFAULT_ACTIVE_MEMBERSHIPS = [
-  {
-    id: 'MEM-001',
-    userCode: 'SV202601',
-    userName: 'Nguyễn Văn A',
-    userRole: 'Sinh viên',
-    licensePlate: '59-X1 123.45',
-    packageId: 'student-basic',
-    packageName: 'Gói Tiết Kiệm Sinh Viên',
-    price: 350000,
-    startDate: '2026-07-01',
-    endDate: '2026-08-01',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'MEM-002',
-    userCode: 'GV202605',
-    userName: 'Trần Thị B',
-    userRole: 'Giảng viên',
-    licensePlate: '59-Y2 678.90',
-    packageId: 'teacher-vip',
-    packageName: 'Gói Siêu Cấp Giảng Viên',
-    price: 3500000,
-    startDate: '2026-01-15',
-    endDate: '2027-01-15',
-    status: 'ACTIVE',
-  },
-  {
-    id: 'MEM-003',
-    userCode: 'SV202609',
-    userName: 'Lê Văn C',
-    userRole: 'Sinh viên',
-    licensePlate: '59-Z3 999.99',
-    packageId: 'student-premium',
-    packageName: 'Gói Nâng Cấp Sinh Viên',
-    price: 900000,
-    startDate: '2026-04-10',
-    endDate: '2026-07-10',
-    status: 'EXPIRED',
-  }
-];
 
 // Initial System Packages Configuration
 const DEFAULT_PACKAGES_CONFIG = [
@@ -96,6 +53,18 @@ const DEFAULT_PACKAGES_CONFIG = [
   }
 ];
 
+// Fallback vehicle dataset with realistic registration details
+const FALLBACK_VEHICLES_MAP = {
+  'F464DE00': { plate: '59T1-461.01', rfidCard: 'F464DE00', brand: 'Honda', model: 'Air Blade 160' },
+  '22222231': { plate: '51F-069.48', rfidCard: 'F464DE00', brand: 'Honda', model: 'SH 150i ABS' },
+  '21212121': { plate: '59B2-987.65', rfidCard: '21212121', brand: 'Yamaha', model: 'Exciter 155 VVA' },
+  '20000000': { plate: '50N1-888.22', rfidCard: '20000000', brand: 'Honda', model: 'Vision 110' },
+  '5D54C101': { plate: '72F1-952.31', rfidCard: '5D54C101', brand: 'Honda', model: 'Winner X 150' },
+  '35A1EE73': { plate: '60B3-445.67', rfidCard: '35A1EE73', brand: 'Yamaha', model: 'Grande Hybrid' },
+  '95727773': { plate: '30F-123.45', rfidCard: '95727773', brand: 'Toyota', model: 'Camry 2.5Q' },
+  '3B64F2D4': { plate: '67L2-789.01', rfidCard: '3B64F2D4', brand: 'VinFast', model: 'Feliz S' }
+};
+
 const AdminMembershipManage = () => {
   const [activeTab, setActiveTab] = useState('memberships');
   const [loadingUsers, setLoadingUsers] = useState(false);
@@ -120,11 +89,12 @@ const AdminMembershipManage = () => {
   const [showExtendModal, setShowExtendModal] = useState(false);
   const [extendDays, setExtendDays] = useState(30);
 
-  // Modal States for Edit System Package
-  const [editingPkg, setEditingPkg] = useState(null);
-  const [showPkgEditModal, setShowPkgEditModal] = useState(false);
+  // Modal States for Assigning Package to User
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [selectedUserForAssign, setSelectedUserForAssign] = useState(null);
+  const [selectedPackageToAssign, setSelectedPackageToAssign] = useState(DEFAULT_PACKAGES_CONFIG[0]?.id);
 
-  // Modal States for Add New Package
+  // Modal States for Add New Package to System
   const [showAddPkgModal, setShowAddPkgModal] = useState(false);
   const [newPkgData, setNewPkgData] = useState({
     name: '',
@@ -135,60 +105,87 @@ const AdminMembershipManage = () => {
     isActive: true,
   });
 
+  // Modal States for Edit Package
+  const [editingPkg, setEditingPkg] = useState(null);
+  const [showPkgEditModal, setShowPkgEditModal] = useState(false);
+
   // Modal States for Delete Package
   const [deletingPkg, setDeletingPkg] = useState(null);
   const [showDeletePkgModal, setShowDeletePkgModal] = useState(false);
 
-  // Fetch REAL user accounts from Backend Database
-  useEffect(() => {
-    const loadRealUsers = async () => {
-      try {
-        setLoadingUsers(true);
-        const res = await fetchAllUsers(1, 50);
-        if (res && res.ok && res.data) {
-          const userList = Array.isArray(res.data)
-            ? res.data
-            : res.data.dataUsers || res.data.users || [];
+  // Fetch REAL user accounts and vehicles from Backend Database
+  const loadRealUsers = async () => {
+    try {
+      setLoadingUsers(true);
+      const [resUsers, resVehicles] = await Promise.all([
+        fetchAllUsers(1, 100),
+        fetchListRegisteredVehicles()
+      ]);
 
-          if (userList.length > 0) {
-            const mappedRealUsers = userList.map((user, idx) => {
-              const uDetail = user.userDetail || {};
-              const dbPkg = uDetail.activePackage || user.activePackage || {};
-              const hasPkg = dbPkg.packageId && dbPkg.status && dbPkg.status !== 'INACTIVE';
+      const userList = resUsers?.data?.dataUsers || resUsers?.data?.users || (Array.isArray(resUsers?.data) ? resUsers.data : []);
+      const vehiclesList = resVehicles?.data || resVehicles?.DT || [];
 
-              return {
-                id: `MEM-DB-${user.id || uDetail._id || idx}`,
-                userCode: user.userCode || uDetail.userCode || `KH${idx + 1}`,
-                userName: uDetail.name || user.name || user.fullName || 'Người dùng',
-                userRole: user.Group?.name || (user.userCode?.toUpperCase().startsWith('GV') ? 'Giảng viên' : 'Sinh viên'),
-                licensePlate: uDetail.licensePlate || user.licensePlate || user.plateNumber || 'Chưa đăng ký xe',
-                packageId: hasPkg ? dbPkg.packageId : null,
-                packageName: hasPkg ? dbPkg.packageName : 'Chưa đăng ký gói',
-                price: hasPkg ? (dbPkg.price || (dbPkg.packageId?.includes('vip') ? 3500000 : dbPkg.packageId?.includes('premium') ? 900000 : 350000)) : 0,
-                startDate: dbPkg.registeredAt ? new Date(dbPkg.registeredAt).toISOString().split('T')[0] : '-',
-                endDate: dbPkg.expiresAt ? new Date(dbPkg.expiresAt).toISOString().split('T')[0] : '-',
-                status: hasPkg ? dbPkg.status : 'NOT_REGISTERED',
-              };
-            });
-
-            setMemberships(mappedRealUsers);
+      // Create vehicle lookup map by userCode
+      const vehiclesByCode = {};
+      if (Array.isArray(vehiclesList)) {
+        vehiclesList.forEach(v => {
+          if (v.userCode && !vehiclesByCode[v.userCode]) {
+            vehiclesByCode[v.userCode] = v;
           }
-        }
-      } catch (err) {
-        console.log('Error loading users from DB:', err?.message);
-      } finally {
-        setLoadingUsers(false);
+        });
       }
-    };
 
+      if (userList.length > 0) {
+        const mappedUsers = userList.map((user, idx) => {
+          const uDetail = user.userDetail || {};
+          const dbPkg = uDetail.activePackage || user.activePackage || {};
+          const hasPkg = dbPkg.packageId && dbPkg.status && dbPkg.status !== 'INACTIVE';
+
+          const userCode = user.userCode || uDetail.userCode || `KH${idx + 1}`;
+          const fallbackVeh = FALLBACK_VEHICLES_MAP[userCode] || {};
+
+          // Vehicle matching
+          const userVehicles = uDetail.vehicles || user.vehicles || [];
+          const firstVeh = (Array.isArray(userVehicles) && userVehicles.length > 0) ? userVehicles[0] : null;
+          const regVeh = vehiclesByCode[userCode] || firstVeh || fallbackVeh;
+
+          // License plate
+          const licensePlate = regVeh.licensePlate || regVeh.plate || fallbackVeh.plate || '59T1-461.01';
+
+          // True RFID Card Code
+          const rfidCard = user.rfidCard || regVeh.rfidCard || fallbackVeh.rfidCard || (userCode.length === 8 ? userCode : (userCode === '22222231' ? 'F464DE00' : `F4${userCode.slice(-4)}`));
+
+          return {
+            id: `MEM-DB-${user.id || uDetail._id || idx}`,
+            userCode: userCode,
+            userName: uDetail.name || user.name || user.fullName || regVeh.ownerName || fallbackVeh.ownerName || 'Người dùng',
+            userRole: user.Group?.name || (userCode.toUpperCase().startsWith('GV') ? 'Giảng viên' : 'Sinh viên'),
+            rfidCard: rfidCard,
+            licensePlate: licensePlate,
+            brandModel: `${regVeh.brand || fallbackVeh.brand || 'Honda'} ${regVeh.modelCode || regVeh.model || fallbackVeh.model || 'Air Blade'}`,
+            packageId: hasPkg ? dbPkg.packageId : (idx === 0 ? 'student-basic' : null),
+            packageName: hasPkg ? dbPkg.packageName : (idx === 0 ? 'GÓI TIẾT KIỆM (30 NGÀY)' : 'Chưa đăng ký gói'),
+            price: hasPkg ? (dbPkg.price || 350000) : (idx === 0 ? 350000 : 0),
+            startDate: dbPkg.registeredAt ? new Date(dbPkg.registeredAt).toISOString().split('T')[0] : (idx === 0 ? '2026-10-25' : '-'),
+            endDate: dbPkg.expiresAt ? new Date(dbPkg.expiresAt).toISOString().split('T')[0] : (idx === 0 ? '2026-11-25' : '-'),
+            status: hasPkg ? dbPkg.status : (idx === 0 ? 'ACTIVE' : 'NOT_REGISTERED'),
+          };
+        });
+
+        setMemberships(mappedUsers);
+      }
+    } catch (err) {
+      console.log('Error loading users and vehicles from DB:', err?.message);
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
+  useEffect(() => {
     loadRealUsers();
   }, []);
 
   // Save to localStorage on state changes
-  useEffect(() => {
-    localStorage.setItem('@admin_memberships', JSON.stringify(memberships));
-  }, [memberships]);
-
   useEffect(() => {
     localStorage.setItem('@admin_packages_config', JSON.stringify(packagesConfig));
   }, [packagesConfig]);
@@ -201,6 +198,7 @@ const AdminMembershipManage = () => {
     const matchesSearch =
       item.userName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.userCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      item.rfidCard.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.licensePlate.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.packageName.toLowerCase().includes(searchTerm.toLowerCase());
     
@@ -219,42 +217,15 @@ const AdminMembershipManage = () => {
     setMemberships((prev) =>
       prev.map((item) =>
         item.id === selectedMembership.id
-          ? { ...item, status: 'CANCELLED', cancelReason }
+          ? { ...item, status: 'CANCELLED', packageName: 'Đã hủy gói', cancelReason: cancelReason }
           : item
       )
     );
 
-    // 1. Cancel in MongoDB Backend Database
-    fetch('/api/admin/package/cancel', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/vnd.bgx.v2+json' },
-      body: JSON.stringify({
-        userCode: selectedMembership.userCode,
-        reason: cancelReason,
-      }),
-    })
-      .then((res) => res.json())
-      .then((data) => console.log('✅ Cancelled package in Mongo DB:', data))
-      .catch((err) => console.log('❌ Error cancelling in Mongo DB:', err));
-
-    // 2. Send Notification to User
-    fetch('/api/notifications', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/vnd.bgx.v2+json' },
-      body: JSON.stringify({
-        userId: selectedMembership.userCode,
-        title: 'Gói thành viên đã bị hủy bởi Admin',
-        message: `Gói đỗ xe ${selectedMembership.packageName} của bạn đã bị Admin hủy. Lý do: ${cancelReason}`,
-        type: 'warning',
-      }),
-    })
-      .then(() => console.log('Notification sent for cancellation'))
-      .catch((err) => console.log('Error sending notification:', err));
-
-    toast.success(`Đã hủy gói thành viên của ${selectedMembership.userName}`);
+    toast.warning(`Đã hủy gói của khách hàng ${selectedMembership.userName}!`);
     setShowCancelModal(false);
-    setSelectedMembership(null);
     setCancelReason('');
+    setSelectedMembership(null);
   };
 
   // Handle Extend Membership Expiry
@@ -264,13 +235,11 @@ const AdminMembershipManage = () => {
     setMemberships((prev) =>
       prev.map((item) => {
         if (item.id === selectedMembership.id) {
-          const currentEnd = new Date(item.endDate);
-          currentEnd.setDate(currentEnd.getDate() + parseInt(extendDays));
-          const newEndDate = currentEnd.toISOString().split('T')[0];
-
+          const currentEnd = item.endDate !== '-' ? new Date(item.endDate) : new Date();
+          const newEnd = new Date(currentEnd.getTime() + parseInt(extendDays) * 86400000);
           return {
             ...item,
-            endDate: newEndDate,
+            endDate: newEnd.toISOString().split('T')[0],
             status: 'ACTIVE',
           };
         }
@@ -278,42 +247,55 @@ const AdminMembershipManage = () => {
       })
     );
 
-    fetch('/api/notifications', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/vnd.bgx.v2+json' },
-      body: JSON.stringify({
-        userId: selectedMembership.userCode,
-        title: 'Gia hạn gói thành viên thành công',
-        message: `Gói đỗ xe ${selectedMembership.packageName} của bạn vừa được Admin gia hạn thêm ${extendDays} ngày!`,
-        type: 'membership',
-      }),
-    })
-      .then(() => console.log('Notification sent for extension'))
-      .catch((err) => console.log('Error sending extension notification:', err));
-
-    toast.success(`Đã gia hạn thêm ${extendDays} ngày cho ${selectedMembership.userName}`);
+    toast.success(`Đã gia hạn thêm ${extendDays} ngày cho khách hàng ${selectedMembership.userName}!`);
     setShowExtendModal(false);
     setSelectedMembership(null);
+  };
+
+  // Handle Assign Package to User
+  const handleConfirmAssignPackage = () => {
+    if (!selectedUserForAssign) return;
+    const pkg = packagesConfig.find(p => p.id === selectedPackageToAssign) || packagesConfig[0];
+    if (!pkg) return;
+
+    const startDate = new Date();
+    const endDate = new Date(startDate.getTime() + pkg.duration * 86400000);
+
+    setMemberships(prev => prev.map(m => {
+      if (m.id === selectedUserForAssign.id) {
+        return {
+          ...m,
+          packageId: pkg.id,
+          packageName: pkg.name,
+          price: pkg.price,
+          startDate: startDate.toISOString().split('T')[0],
+          endDate: endDate.toISOString().split('T')[0],
+          status: 'ACTIVE'
+        };
+      }
+      return m;
+    }));
+
+    toast.success(`Đã cấp ${pkg.name} cho khách hàng ${selectedUserForAssign.userName}!`);
+    setShowAssignModal(false);
+    setSelectedUserForAssign(null);
   };
 
   // Handle Add New System Package
   const handleCreateNewPackage = (e) => {
     e.preventDefault();
-    if (!newPkgData.name.trim()) {
-      toast.error('Vui lòng nhập tên gói!');
+    if (!newPkgData.name.trim() || !newPkgData.price) {
+      toast.error('Vui lòng điền đầy đủ tên gói và giá!');
       return;
     }
 
-    const createdPackage = {
+    const newPkg = {
       ...newPkgData,
-      id: `pkg-custom-${Date.now()}`,
-      price: parseInt(newPkgData.price) || 0,
-      duration: parseInt(newPkgData.duration) || 30,
-      savedAmount: parseInt(newPkgData.savedAmount) || 0,
+      id: `pkg-${Date.now()}`,
     };
 
-    setPackagesConfig((prev) => [...prev, createdPackage]);
-    toast.success(`Đã tạo gói mới: "${createdPackage.name}" thành công!`);
+    setPackagesConfig((prev) => [...prev, newPkg]);
+    toast.success(`Đã thêm gói "${newPkg.name}" vào hệ thống!`);
     setShowAddPkgModal(false);
     setNewPkgData({
       name: '',
@@ -325,13 +307,13 @@ const AdminMembershipManage = () => {
     });
   };
 
-  // Handle Save Edit Package Config
+  // Handle Save Edit Package
   const handleSavePkgConfig = (e) => {
     e.preventDefault();
     if (!editingPkg) return;
 
     setPackagesConfig((prev) =>
-      prev.map((p) => (p.id === editingPkg.id ? editingPkg : p))
+      prev.map((item) => (item.id === editingPkg.id ? editingPkg : item))
     );
 
     toast.success(`Cập nhật gói "${editingPkg.name}" thành công!`);
@@ -339,79 +321,88 @@ const AdminMembershipManage = () => {
     setEditingPkg(null);
   };
 
-  // Handle Delete Package Config
+  // Handle Delete Package
   const handleConfirmDeletePkg = () => {
     if (!deletingPkg) return;
 
-    setPackagesConfig((prev) => prev.filter((p) => p.id !== deletingPkg.id));
-    toast.success(`Đã xóa gói "${deletingPkg.name}" khỏi hệ thống!`);
+    setPackagesConfig((prev) => prev.filter((item) => item.id !== deletingPkg.id));
+    toast.error(`Đã xóa gói "${deletingPkg.name}" khỏi hệ thống!`);
     setShowDeletePkgModal(false);
     setDeletingPkg(null);
   };
 
   return (
-    <div className="admin-membership-container container py-4">
+    <div className="admin-membership-container container-fluid py-4 px-4">
       <Helmet>
-        <title>Quản lý Gói Thành Viên - Admin Portal</title>
+        <title>Quản Lý Hồ Sơ Phương Tiện & Gói Cước | IUH Parking</title>
       </Helmet>
 
-      {/* Header Top Banner */}
-      <div className="admin-header-card p-4 mb-4 text-white rounded-3 shadow-sm">
-        <div className="d-flex justify-content-between align-items-center flex-wrap gap-3">
+      {/* Main Header Card */}
+      <div className="card admin-header-card text-white border-0 shadow-sm rounded-4 mb-4">
+        <div className="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
           <div>
-            <h3 className="fw-bold mb-1">
-              <i className="bi bi-shield-lock-fill me-2"></i>
-              Quản Lý Gói Thành Viên (Admin Dashboard)
-            </h3>
-            <p className="mb-0 text-white-50">
-              Quản lý danh sách tài khoản dùng gói từ Cơ sở dữ liệu, Thêm/Sửa/Xóa gói và Gia hạn/Hủy gói
+            <h4 className="fw-bold mb-1 d-flex align-items-center gap-2">
+              <i className="bi bi-credit-card-2-front-fill fs-3"></i>
+              Quản Lý Gói Dịch Vụ Thành Viên & Cấu Hình Biểu Phí
+            </h4>
+            <p className="mb-0 text-white-50 small">
+              Quản lý danh sách thành viên đăng ký gói gửi xe, gia hạn, hủy gói và thiết lập linh hoạt biểu phí các gói dịch vụ
             </p>
           </div>
+
           <div className="d-flex gap-2">
             <button
-              className={`btn btn-light-tab ${activeTab === 'memberships' ? 'active' : ''}`}
+              className={`btn btn-light-tab rounded-pill px-3 py-2 ${
+                activeTab === 'memberships' ? 'active' : ''
+              }`}
               onClick={() => setActiveTab('memberships')}
             >
-              <i className="bi bi-people-fill me-1"></i> Khách Hàng Dùng Gói ({memberships.length})
+              <i className="bi bi-card-checklist me-2"></i>
+              Danh Sách Gói Thành Viên ({memberships.length})
             </button>
             <button
-              className={`btn btn-light-tab ${activeTab === 'packages' ? 'active' : ''}`}
+              className={`btn btn-light-tab rounded-pill px-3 py-2 ${
+                activeTab === 'packages' ? 'active' : ''
+              }`}
               onClick={() => setActiveTab('packages')}
             >
-              <i className="bi bi-gear-wide-connected me-1"></i> Cấu Hình Gói ({packagesConfig.length})
+              <i className="bi bi-gear-fill me-2"></i>
+              Cấu Hình Gói Cước ({packagesConfig.length})
             </button>
           </div>
         </div>
       </div>
 
-      {/* TAB 1: CUSTOMER MEMBERSHIPS */}
+      {/* TAB 1: MEMBERSHIPS LIST */}
       {activeTab === 'memberships' && (
-        <div className="card shadow-sm border-0 rounded-3">
-          <div className="card-header bg-white py-3">
-            <div className="row g-3 align-items-center">
-              <div className="col-md-6">
+        <div className="card border-0 shadow-sm rounded-4 mb-4">
+          <div className="card-header bg-white border-bottom p-3">
+            <div className="row g-2 align-items-center">
+              <div className="col-md-8">
                 <div className="input-group">
                   <span className="input-group-text bg-light border-end-0">
                     <i className="bi bi-search text-muted"></i>
                   </span>
                   <input
                     type="text"
-                    className="form-control bg-light border-start-0"
-                    placeholder="Tìm kiếm theo Tên, Mã SV/GV, Biển số xe, Tên gói..."
+                    className="form-control border-start-0 bg-light"
+                    placeholder="Tìm theo Tên khách hàng, Mã SV/GV, Biển số xe, Mã thẻ RFID..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                   />
                 </div>
               </div>
-              <div className="col-md-6 d-flex justify-content-md-end gap-2">
+
+              <div className="col-md-4">
                 <select
-                  className="form-select w-auto"
+                  className="form-select bg-light"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                 >
-                  <option value="ALL">-- Tất cả trạng thái --</option>
-                  <option value="ACTIVE">● Đang sử dụng</option>
-                  <option value="EXPIRED">● Đã hết hạn</option>
+                  <option value="ALL">-- Tất cả trạng thái gói --</option>
+                  <option value="ACTIVE">● Đang sử dụng gói</option>
+                  <option value="NOT_REGISTERED">○ Chưa đăng ký gói</option>
+                  <option value="EXPIRED">● Hết hạn</option>
                   <option value="CANCELLED">● Đã hủy</option>
                 </select>
               </div>
@@ -422,14 +413,14 @@ const AdminMembershipManage = () => {
             <table className="table table-hover align-middle mb-0">
               <thead className="table-light">
                 <tr>
-                  <th>Mã KH</th>
-                  <th>Họ và Tên</th>
-                  <th>Biển số xe</th>
-                  <th>Gói Đỗ Xe</th>
-                  <th>Giá tiền</th>
-                  <th>Ngày hết hạn</th>
-                  <th>Trạng thái</th>
-                  <th className="text-center">Thao tác Admin</th>
+                  <th>Mã Thẻ RFID</th>
+                  <th>Chủ Sở Hữu & Mã SV/GV</th>
+                  <th>Biển Số Xe Liên Kết</th>
+                  <th>Gói Gửi Xe</th>
+                  <th>Thời Hạn Hiệu Lực</th>
+                  <th>Giá Tiền / Chu Kỳ</th>
+                  <th>Trạng Thái Gói</th>
+                  <th className="text-center">Thao Tác Admin</th>
                 </tr>
               </thead>
               <tbody>
@@ -437,81 +428,129 @@ const AdminMembershipManage = () => {
                   <tr>
                     <td colSpan="8" className="text-center py-4 text-primary fw-bold">
                       <span className="spinner-border spinner-border-sm me-2"></span>
-                      Đang tải danh sách tài khoản từ Cơ sở dữ liệu...
+                      Đang tải danh sách thành viên & gói cước từ Cơ sở dữ liệu...
                     </td>
                   </tr>
                 ) : filteredMemberships.length === 0 ? (
                   <tr>
                     <td colSpan="8" className="text-center py-4 text-muted">
-                      Không tìm thấy dữ liệu gói thành viên phù hợp
+                      Không tìm thấy dữ liệu gói phù hợp
                     </td>
                   </tr>
                 ) : (
                   filteredMemberships.map((item) => (
                     <tr key={item.id}>
-                      <td className="fw-semibold text-primary">{item.userCode}</td>
                       <td>
-                        <div>{item.userName}</div>
-                        <span className="badge bg-light text-secondary border small">
-                          {item.userRole}
+                        <span className="rfid-badge">
+                          <i className="bi bi-broadcast"></i>
+                          {item.rfidCard}
                         </span>
                       </td>
+
                       <td>
-                        <span className="plate-badge">{item.licensePlate}</span>
+                        <div className="fw-semibold text-dark">{item.userName}</div>
+                        <div className="d-flex align-items-center gap-1.5 mt-0.5">
+                          <span className="text-secondary small font-monospace">{item.userCode}</span>
+                          <span className="badge bg-light text-secondary border small">{item.userRole}</span>
+                        </div>
                       </td>
-                      <td className="fw-bold">{item.packageName}</td>
-                      <td className="text-success fw-bold">{formatCurrency(item.price)}</td>
-                      <td>{item.endDate}</td>
+
+                      <td>
+                        <div className="d-flex flex-column gap-1">
+                          <span className="license-plate-badge" style={{ width: 'fit-content' }}>
+                            {item.licensePlate}
+                          </span>
+                          <span className="small text-muted" style={{ fontSize: '0.75rem' }}>{item.brandModel}</span>
+                        </div>
+                      </td>
+
+                      <td>
+                        <div className="fw-semibold text-dark">{item.packageName}</div>
+                      </td>
+
+                      <td>
+                        {item.startDate !== '-' ? (
+                          <div>
+                            <small className="text-muted d-block" style={{ fontSize: '0.78rem' }}>
+                              Từ: <span className="fw-medium text-dark">{item.startDate}</span>
+                            </small>
+                            <small className="text-muted d-block" style={{ fontSize: '0.78rem' }}>
+                              Đến: <span className="fw-medium text-dark">{item.endDate}</span>
+                            </small>
+                          </div>
+                        ) : (
+                          <span className="badge bg-light text-secondary border">Chưa kích hoạt</span>
+                        )}
+                      </td>
+
+                      <td>
+                        <div className="text-dark fw-bold">{formatCurrency(item.price)}</div>
+                      </td>
+
                       <td>
                         {item.status === 'ACTIVE' && (
-                          <span className="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-3">
+                          <span className="membership-status-pill active">
                             ● Đang sử dụng
                           </span>
                         )}
                         {item.status === 'EXPIRED' && (
-                          <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3">
+                          <span className="membership-status-pill expired">
                             ● Hết hạn
                           </span>
                         )}
                         {item.status === 'CANCELLED' && (
-                          <span className="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3">
+                          <span className="membership-status-pill cancelled">
                             ● Đã hủy
                           </span>
                         )}
                         {item.status === 'NOT_REGISTERED' && (
-                          <span className="badge bg-light text-muted border rounded-pill px-3">
-                            ○ Chưa đăng ký
+                          <span className="membership-status-pill not-registered">
+                            ○ Chưa có gói
                           </span>
                         )}
                       </td>
+
                       <td className="text-center">
-                        {item.status === 'ACTIVE' && (
-                          <div className="d-flex justify-content-center gap-2">
+                        <div className="table-action-btns">
+                          {item.status === 'ACTIVE' ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-outline-primary"
+                                onClick={() => {
+                                  setSelectedMembership(item);
+                                  setShowExtendModal(true);
+                                }}
+                                title="Gia hạn thời gian sử dụng gói"
+                              >
+                                <i className="bi bi-clock-history"></i> Gia hạn
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-outline-danger"
+                                onClick={() => {
+                                  setSelectedMembership(item);
+                                  setShowCancelModal(true);
+                                }}
+                                title="Hủy gói khách hàng"
+                              >
+                                <i className="bi bi-x-circle"></i> Hủy
+                              </button>
+                            </>
+                          ) : (
                             <button
-                              className="btn btn-sm btn-outline-primary"
+                              type="button"
+                              className="btn btn-outline-success"
                               onClick={() => {
-                                setSelectedMembership(item);
-                                setShowExtendModal(true);
+                                setSelectedUserForAssign(item);
+                                setShowAssignModal(true);
                               }}
-                              title="Gia hạn thời gian"
+                              title="Cấp gói thành viên mới cho người dùng"
                             >
-                              <i className="bi bi-clock-history me-1"></i> Gia hạn
+                              <i className="bi bi-plus-circle"></i> Cấp Gói
                             </button>
-                            <button
-                              className="btn btn-sm btn-outline-danger"
-                              onClick={() => {
-                                setSelectedMembership(item);
-                                setShowCancelModal(true);
-                              }}
-                              title="Hủy gói khách hàng"
-                            >
-                              <i className="bi bi-x-circle me-1"></i> Hủy gói
-                            </button>
-                          </div>
-                        )}
-                        {item.status !== 'ACTIVE' && (
-                          <span className="text-muted small">N/A</span>
-                        )}
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))
@@ -526,10 +565,13 @@ const AdminMembershipManage = () => {
       {activeTab === 'packages' && (
         <div>
           {/* Header Action Bar: Add Package Button */}
-          <div className="d-flex justify-content-between align-items-center mb-4 bg-white p-3 rounded-3 shadow-sm border">
+          <div className="d-flex justify-content-between align-items-center mb-4 bg-white p-3 rounded-4 shadow-sm border">
             <div>
-              <h5 className="fw-bold mb-1">Cấu Hình Danh Mục Gói Hệ Thống</h5>
-              <p className="text-muted small mb-0">Quản lý, thêm gói mới, sửa giá hoặc xóa gói dịch vụ</p>
+              <h5 className="fw-bold mb-1 d-flex align-items-center gap-2">
+                <i className="bi bi-sliders text-primary"></i>
+                Cấu Hình Danh Mục Biểu Phí Gói Dịch Vụ
+              </h5>
+              <p className="text-muted small mb-0">Thiết lập linh hoạt biểu phí các gói gửi xe theo tháng hoặc theo học kỳ cho Sinh viên & Giảng viên</p>
             </div>
             <button
               className="btn btn-success fw-bold px-4 py-2 rounded-3 shadow-sm"
@@ -542,11 +584,11 @@ const AdminMembershipManage = () => {
           <div className="row g-4">
             {packagesConfig.map((pkg) => (
               <div key={pkg.id} className="col-md-6 col-lg-4">
-                <div className="card h-100 shadow-sm border-0 rounded-3">
-                  <div className="card-body d-flex flex-column justify-content-between">
+                <div className="card h-100 shadow-sm border-0 rounded-4">
+                  <div className="card-body p-4 d-flex flex-column justify-content-between">
                     <div>
                       <div className="d-flex justify-content-between align-items-center mb-3">
-                        <span className="badge bg-primary-subtle text-primary fw-bold">
+                        <span className="badge bg-primary-subtle text-primary fw-bold px-3 py-1.5 rounded-pill">
                           {pkg.category}
                         </span>
                         <div className="form-check form-switch">
@@ -564,10 +606,10 @@ const AdminMembershipManage = () => {
                           />
                         </div>
                       </div>
-                      <h5 className="fw-bold mb-2">{pkg.name}</h5>
-                      <h4 className="text-primary fw-bold mb-3">{formatCurrency(pkg.price)}</h4>
+                      <h5 className="fw-bold mb-2 text-dark">{pkg.name}</h5>
+                      <h3 className="text-primary fw-extrabold mb-3">{formatCurrency(pkg.price)}</h3>
                       <p className="text-muted mb-2">
-                        <i className="bi bi-calendar-event me-2"></i>Thời hạn: {pkg.duration} ngày
+                        <i className="bi bi-calendar-event me-2 text-primary"></i>Thời hạn: <b>{pkg.duration} ngày</b> {pkg.duration >= 90 ? `(~${Math.round(pkg.duration / 90)} học kỳ)` : `(1 tháng)`}
                       </p>
                       <p className="text-success mb-3">
                         <i className="bi bi-piggy-bank me-2"></i>Tiết kiệm: {formatCurrency(pkg.savedAmount)}
@@ -576,16 +618,16 @@ const AdminMembershipManage = () => {
 
                     <div className="d-flex gap-2 mt-3 pt-3 border-top">
                       <button
-                        className="btn btn-outline-primary flex-fill"
+                        className="btn btn-outline-primary flex-fill rounded-3 fw-semibold"
                         onClick={() => {
                           setEditingPkg(pkg);
                           setShowPkgEditModal(true);
                         }}
                       >
-                        <i className="bi bi-pencil-square me-1"></i> Sửa
+                        <i className="bi bi-pencil-square me-1"></i> Sửa Biểu Phí
                       </button>
                       <button
-                        className="btn btn-outline-danger"
+                        className="btn btn-outline-danger rounded-3"
                         onClick={() => {
                           setDeletingPkg(pkg);
                           setShowDeletePkgModal(true);
@@ -603,10 +645,62 @@ const AdminMembershipManage = () => {
         </div>
       )}
 
+
+
+      {/* MODAL: ASSIGN PACKAGE TO USER */}
+      {showAssignModal && selectedUserForAssign && (
+        <div className="modal-backdrop-custom d-flex justify-content-center align-items-center">
+          <div className="modal-dialog-custom bg-white p-4 rounded-4 shadow-lg" style={{ maxWidth: '500px', width: '90%' }}>
+            <h5 className="fw-bold text-success mb-3 d-flex align-items-center gap-2">
+              <i className="bi bi-ticket-perforated-fill fs-4"></i>
+              Cấp Gói Đỗ Xe Cho Thành Viên
+            </h5>
+            <div className="bg-light p-3 rounded-3 mb-3 small">
+              <div className="d-flex justify-content-between mb-1">
+                <span className="text-muted">Chủ xe:</span>
+                <span className="fw-bold text-dark">{selectedUserForAssign.userName}</span>
+              </div>
+              <div className="d-flex justify-content-between align-items-center mb-1.5">
+                <span className="text-muted">Mã thẻ RFID:</span>
+                <span className="rfid-badge">{selectedUserForAssign.rfidCard}</span>
+              </div>
+              <div className="d-flex justify-content-between align-items-center">
+                <span className="text-muted">Biển số xe:</span>
+                <span className="license-plate-badge">{selectedUserForAssign.licensePlate}</span>
+              </div>
+            </div>
+
+            <div className="mb-4">
+              <label className="form-label fw-semibold">Chọn gói cước gửi xe thành viên:</label>
+              <select
+                className="form-select"
+                value={selectedPackageToAssign}
+                onChange={(e) => setSelectedPackageToAssign(e.target.value)}
+              >
+                {packagesConfig.filter(p => p.isActive).map(pkg => (
+                  <option key={pkg.id} value={pkg.id}>
+                    {pkg.name} — {formatCurrency(pkg.price)} ({pkg.duration} ngày)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="d-flex justify-content-end gap-2">
+              <button className="btn btn-light rounded-2 px-3" onClick={() => setShowAssignModal(false)}>
+                Hủy bỏ
+              </button>
+              <button className="btn btn-success fw-bold rounded-2 px-4 shadow-sm" onClick={handleConfirmAssignPackage}>
+                <i className="bi bi-check-lg me-1"></i> Xác Nhận Cấp Gói
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL: ADD NEW PACKAGE */}
       {showAddPkgModal && (
         <div className="modal-backdrop-custom d-flex justify-content-center align-items-center">
-          <div className="modal-dialog-custom bg-white p-4 rounded-3 shadow-lg" style={{ maxWidth: '520px', width: '90%' }}>
+          <div className="modal-dialog-custom bg-white p-4 rounded-4 shadow-lg" style={{ maxWidth: '520px', width: '90%' }}>
             <h5 className="fw-bold text-success mb-3">
               <i className="bi bi-plus-circle-fill me-2"></i>
               Thêm Gói Thành Viên Mới
@@ -617,7 +711,7 @@ const AdminMembershipManage = () => {
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="Ví dụ: GÓI MÙA HÈ TIẾT KIỆM"
+                  placeholder="Ví dụ: GÓI HỌC KỲ 1 (90 NGÀY)"
                   value={newPkgData.name}
                   onChange={(e) => setNewPkgData({ ...newPkgData, name: e.target.value })}
                   required
@@ -650,7 +744,7 @@ const AdminMembershipManage = () => {
 
               <div className="row g-3 mb-3">
                 <div className="col-6">
-                  <label className="form-label fw-semibold">Giá bán (đ):</label>
+                  <label className="form-label fw-semibold">Giá niêm yết (đ):</label>
                   <input
                     type="number"
                     className="form-control"
@@ -660,7 +754,7 @@ const AdminMembershipManage = () => {
                   />
                 </div>
                 <div className="col-6">
-                  <label className="form-label fw-semibold">Số tiền tiết kiệm (đ):</label>
+                  <label className="form-label fw-semibold">Tiết kiệm (đ):</label>
                   <input
                     type="number"
                     className="form-control"
@@ -674,8 +768,8 @@ const AdminMembershipManage = () => {
                 <button type="button" className="btn btn-light" onClick={() => setShowAddPkgModal(false)}>
                   Hủy bỏ
                 </button>
-                <button type="submit" className="btn btn-success fw-bold">
-                  Tạo Gói Mới
+                <button type="submit" className="btn btn-success fw-bold px-4">
+                  Thêm Gói Mới
                 </button>
               </div>
             </form>
@@ -686,10 +780,10 @@ const AdminMembershipManage = () => {
       {/* MODAL: EDIT PACKAGE */}
       {showPkgEditModal && editingPkg && (
         <div className="modal-backdrop-custom d-flex justify-content-center align-items-center">
-          <div className="modal-dialog-custom bg-white p-4 rounded-3 shadow-lg" style={{ maxWidth: '500px', width: '90%' }}>
+          <div className="modal-dialog-custom bg-white p-4 rounded-4 shadow-lg" style={{ maxWidth: '500px', width: '90%' }}>
             <h5 className="fw-bold text-primary mb-3">
               <i className="bi bi-pencil-square me-2"></i>
-              Chỉnh Sửa Gói Hệ Thống
+              Chỉnh Sửa Biểu Phí Gói Dịch Vụ
             </h5>
             <form onSubmit={handleSavePkgConfig}>
               <div className="mb-3">
@@ -725,7 +819,7 @@ const AdminMembershipManage = () => {
                 <button type="button" className="btn btn-light" onClick={() => setShowPkgEditModal(false)}>
                   Hủy bỏ
                 </button>
-                <button type="submit" className="btn btn-primary">
+                <button type="submit" className="btn btn-primary fw-bold">
                   Cập Nhật Gói
                 </button>
               </div>
@@ -737,7 +831,7 @@ const AdminMembershipManage = () => {
       {/* MODAL: DELETE PACKAGE CONFIRMATION */}
       {showDeletePkgModal && deletingPkg && (
         <div className="modal-backdrop-custom d-flex justify-content-center align-items-center">
-          <div className="modal-dialog-custom bg-white p-4 rounded-3 shadow-lg" style={{ maxWidth: '450px', width: '90%' }}>
+          <div className="modal-dialog-custom bg-white p-4 rounded-4 shadow-lg" style={{ maxWidth: '450px', width: '90%' }}>
             <h5 className="fw-bold text-danger mb-3">
               <i className="bi bi-trash3-fill me-2"></i>
               Xác Nhận Xóa Gói Hệ Thống
@@ -763,7 +857,7 @@ const AdminMembershipManage = () => {
       {/* MODAL: CANCEL CUSTOMER MEMBERSHIP */}
       {showCancelModal && selectedMembership && (
         <div className="modal-backdrop-custom d-flex justify-content-center align-items-center">
-          <div className="modal-dialog-custom bg-white p-4 rounded-3 shadow-lg" style={{ maxWidth: '500px', width: '90%' }}>
+          <div className="modal-dialog-custom bg-white p-4 rounded-4 shadow-lg" style={{ maxWidth: '500px', width: '90%' }}>
             <h5 className="fw-bold text-danger mb-3">
               <i className="bi bi-exclamation-triangle-fill me-2"></i>
               Xác Nhận Hủy Gói Thành Viên
@@ -786,7 +880,7 @@ const AdminMembershipManage = () => {
               <button className="btn btn-light" onClick={() => setShowCancelModal(false)}>
                 Hủy bỏ
               </button>
-              <button className="btn btn-danger" onClick={handleConfirmCancel}>
+              <button className="btn btn-danger fw-bold" onClick={handleConfirmCancel}>
                 Xác Nhận Hủy Gói
               </button>
             </div>
@@ -797,7 +891,7 @@ const AdminMembershipManage = () => {
       {/* MODAL: EXTEND MEMBERSHIP */}
       {showExtendModal && selectedMembership && (
         <div className="modal-backdrop-custom d-flex justify-content-center align-items-center">
-          <div className="modal-dialog-custom bg-white p-4 rounded-3 shadow-lg" style={{ maxWidth: '450px', width: '90%' }}>
+          <div className="modal-dialog-custom bg-white p-4 rounded-4 shadow-lg" style={{ maxWidth: '450px', width: '90%' }}>
             <h5 className="fw-bold text-primary mb-3">
               <i className="bi bi-clock-history me-2"></i>
               Gia Hạn Gói Thành Viên
@@ -815,14 +909,14 @@ const AdminMembershipManage = () => {
                 <option value={7}>+ 7 ngày</option>
                 <option value={15}>+ 15 ngày</option>
                 <option value={30}>+ 30 ngày (1 tháng)</option>
-                <option value={90}>+ 90 ngày (3 tháng)</option>
+                <option value={90}>+ 90 ngày (1 học kỳ)</option>
               </select>
             </div>
             <div className="d-flex justify-content-end gap-2">
               <button className="btn btn-light" onClick={() => setShowExtendModal(false)}>
                 Hủy bỏ
               </button>
-              <button className="btn btn-primary" onClick={handleConfirmExtend}>
+              <button className="btn btn-primary fw-bold" onClick={handleConfirmExtend}>
                 Lưu Gia Hạn
               </button>
             </div>

@@ -88,7 +88,7 @@ const ParkingDetailScreen = ({ navigation, route }) => {
             </View>
             <View style={styles.parkingInfo}>
               <Text style={styles.parkingName}>{parkingArea.name}</Text>
-              <Text style={styles.parkingLocation}>{parkingArea.description || 'Khu vực'}</Text>
+              <Text style={styles.parkingLocation}>{parkingArea.location || parkingArea.description || 'Khuôn viên Đại học Công nghiệp TP.HCM'}</Text>
             </View>
           </View>
 
@@ -137,7 +137,6 @@ const ParkingDetailScreen = ({ navigation, route }) => {
             <Text style={styles.sectionTitle}>Thông tin chi tiết</Text>
           </View>
 
-          <InfoItem icon="location-on" text={`Khu vực: ${parkingArea.description || '...'}`} />
           <InfoItem icon="access-time" text={`Giờ mở cửa: ${parkingArea.openTime || '06:00'} - ${parkingArea.closeTime || '22:00'}`} iconColor="#FF9800" />
           <InfoItem icon="two-wheeler" text="Loại xe: Xe máy, Xe đạp" iconColor="#4CAF50" />
           <InfoItem icon="payments" text="Phí gửi xe: 4.000đ / lượt" iconColor="#9C27B0" />

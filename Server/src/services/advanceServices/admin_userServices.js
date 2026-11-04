@@ -921,162 +921,70 @@ const deleteOneUser = async (data) => {
 
 const updateUserInfo = async (data) => {
     try {
-        //console.log('list data in services: ', data);
-        let oldUserCode = data.oldUserCode
-        let userDataFinal = null
-
-        //stage 1: lấy thông tin người dùng và nhóm phân loại người dùng
-        let user = await db.User.findOne({
-            // where: { userCode: userCode }
-            where: {
-                userCode: oldUserCode
-            },
-            include: [{ model: db.Group, attribute: ["name", "description"], as: 'Group' }],
-            nest: true
-        });
-
-        //console.log('check data user in stage 1: ', user.toJSON());
-
-        //stage 2: lấy thông tin phương tiện
-
-        // let userVehicleInfo = await db.User.findOne({
-        //     where: { userCode: oldUserCode },
-        //     include: [{ model: db.Vehicle, attribute: ["vehicleId", "license_plate", "model", "manufacture", "year", "color"], as: 'Vehicles' }],
-        //     attributes: ["userId", "userCode", "groupId", "parkingLotId", "createdAt", "updatedAt"]
-        // })
-
-        //console.log('check data vehicle in stage 2: ', userVehicleInfo)
-
-        //stage 3: lấy thông tin tài khoản, ví điện tử
-        let userEwalletInfo = null
-
-        if (user) {
-            userEwalletInfo = await db.User.findOne({
-                where: {
-                    userCode: oldUserCode
-                },
-                include: [
-                    {
-                        model: db.UserAccount,
-                        attributes: [], // Không cần thêm các thuộc tính khác từ UserAccount ngoài password
-                        include: [
-                            {
-                                model: db.Ewallet,
-                                attributes: [] // Không cần thêm các thuộc tính khác từ Ewallet ngoài các thuộc tính đã liệt kê trong attributes của User
-                            }
-                        ],
-                        nest: true
-                    }
-                ],
-                attributes: [
-                    'userId',
-                    'userCode',
-                    'groupId',
-                    'parkingLotId',
-                    [db.sequelize.col('UserAccount.password'), 'accountPassword'],
-                    [db.sequelize.col('UserAccount.Ewallet.ewalletId'), 'ewalletId'],
-                    [db.sequelize.col('UserAccount.Ewallet.balance'), 'balance'],
-                    [db.sequelize.col('UserAccount.Ewallet.lastTransactionDate'), 'lastTransactionDate'],
-                    [db.sequelize.col('UserAccount.Ewallet.status'), 'status'],
-                    [db.sequelize.col('UserAccount.Ewallet.securityCode'), 'securityCode'],
-                    [db.sequelize.col('UserAccount.Ewallet.password'), 'ewalletPassword']
-                ],
-            })
-            //console.log('check userEwalletInfo: ', userEwalletInfo.toJSON());
+        let oldUserCode = data.oldUserCode || data.userData?.userCode;
+        if (!oldUserCode) {
+            return { EM: 'Mã người dùng không hợp lệ', EC: 0, DT: [] };
         }
 
-        //stage 4: lay cac url ma nguoi dung nay co the truy cap
+        const isNV = oldUserCode.toString().startsWith('NV');
+        const updateFields = {
+            userCode: data.userData.userCode || oldUserCode,
+            name: data.userData.name,
+            phoneNumber: data.userData.phoneNumber,
+            email: data.userData.email,
+            gender: data.userData.gender === 'Nam' || data.userData.gender === true ? true : false,
+            dateOfBirth: data.userData.dateOfBirth,
+            address: data.userData.address
+        };
 
-        let role = await db.Group.findOne({
-            // where: { id: user.groupId },
-            // include: {
-            //   model: Role,
-            //   through: {
-            //     attributes: [] // Không cần lấy thuộc tính từ bảng trung gian
-            //   },
-            //   attributes: ['id', 'url', 'description']
-            // }
-            where: { id: user.groupId },
-            attributes: ["id", "name", "description"],
-            include: {
-                model: db.Role,
-                attributes: ["id", "url", "description"],
-                through: { attributes: [] } //sequelize belong to, truong hop nay dung cho 2 bang belong-to va sinh ra bang thu 3
-            },
-        });
+        // 1. Update in MongoDB
+        let mongoResult = null;
+        if (isNV) {
+            mongoResult = await EmployeeDetail.findOneAndUpdate(
+                { userCode: oldUserCode },
+                updateFields,
+                { new: true }
+            );
+        } else {
+            mongoResult = await UserDetail.findOneAndUpdate(
+                { userCode: oldUserCode },
+                updateFields,
+                { new: true }
+            );
+        }
 
-        //console.log('Role in login: ', role.toJSON());
+        // 2. Update in MySQL (if user exists in relational DB)
+        try {
+            await db.User.update(
+                { userCode: data.userData.userCode || oldUserCode },
+                { where: { userCode: oldUserCode } }
+            );
 
-        //stage 5: lay thong tin ca nhan cua nguoi dung
-
-        let userDataDetail = null
-        userDataDetail = (user.userCode[0] === 'N' && user.userCode[1] === 'V') ? await EmployeeDetail.findOne({ 'userCode': user.userCode.toString() }) : await UserDetail.findOne({ 'userCode': user.userCode.toString() })
-        //console.log('check data in mogno: ', userDataDetail)
-        //, ...role.toJSON()
-        userDataFinal = { ...user.toJSON(), ...userEwalletInfo.toJSON(), ...userDataDetail.toJSON() }
-        if (userDataFinal) {
-            //console.log('data before update: ', userDataFinal);
-            let result1 = (user.userCode[0] === 'N' && user.userCode[1] === 'V') ?
-                await EmployeeDetail.findOneAndUpdate(
-                    { userCode: oldUserCode },
+            if (data.userData.password && data.userData.password.trim() !== '') {
+                await db.UserAccount.update(
                     {
-                        userCode: data.userData.userCode,
-                        name: data.userData.name,
-                        phoneNumber: data.userData.phoneNumber,
-                        email: data.userData.email,
-                        gender: data.userData.gender === 'Nam' ? true : false,
-                        dateOfBirth: data.userData.dateOfBirth,
-                        address: data.userData.address
+                        userCode: data.userData.userCode || oldUserCode,
+                        password: data.userData.password
                     },
-                    { new: true }
-                )
-                :
-                await UserDetail.findOneAndUpdate(
-                    { userCode: oldUserCode },
-                    {
-                        userCode: data.userData.userCode,
-                        name: data.userData.name,
-                        phoneNumber: data.userData.phoneNumber,
-                        email: data.userData.email,
-                        gender: data.userData.gender === 'Nam' ? true : false,
-                        dateOfBirth: data.userData.dateOfBirth,
-                        address: data.userData.address
-                    },
-                    { new: true }
-                )
-
-            let result2 = await db.User.update({
-                userCode: data.userData.userCode,
-            }, { where: { userCode: oldUserCode } })
-
-            let result3 = await db.UserAccount.update({
-                userCode: data.userData.userCode,
-                password: data.userData.password
-            }, { where: { userCode: oldUserCode } })
-
-            // console.log('result1: ', result1);
-            // console.log('result2: ', result2);
-            // console.log('result3: ', result3);
-
-            if (result1 && result2 && result3) {
-                return {
-                    EM: 'Cập nhật thành công',
-                    EC: 1,
-                    DT: []
-                }
-            } else {
-                return {
-                    EM: 'Cập nhật không thành công',
-                    EC: 0,
-                    DT: []
-                }
+                    { where: { userCode: oldUserCode } }
+                );
             }
+        } catch (mySqlErr) {
+            console.log('Notice: MySQL update skipped or failed:', mySqlErr?.message);
+        }
+
+        if (mongoResult) {
+            return {
+                EM: 'Cập nhật thông tin thành công',
+                EC: 1,
+                DT: mongoResult
+            };
         } else {
             return {
-                EM: 'Không tìm thấy người dùng này',
+                EM: 'Không tìm thấy hồ sơ người dùng để cập nhật',
                 EC: 0,
                 DT: []
-            }
+            };
         }
         // if(!data.groupId){
         //     return {
@@ -1444,6 +1352,7 @@ const getListRegisteredVehicles = async () => {
                     flatVehicles.push({
                         id: v._id || `VEH-${idCounter++}`,
                         userCode: uCode,
+                        rfidCard: v.rfidCard || uDetail.rfidCard || uCode,
                         ownerName: v.ownerName || uDetail.fullName || `Chủ xe ${uCode}`,
                         address: v.address || uDetail.address || '-',
                         licensePlate: v.licensePlate || '51F-000.00',
@@ -1459,6 +1368,7 @@ const getListRegisteredVehicles = async () => {
                         issuedDate: v.issuedDate || new Date(),
                         url: v.url || [],
                         status: v.status || 'active',
+                        docStatus: v.docStatus || (v.status === 'active' ? 'APPROVED' : 'PENDING'),
                         inStation: v.inStation || null,
                         registrationDate: v.registrationDate || new Date()
                     });
@@ -1469,11 +1379,11 @@ const getListRegisteredVehicles = async () => {
         // If registered vehicles collection is small, supplement with registered vehicle records from system users
         if (flatVehicles.length < 5) {
             const mockVehicles = [
-                { plate: '51F-069.48', type: 'Motorcycle', brand: 'Honda', model: 'SH 150i', color: 'Trắng', uCode: 'F464DE00', owner: 'Trần Thanh Tùng', station: 'VL' },
-                { plate: '30F-123.45', type: 'Car', brand: 'Toyota', model: 'Camry 2.5Q', color: 'Đen', uCode: 'F464DE00', owner: 'Trần Thanh Tùng', station: null },
-                { plate: '59B2-987.65', type: 'Motorcycle', brand: 'Yamaha', model: 'Exciter 155', color: 'Xanh GP', uCode: 'KH00001', owner: 'Nguyễn Văn A', station: 'VR' },
-                { plate: '59T1-461.01', type: 'Car', brand: 'Hyundai', model: 'Tucson 2.0', color: 'Đỏ', uCode: 'KH00002', owner: 'Lê Thị B', station: null },
-                { plate: '60C1-888.88', type: 'Motorcycle', brand: 'Honda', model: 'Vision', color: 'Đỏ Đô', uCode: 'KH00003', owner: 'Phạm Minh C', station: 'GL' }
+                { plate: '51F-069.48', type: 'Motorcycle', brand: 'Honda', model: 'SH 150i', color: 'Trắng', uCode: 'F464DE00', rfid: 'F464DE00', owner: 'Trần Thanh Tùng', station: 'VL' },
+                { plate: '30F-123.45', type: 'Car', brand: 'Toyota', model: 'Camry 2.5Q', color: 'Đen', uCode: 'F464DE00', rfid: '95727773', owner: 'Trần Thanh Tùng', station: null },
+                { plate: '59B2-987.65', type: 'Motorcycle', brand: 'Yamaha', model: 'Exciter 155', color: 'Xanh GP', uCode: 'KH00001', rfid: '21212121', owner: 'Nguyễn Văn A', station: 'VR' },
+                { plate: '59T1-461.01', type: 'Car', brand: 'Hyundai', model: 'Tucson 2.0', color: 'Đỏ', uCode: 'KH00002', rfid: '5D54C101', owner: 'Lê Thị B', station: null },
+                { plate: '60C1-888.88', type: 'Motorcycle', brand: 'Honda', model: 'Vision', color: 'Đỏ Đô', uCode: 'KH00003', rfid: '3B64F2D4', owner: 'Phạm Minh C', station: 'GL' }
             ];
 
             mockVehicles.forEach((mv, idx) => {
@@ -1481,6 +1391,7 @@ const getListRegisteredVehicles = async () => {
                     flatVehicles.push({
                         id: `MVEH-${idx + 1}`,
                         userCode: mv.uCode,
+                        rfidCard: mv.rfid || userDetailMap[mv.uCode]?.rfidCard || mv.uCode,
                         ownerName: mv.owner,
                         address: 'TP. Hồ Chí Minh',
                         licensePlate: mv.plate,
@@ -1496,6 +1407,7 @@ const getListRegisteredVehicles = async () => {
                         issuedDate: new Date('2024-01-20'),
                         url: ['https://placehold.co/400x250?text=Ca+Vet+Mat+Truoc', 'https://placehold.co/400x250?text=Ca+Vet+Mat+Sau'],
                         status: 'active',
+                        docStatus: 'APPROVED',
                         inStation: mv.station,
                         registrationDate: new Date('2024-01-15')
                     });

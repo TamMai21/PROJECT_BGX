@@ -7,12 +7,19 @@
 import { useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import io from 'socket.io-client';
+import { Platform } from 'react-native';
 import { NOTIFICATION_URL, API_URL } from '@env';
 import api from '../customize/axios';
 import { setUnreadNotificationCount, fetchUserAccount } from '../redux/slice/userSlice';
 import { store } from '../redux/store/store';
 
 const getNotifyServer = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        const host = window.location.hostname;
+        if (host === 'localhost' || host === '127.0.0.1') {
+            return 'http://localhost:3001';
+        }
+    }
     if (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined') {
         return NOTIFICATION_URL;
     }

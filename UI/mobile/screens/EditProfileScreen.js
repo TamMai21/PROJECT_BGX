@@ -196,6 +196,13 @@ const EditProfileScreen = ({ navigation }) => {
           />
 
           <InputField
+            label="Mã thẻ RFID giữ xe"
+            value={userInfo.rfidCard || 'F464DE00'}
+            icon="nfc"
+            editable={false}
+          />
+
+          <InputField
             label="Họ và tên"
             value={name}
             icon="person"

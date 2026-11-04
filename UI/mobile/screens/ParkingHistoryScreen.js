@@ -210,8 +210,33 @@ const ParkingHistoryScreen = ({ navigation }) => {
         );
     };
 
+    const handlePressItem = (item) => {
+        navigation.navigate('ParkingHistoryDetail', {
+            parkingRecord: {
+                ...item,
+                location: `${item.stationId} - ${item.parkingLot}`,
+                address: item.location,
+                timeIn: item.checkInTime,
+                timeOut: item.checkOutTime,
+                duration: item.duration,
+                fee: item.cost,
+                status: item.status,
+                vehiclePlate: item.vehiclePlate,
+                vehicleType: item.vehicleType,
+                paymentMethod: item.isPackagePayment
+                    ? `🎫 ${item.packageName || (item.paymentMethod && item.paymentMethod !== 'Ví điện tử' && item.paymentMethod !== 'Tiền mặt / QR' ? item.paymentMethod : 'Gói xe thành viên')}`
+                    : (item.paymentMethod || 'Ví điện tử SmartPark'),
+                ticketId: item.ticketId || item.id,
+            }
+        });
+    };
+
     const renderHistoryItem = ({ item }) => (
-        <View style={styles.historyItem}>
+        <TouchableOpacity 
+            style={styles.historyItem}
+            activeOpacity={0.85}
+            onPress={() => handlePressItem(item)}
+        >
             <View style={styles.historyItemHeader}>
                 <View style={styles.historyItemLeft}>
                     <View style={[
@@ -314,8 +339,13 @@ const ParkingHistoryScreen = ({ navigation }) => {
                         </View>
                     </>
                 )}
+
+                <View style={styles.viewDetailFooter}>
+                    <Text style={styles.viewDetailText}>Xem chi tiết & báo cáo sự cố</Text>
+                    <MaterialIcons name="chevron-right" size={18} color="#1565C0" />
+                </View>
             </View>
-        </View>
+        </TouchableOpacity>
     );
 
     const renderEmptyList = () => {
@@ -671,6 +701,21 @@ const styles = StyleSheet.create({
         fontSize: 12, 
         color: '#757575', 
         marginTop: 2 
+    },
+    viewDetailFooter: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        paddingTop: 10,
+        marginTop: 6,
+        borderTopWidth: 1,
+        borderTopColor: '#EEF2F6',
+    },
+    viewDetailText: {
+        fontSize: 12.5,
+        color: '#1565C0',
+        fontWeight: '600',
+        marginRight: 2,
     },
 });
 

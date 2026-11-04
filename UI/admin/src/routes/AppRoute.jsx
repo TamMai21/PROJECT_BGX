@@ -18,6 +18,7 @@ const AppRoute = () => {
             <Route path="/" element={<AdminHomepage />} />
             <Route path="/admin/login" element={<Login />} />
             <Route path="/admin/parkinglot" element={<AdminParkingLot />} />
+            <Route path="/admin/parking-lot" element={<AdminParkingLot />} />
             <Route path="/admin/revenue" element={<AdminRevenue />} />
             <Route path="/admin/ewallet" element={<AdminEWallet />} />
             <Route path="/admin/vehicles" element={<AdminVehicles />} />

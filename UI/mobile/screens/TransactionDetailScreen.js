@@ -6,17 +6,20 @@ import {
   TouchableOpacity,
   StatusBar,
   ScrollView,
-  Share
+  Share,
+  Alert
 } from 'react-native';
 import { MaterialIcons, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const TransactionDetailScreen = ({ route, navigation }) => {
-  const { transaction } = route.params;
+  const transaction = route?.params?.transaction || {};
 
   // Format số tiền VNĐ
   const formatCurrency = (amount) => {
-    return amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + ' đ';
+    if (amount === undefined || amount === null) return '0 đ';
+    const num = Math.abs(Number(amount) || 0);
+    return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + ' đ';
   };
 
   // Hiển thị biểu tượng cho danh mục giao dịch
@@ -25,11 +28,16 @@ const TransactionDetailScreen = ({ route, navigation }) => {
       case 'parking':
         return <FontAwesome5 name="motorcycle" size={24} color="white" />;
       case 'deposit':
-        return <MaterialIcons name="add" size={24} color="white" />;
+      case 'topup':
+        return <MaterialIcons name="account-balance-wallet" size={26} color="white" />;
       case 'refund':
         return <MaterialIcons name="replay" size={24} color="white" />;
       case 'package':
-        return <MaterialIcons name="local-offer" size={24} color="white" />;
+        return <MaterialIcons name="card-membership" size={26} color="white" />;
+      case 'transfer_out':
+        return <MaterialIcons name="arrow-upward" size={26} color="white" />;
+      case 'transfer_in':
+        return <MaterialIcons name="arrow-downward" size={26} color="white" />;
       default:
         return <MaterialIcons name="payment" size={24} color="white" />;
     }
@@ -41,13 +49,17 @@ const TransactionDetailScreen = ({ route, navigation }) => {
       case 'parking':
         return '#1565C0';
       case 'deposit':
-        return '#4CAF50';
+      case 'topup':
+      case 'transfer_in':
+        return '#2E7D32';
+      case 'transfer_out':
+        return '#C62828';
       case 'refund':
-        return '#FF9800';
+        return '#F57C00';
       case 'package':
-        return '#9C27B0';
+        return '#6A1B9A';
       default:
-        return '#607D8B';
+        return '#0288D1';
     }
   };
 
@@ -55,125 +67,168 @@ const TransactionDetailScreen = ({ route, navigation }) => {
   const getCategoryName = (category) => {
     switch (category) {
       case 'parking':
-        return 'Đỗ xe';
+        return 'Phí đỗ xe';
       case 'deposit':
-        return 'Nạp tiền';
+      case 'topup':
+        return 'Nạp tiền ví';
+      case 'transfer_in':
+        return 'Nhận tiền chuyển khoản';
+      case 'transfer_out':
+        return 'Chuyển tiền ví';
       case 'refund':
         return 'Hoàn tiền';
       case 'package':
-        return 'Gói đỗ xe';
+        return 'Gói xe tháng';
       default:
-        return 'Thanh toán';
+        return 'Giao dịch ví SmartPark';
     }
+  };
+
+  // Kênh thực hiện giao dịch
+  const getChannelName = (category, title = '') => {
+    const t = title.toLowerCase();
+    if (t.includes('vnpay')) return 'Cổng thanh toán VNPAY';
+    if (t.includes('vietqr')) return 'Chuyển khoản VietQR 24/7';
+    if (t.includes('gói')) return 'Hệ thống kiểm soát vé tháng IUH';
+    if (category === 'parking') return 'Cổng kiểm soát xe thông minh IUH';
+    if (category === 'transfer_out' || category === 'transfer_in') return 'Ví điện tử SmartPark IUH';
+    return 'Ví điện tử IUH Parking Pay';
   };
 
   // Chia sẻ thông tin giao dịch
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `Chi tiết giao dịch: ${transaction.title} - ${formatCurrency(transaction.amount)} - ${transaction.date}`,
+        message: `Chi tiết giao dịch SmartPark: ${transaction.title || 'Giao dịch'} - ${formatCurrency(transaction.amount)} - ${transaction.date} ${transaction.time || ''}`,
       });
     } catch (error) {
       console.log(error.message);
     }
   };
 
+  const handleSupport = () => {
+    Alert.alert(
+      'Hỗ trợ giao dịch',
+      `Bạn cần hỗ trợ về giao dịch "${transaction.title || 'Giao dịch ví'}"?`,
+      [
+        { text: 'Đóng', style: 'cancel' },
+        { 
+          text: 'Tạo phiếu hỗ trợ', 
+          onPress: () => {
+            if (navigation && navigation.navigate) {
+              navigation.navigate('SupportTickets');
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const handleGoBack = () => {
+    if (navigation && navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('TransactionHistory');
+    }
+  };
+
+  const isIncome = transaction.type === 'income';
+  const amountStr = formatCurrency(transaction.amount);
+  const txCode = transaction.id ? `TRX${String(transaction.id).replace(/[^a-zA-Z0-9]/g, '').slice(-10).toUpperCase()}` : 'TRX2026110299';
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
+      
+      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.headerBtn} onPress={handleGoBack}>
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Chi tiết giao dịch</Text>
-        <TouchableOpacity onPress={handleShare}>
-          <Ionicons name="share-outline" size={24} color="white" />
+        <TouchableOpacity style={styles.headerBtn} onPress={handleShare}>
+          <Ionicons name="share-social-outline" size={22} color="white" />
         </TouchableOpacity>
       </View>
 
       <View style={styles.container}>
-        <ScrollView style={styles.content}>
-        <View style={styles.amountSection}>
-          <View style={[styles.iconContainer, { backgroundColor: getCategoryColor(transaction.category) }]}>
-            {getCategoryIcon(transaction.category)}
-          </View>
-          <Text style={[styles.amountText, { color: transaction.type === 'income' ? '#4CAF50' : '#F44336' }]}>
-            {transaction.type === 'income' ? '+' : '-'} {formatCurrency(transaction.amount)}
-          </Text>
-          <View style={[styles.statusContainer, {
-            backgroundColor: transaction.status === 'completed' ? '#E8F5E9' :
-              transaction.status === 'pending' ? '#FFF3E0' : '#FFEBEE'
-          }]}>
-            <Text style={[styles.statusText, {
-              color: transaction.status === 'completed' ? '#4CAF50' :
-                transaction.status === 'pending' ? '#FF9800' : '#F44336'
-            }]}>
-              {transaction.status === 'completed' ? 'Hoàn tất' :
-                transaction.status === 'pending' ? 'Đang xử lý' : 'Thất bại'}
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          
+          {/* Amount Section */}
+          <View style={styles.amountSection}>
+            <View style={[styles.iconContainer, { backgroundColor: getCategoryColor(transaction.category) }]}>
+              {getCategoryIcon(transaction.category)}
+            </View>
+            <Text style={[styles.amountText, { color: isIncome ? '#2E7D32' : (Number(transaction.amount) === 0 ? '#455A64' : '#D32F2F') }]}>
+              {isIncome ? '+' : '-'} {amountStr}
             </Text>
+            
+            <View style={[styles.statusContainer, {
+              backgroundColor: transaction.status === 'completed' ? '#E8F5E9' :
+                transaction.status === 'pending' ? '#FFF3E0' : '#FFEBEE'
+            }]}>
+              <View style={[styles.statusDot, {
+                backgroundColor: transaction.status === 'completed' ? '#2E7D32' :
+                  transaction.status === 'pending' ? '#F57C00' : '#D32F2F'
+              }]} />
+              <Text style={[styles.statusText, {
+                color: transaction.status === 'completed' ? '#2E7D32' :
+                  transaction.status === 'pending' ? '#F57C00' : '#D32F2F'
+              }]}>
+                {transaction.status === 'completed' ? 'Giao dịch thành công' :
+                  transaction.status === 'pending' ? 'Đang xử lý' : 'Thất bại'}
+              </Text>
+            </View>
           </View>
-        </View>
 
-        <View style={styles.detailsCard}>
-          <Text style={styles.detailsTitle}>Thông tin giao dịch</Text>
-          
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Loại giao dịch</Text>
-            <Text style={styles.detailValue}>{getCategoryName(transaction.category)}</Text>
-          </View>
-          
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Tiêu đề</Text>
-            <Text style={styles.detailValue}>{transaction.title}</Text>
-          </View>
-          
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Ngày giao dịch</Text>
-            <Text style={styles.detailValue}>{transaction.date}</Text>
-          </View>
-          
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Thời gian</Text>
-            <Text style={styles.detailValue}>{transaction.time}</Text>
-          </View>
-          
-          <View style={styles.detailItem}>
-            <Text style={styles.detailLabel}>Mã giao dịch</Text>
-            <Text style={styles.detailValue}>TRX{transaction.id}2025{Math.floor(Math.random() * 1000)}</Text>
-          </View>
-        </View>
-
-        {transaction.category === 'parking' && (
+          {/* Card Thông tin giao dịch */}
           <View style={styles.detailsCard}>
-            <Text style={styles.detailsTitle}>Thông tin đỗ xe</Text>
+            <Text style={styles.detailsTitle}>THÔNG TIN CHI TIẾT</Text>
             
             <View style={styles.detailItem}>
-              <Text style={styles.detailLabel}>Khu vực đỗ xe</Text>
-              <Text style={styles.detailValue}>Khu A - Trường ĐH</Text>
+              <Text style={styles.detailLabel}>Nội dung giao dịch</Text>
+              <Text style={styles.detailValueBold}>{transaction.title || 'Giao dịch ví'}</Text>
             </View>
             
             <View style={styles.detailItem}>
-              <Text style={styles.detailLabel}>Thời gian vào</Text>
-              <Text style={styles.detailValue}>{transaction.date} {transaction.time}</Text>
+              <Text style={styles.detailLabel}>Loại giao dịch</Text>
+              <Text style={styles.detailValue}>{getCategoryName(transaction.category)}</Text>
+            </View>
+
+            <View style={styles.detailItem}>
+              <Text style={styles.detailLabel}>Kênh thực hiện</Text>
+              <Text style={styles.detailValue}>{getChannelName(transaction.category, transaction.title)}</Text>
             </View>
             
             <View style={styles.detailItem}>
-              <Text style={styles.detailLabel}>Thời gian ra</Text>
-              <Text style={styles.detailValue}>{transaction.date} 17:30</Text>
+              <Text style={styles.detailLabel}>Thời gian</Text>
+              <Text style={styles.detailValue}>
+                {transaction.time ? `${transaction.time} • ` : ''}{transaction.date || 'Hôm nay'}
+              </Text>
             </View>
             
             <View style={styles.detailItem}>
-              <Text style={styles.detailLabel}>Biển số xe</Text>
-              <Text style={styles.detailValue}>59-X1 23456</Text>
+              <Text style={styles.detailLabel}>Mã giao dịch</Text>
+              <Text style={styles.detailValueCode}>{txCode}</Text>
+            </View>
+
+            <View style={[styles.detailItem, { borderBottomWidth: 0 }]}>
+              <Text style={styles.detailLabel}>Phương thức xác thực</Text>
+              <Text style={styles.detailValue}>Tự động / Smart Security</Text>
             </View>
           </View>
-        )}
 
-        <TouchableOpacity style={styles.supportButton}>
-          <MaterialIcons name="headset-mic" size={20} color="#1565C0" />
-          <Text style={styles.supportButtonText}>Liên hệ hỗ trợ</Text>
-        </TouchableOpacity>
-      </ScrollView>
+          {/* Thông tin hỗ trợ */}
+          <TouchableOpacity style={styles.supportButton} onPress={handleSupport} activeOpacity={0.8}>
+            <MaterialIcons name="headset-mic" size={22} color="#1565C0" />
+            <View style={styles.supportTextGroup}>
+              <Text style={styles.supportButtonText}>Khiếu nại / Cần hỗ trợ về giao dịch?</Text>
+              <Text style={styles.supportSubText}>Gửi yêu cầu tới Ban Quản lý nếu số tiền bị trừ sai lệch</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color="#1565C0" />
+          </TouchableOpacity>
+
+        </ScrollView>
       </View>
     </SafeAreaView>
   );
@@ -186,7 +241,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F5F7FA',
   },
   header: {
     backgroundColor: '#1565C0',
@@ -196,10 +251,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
   },
+  headerBtn: {
+    padding: 4,
+  },
   headerTitle: {
     color: 'white',
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   content: {
     flex: 1,
@@ -207,83 +265,124 @@ const styles = StyleSheet.create({
   },
   amountSection: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
+    marginTop: 6,
   },
   iconContainer: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 12,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
   },
   amountText: {
     fontSize: 28,
-    fontWeight: '700',
-    marginBottom: 8,
+    fontWeight: '800',
+    marginBottom: 10,
+    letterSpacing: 0.5,
   },
   statusContainer: {
-    paddingHorizontal: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 16,
   },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 6,
+  },
   statusText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
   },
   detailsCard: {
     backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 18,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 1,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 2,
   },
   detailsTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#212121',
-    marginBottom: 16,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#9E9E9E',
+    letterSpacing: 0.5,
+    marginBottom: 14,
   },
   detailItem: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#F0F0F0',
   },
   detailLabel: {
-    fontSize: 14,
+    fontSize: 13.5,
     color: '#757575',
   },
   detailValue: {
     fontSize: 14,
     fontWeight: '500',
     color: '#212121',
-    maxWidth: '60%',
+    maxWidth: '65%',
     textAlign: 'right',
+  },
+  detailValueBold: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1565C0',
+    maxWidth: '65%',
+    textAlign: 'right',
+  },
+  detailValueCode: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#455A64',
+    fontFamily: 'monospace',
   },
   supportButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 14,
+    padding: 14,
     marginBottom: 24,
+    borderWidth: 1,
+    borderColor: '#E3F2FD',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
     elevation: 1,
+  },
+  supportTextGroup: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 8,
   },
   supportButtonText: {
     color: '#1565C0',
-    fontWeight: '600',
-    marginLeft: 8,
+    fontWeight: '700',
+    fontSize: 13.5,
+  },
+  supportSubText: {
+    color: '#757575',
+    fontSize: 11.5,
+    marginTop: 2,
   },
 });
 
