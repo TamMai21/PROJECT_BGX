@@ -89,6 +89,13 @@ const Scan = () => {
   useEffect(() => {
     async function getDevices() {
       try {
+        // Đảm bảo Python giải phóng camera trước khi Scan.jsx truy cập
+        try {
+          const yoloUrl = process.env.REACT_APP_YOLO_SERVER_URL || 'http://localhost:8000';
+          await fetch(`${yoloUrl}/api/camera/release`, { method: 'POST' });
+          await new Promise(r => setTimeout(r, 200));
+        } catch (e) {}
+
         // Xin quyền truy cập camera trước
         const stream = await navigator.mediaDevices.getUserMedia({
           video: true,
@@ -127,6 +134,11 @@ const Scan = () => {
       }
     }
     getDevices();
+
+    return () => {
+      stopCameraStream(frontStreamRef, frontCameraRefs);
+      stopCameraStream(backStreamRef, backCameraRefs);
+    };
   }, []);
   const stopCameraStream = (streamRef, videoRefs) => {
     const stream = streamRef.current;

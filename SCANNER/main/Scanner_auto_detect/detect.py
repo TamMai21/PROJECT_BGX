@@ -121,8 +121,8 @@ VEHICLE_CLASSES: Set[int] = {int(c.strip()) for c in _vehicle_classes_env.split(
 ROI_POLY = np.array([[0, 0], [960, 0], [960, 540], [0, 540]], dtype=np.int32)
 ARRIVAL_COOLDOWN_SEC = float(os.getenv("ARRIVAL_COOLDOWN", "5.0"))
 MIN_BOX_AREA = int(os.getenv("MIN_BOX_AREA", "1000"))
-MAX_BOX_AREA_RATIO = float(os.getenv("MAX_BOX_AREA_RATIO", "0.75"))
-REQUIRED_STABLE_FRAMES = int(os.getenv("REQUIRED_STABLE_FRAMES", "2"))
+MAX_BOX_AREA_RATIO = float(os.getenv("MAX_BOX_AREA_RATIO", "0.98"))
+REQUIRED_STABLE_FRAMES = int(os.getenv("REQUIRED_STABLE_FRAMES", "1"))
 
 class Events:
     FRAME = "frame"
@@ -360,10 +360,7 @@ class StreamWorker(threading.Thread):
                         logger.debug("Bỏ qua: area %d < MIN_BOX_AREA %d", area, MIN_BOX_AREA)
                         continue
                     if area > max_box_area:
-                        now = time.time()
-                        if now - getattr(self, '_last_huge_box_log', 0) > 3.0:
-                            self._last_huge_box_log = now
-                            logger.info("⚠️ Bỏ qua box trùm toàn bộ khung hình: %s area=%dpx > max=%dpx (Hãy lùi ảnh/xe ra xa camera)", class_name, area, int(max_box_area))
+                        logger.debug("Bỏ qua: area %d > max_box_area %d", area, max_box_area)
                         continue
                     if not point_in_roi(x1, y1, x2, y2):
                         logger.debug("Bỏ qua: ngoài ROI")
@@ -492,11 +489,11 @@ class StreamWorker(threading.Thread):
             return True
         
         # ========================================
-        # 2. CHẠY YOLO AI ASYNC Ở NỀN (Mỗi 200ms 1 lần)
+        # 2. CHẠY YOLO AI ASYNC Ở NỀN (Mỗi ~80ms 1 lần)
         # ========================================
         now = time.time()
         with self._infer_lock:
-            can_infer = not self._is_inferring and (now - self._last_infer_time >= 0.20)
+            can_infer = not self._is_inferring and (now - self._last_infer_time >= 0.08)
             if can_infer:
                 self._is_inferring = True
 
@@ -518,8 +515,16 @@ class StreamWorker(threading.Thread):
 
     def _cleanup(self):
         if self.cap is not None:
-            self.cap.release()
-        socketio.emit(Events.STATUS, {"ok": True, "msg": "Streaming stopped", "room_id": self.room}, room=self.room)
+            try:
+                self.cap.release()
+                logger.info(f"✅ Video capture released successfully for room {self.room}")
+            except Exception as e:
+                logger.error(f"Error releasing cap: {e}")
+            self.cap = None
+        try:
+            socketio.emit(Events.STATUS, {"ok": True, "msg": "Streaming stopped", "room_id": self.room}, room=self.room)
+        except Exception:
+            pass
 
     def stop(self):
         self.stop_event.set()
@@ -590,6 +595,7 @@ worker_manager = WorkerManager()
 # opens a local VideoCapture device.
 _browser_processors: Dict[str, StreamWorker] = {}
 _browser_processors_lock = threading.RLock()
+_sid_to_room: Dict[str, str] = {}
 
 # -----------------------
 # Socket Events
@@ -598,10 +604,26 @@ _browser_processors_lock = threading.RLock()
 def on_connect():
     emit(Events.STATUS, {"ok": True, "msg": "Connected to SmartGate"})
 
+@socketio.on("disconnect")
+def on_disconnect():
+    sid = getattr(request, 'sid', None)
+    room = _sid_to_room.pop(sid, None)
+    logger.info(f"Client disconnected: sid={sid}, room={room}")
+    if room:
+        logger.info(f"Stopping worker and releasing camera for room: {room}")
+        worker_manager.stop_worker(room, wait=True)
+        with _browser_processors_lock:
+            _browser_processors.pop(room, None)
+    if not worker_manager.active_rooms():
+        worker_manager.stop_all()
+
 @socketio.on('join')
 def on_join(room):
+    sid = getattr(request, 'sid', None)
+    if sid:
+        _sid_to_room[sid] = str(room)
     join_room(room)
-    logger.info(f"Client joined room: {room}")
+    logger.info(f"Client joined room: {room} (sid={sid})")
     emit(Events.STATUS, {'ok': True, 'msg': f'Joined room {room}', 'room_id': room})
 
 @socketio.on("app_ping")
@@ -690,7 +712,7 @@ def on_client_frame(data: Optional[Dict[str, Any]] = None):
         with processor._infer_lock:
             can_infer = (
                 not processor._is_inferring
-                and now - processor._last_infer_time >= 0.20
+                and now - processor._last_infer_time >= 0.08
             )
             if can_infer:
                 processor._is_inferring = True
@@ -719,6 +741,10 @@ def on_start_stream(data: Optional[Dict[str, Any]] = None):
     if not room_id:
         emit(Events.ERROR, {"msg": "room_id is required"})
         return
+    
+    sid = getattr(request, 'sid', None)
+    if sid:
+        _sid_to_room[sid] = str(room_id)
     
     logger.info(f"Starting stream for room: {room_id}, source: {source}")
     
@@ -767,7 +793,14 @@ def on_start_stream(data: Optional[Dict[str, Any]] = None):
 def on_stop_stream(data: Optional[Dict[str, Any]] = None):
     room_id = (data or {}).get("room_id")
     if not room_id:
-        emit(Events.ERROR, {"msg": "room_id is required"}); return
+        sid = getattr(request, 'sid', None)
+        room_id = _sid_to_room.get(sid)
+    if not room_id:
+        worker_manager.stop_all()
+        with _browser_processors_lock:
+            _browser_processors.clear()
+        emit(Events.STATUS, {"ok": True, "msg": "All streams stopped and cameras released"})
+        return
     with _browser_processors_lock:
         browser_processor = _browser_processors.pop(room_id, None)
     ok = browser_processor is not None or worker_manager.stop_worker(room_id, wait=True)
@@ -778,6 +811,16 @@ def on_stop_stream(data: Optional[Dict[str, Any]] = None):
 
 # -----------------------
 # REST
+# -----------------------
+@app.route("/api/camera/release", methods=["GET", "POST", "OPTIONS"])
+def release_all_cameras():
+    if request.method == "OPTIONS":
+        return ("", 204)
+    logger.info("Explicit camera release requested via /api/camera/release")
+    worker_manager.stop_all()
+    with _browser_processors_lock:
+        _browser_processors.clear()
+    return jsonify({"ok": True, "msg": "All cameras released successfully"})
 # -----------------------
 @app.get("/health")
 def health():
@@ -816,10 +859,14 @@ def detect_plate():
         if img is None:
             return jsonify({"EM": "invalid image", "EC": -1, "DT": []}), 400
 
+        if img.shape[1] > 960:
+            scale = 960.0 / img.shape[1]
+            img = cv2.resize(img, (960, int(img.shape[0] * scale)))
+
         reader = get_plate_reader()
         predictions = reader.read_plates_from_frame(
             img,
-            fast_mode=False,
+            fast_mode=True,
             enable_full_fallback=True,
             max_vehicles=2,
         )

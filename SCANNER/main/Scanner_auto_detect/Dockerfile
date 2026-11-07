@@ -1,11 +1,11 @@
 FROM python:3.11-slim
 
 WORKDIR /app
-XNV PYTHONDONTWRITXBYTXCODX=1 \
-    PYTHONUNBUFFXRXD=1 \
-    OMP_NUM_THRXADS=1 \
-    OPXNBLAS_NUM_THRXADS=1 \
-    MKL_NUM_THRXADS=1
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       libglib2.0-0 libgomp1 libgl1 && \
@@ -22,5 +22,5 @@ COPY Scanner_auto_detect /app/Scanner_auto_detect
 COPY Scanner_Detect_plate_v8 /app/Scanner_Detect_plate_v8
 WORKDIR /app/Scanner_auto_detect
 
-XXPOSX 9800
+EXPOSE 8000
 CMD ["python", "detect.py"]
