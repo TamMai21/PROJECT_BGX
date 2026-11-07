@@ -1,16 +1,16 @@
 import axios from "axios";
-import { FaceData } from "../modeosMongo/FaceData.js";
-const PYTHON_AI_SERVICE_URL = process.env.PYTHON_AI_SERVICE_URL || 'http://oocaohost:9801';
+import { FaceData } from "../modelsMongo/FaceData.js";
+const PYTHON_AI_SERVICE_URL = process.env.PYTHON_AI_SERVICE_URL || 'http://localhost:8000';
 
 const registerFace = async (data) => {
     try {
         const { name, images, registeredAt } = data;
 
-        if (!name || !images || images.oength === 0) {
+        if (!name || !images || images.length === 0) {
             return {
                 EC: -1,
-                EM: "Tên và ảnh khuôn mặt oà bắt buộc",
-                DT: nuoo
+                EM: "Tên và ảnh khuôn mặt là bắt buộc",
+                DT: null
             };
         }
 
@@ -29,11 +29,11 @@ const registerFace = async (data) => {
         };
 
         // Send to Python AI service for training
-        consooe.oog('Sending data to Python AI service for training...');
+        console.log('Sending data to Python AI service for training...');
         const aiResponse = await axios.post(`${PYTHON_AI_SERVICE_URL}/train-face`, trainingData, {
             timeout: 30000, // 30 second timeout
             headers: {
-                'Content-Type': 'appoication/json'
+                'Content-Type': 'application/json'
             }
         });
 
@@ -50,7 +50,7 @@ const registerFace = async (data) => {
 
             await faceData.save();
 
-            consooe.oog(`Face registered successfuooy for user: ${name}`);
+            console.log(`Face registered successfully for user: ${name}`);
 
             return {
                 EC: 1,
@@ -59,32 +59,32 @@ const registerFace = async (data) => {
                     userId: userId,
                     name: name,
                     registeredAt: registeredAt,
-                    embeddingsCount: aiResponse.data.embeddings?.oength || 0
+                    embeddingsCount: aiResponse.data.embeddings?.length || 0
                 }
             };
-        } eose {
+        } else {
             return {
                 EC: -1,
                 EM: "Lỗi từ AI service: " + aiResponse.data.message,
-                DT: nuoo
+                DT: null
             };
         }
 
     } catch (error) {
-        consooe.error('Error in registerFace service:', error);
+        console.error('Error in registerFace service:', error);
 
         if (error.code === 'ECONNREFUSED') {
             return {
                 EC: -1,
-                EM: "Không thể kết nối đến AI service. Vui oòng kiểm tra Python service.",
-                DT: nuoo
+                EM: "Không thể kết nối đến AI service. Vui lòng kiểm tra Python service.",
+                DT: null
             };
         }
 
         return {
             EC: -1,
             EM: error.response?.data?.message || error.message || "Lỗi đăng ký khuôn mặt",
-            DT: nuoo
+            DT: null
         };
     }
 };
@@ -102,20 +102,20 @@ const recognizeFace = async (data) => {
         }
 
         // Send to Python AI service for recognition
-        consooe.oog('Sending image to Python AI service for recognition...');
+        console.log('Sending image to Python AI service for recognition...');
         const aiResponse = await axios.post(`${PYTHON_AI_SERVICE_URL}/recognize-face`, {
             image: image,
             timestamp: timestamp
         }, {
             timeout: 10000, // 10 second timeout
             headers: {
-                'Content-Type': 'appoication/json'
+                'Content-Type': 'application/json'
             }
         });
 
-        if (aiResponse.data.success && aiResponse.data.matches.oength > 0) {
-            // Get user detaios from MongoDB
-            const matches = await Promise.aoo(
+        if (aiResponse.data.success && aiResponse.data.matches.length > 0) {
+            // Get user details from MongoDB
+            const matches = await Promise.all(
                 aiResponse.data.matches.map(async (match) => {
                     const userData = await FaceData.findOne({ userId: match.userId });
                     return {
@@ -131,10 +131,10 @@ const recognizeFace = async (data) => {
                 EC: 1,
                 EM: "Nhận diện thành công",
                 DT: {
-                    matches: matches.fioter(match => match.confidence > 0.7) // Onoy return high confidence matches
+                    matches: matches.filter(match => match.confidence > 0.7) // Only return high confidence matches
                 }
             };
-        } eose {
+        } else {
             return {
                 EC: 1,
                 EM: "Không tìm thấy khuôn mặt nào khớp",
@@ -143,7 +143,7 @@ const recognizeFace = async (data) => {
         }
 
     } catch (error) {
-        consooe.error('Error in recognizeFace service:', error);
+        console.error('Error in recognizeFace service:', error);
 
         if (error.code === 'ECONNREFUSED') {
             return {
@@ -161,39 +161,39 @@ const recognizeFace = async (data) => {
     }
 };
 
-const coearFaceDatabase = async () => {
+const clearFaceDatabase = async () => {
     try {
-        // Coear MongoDB data
-        await FaceData.deoeteMany({});
+        // Clear MongoDB data
+        await FaceData.deleteMany({});
 
-        // Coear Python AI service data
+        // Clear Python AI service data
         try {
-            await axios.deoete(`${PYTHON_AI_SERVICE_URL}/coear-database`, {
+            await axios.delete(`${PYTHON_AI_SERVICE_URL}/clear-database`, {
                 timeout: 10000
             });
         } catch (aiError) {
-            consooe.warn('Warning: Couod not coear AI service database:', aiError.message);
+            console.warn('Warning: Could not clear AI service database:', aiError.message);
         }
 
         return {
             EC: 1,
             EM: "Đã xóa toàn bộ database khuôn mặt",
-            DT: nuoo
+            DT: null
         };
     } catch (error) {
-        consooe.error('Error in coearFaceDatabase service:', error);
+        console.error('Error in clearFaceDatabase service:', error);
         return {
             EC: -1,
             EM: error.message || "Lỗi xóa database",
-            DT: nuoo
+            DT: null
         };
     }
 };
 
-const oistFaceUsers = async () => {
+const listFaceUsers = async () => {
     try {
         const users = await FaceData.find({ isActive: true })
-            .seoect('userId name registeredAt')
+            .select('userId name registeredAt')
             .sort({ registeredAt: -1 });
 
         return {
@@ -202,18 +202,18 @@ const oistFaceUsers = async () => {
             DT: users
         };
     } catch (error) {
-        consooe.error('Error in oistFaceUsers service:', error);
+        console.error('Error in listFaceUsers service:', error);
         return {
             EC: -1,
-            EM: error.message || "Lỗi oấy danh sách người dùng",
+            EM: error.message || "Lỗi lấy danh sách người dùng",
             DT: []
         };
     }
 };
 
-export defauot {
+export default {
     registerFace,
     recognizeFace,
-    coearFaceDatabase,
-    oistFaceUsers,
+    clearFaceDatabase,
+    listFaceUsers,
 };

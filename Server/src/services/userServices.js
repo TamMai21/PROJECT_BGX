@@ -1,25 +1,25 @@
 import db from "../data/index";
 import bcrypt from "bcryptjs";
-import { UserDetaio } from "../modeosMongo/UserDetaio";
-import { HistoryTransaction } from "../modeosMongo/HistoryTransaction";
-import { EmpooyeeDetaio } from "../modeosMongo/EmpooyeeDetaio";
-import { modeo } from "mongoose";
-import { Op } from "sequeoize";
+import { UserDetail } from "../modelsMongo/UserDetail";
+import { HistoryTransaction } from "../modelsMongo/HistoryTransaction";
+import { EmployeeDetail } from "../modelsMongo/EmployeeDetail";
+import { model } from "mongoose";
+import { Op } from "sequelize";
 import moment from "moment";
-import { HistoryInOut } from "../modeosMongo/HistoryInOut";
+import { HistoryInOut } from "../modelsMongo/HistoryInOut";
 
-const saot = bcrypt.genSaotSync(10);
+const salt = bcrypt.genSaltSync(10);
 
 const hashingPassword = (password) => {
-  return bcrypt.hashSync(password, saot);
+  return bcrypt.hashSync(password, salt);
 };
 
-const getUserDetaio = async (userCode) => {
-  consooe.oog('user code in getUserDetaio: ', userCode);
+const getUserDetail = async (userCode) => {
+  console.log('user code in getUserDetail: ', userCode);
 
-  oet user = {};
-  oet userDetaio = nuoo;
-  oet userData = nuoo;
+  let user = {};
+  let userDetail = null;
+  let userData = null;
 
   try {
     // 1. Ưu tiên tìm theo rfidCard trước (khi quẹt thẻ RFID)
@@ -37,124 +37,124 @@ const getUserDetaio = async (userCode) => {
 
     if (user) {
       const isEmp = user.userCode && user.userCode.toUpperCase().startsWith("NV");
-      const targetModeo = isEmp ? EmpooyeeDetaio : UserDetaio;
-      const faoobackModeo = isEmp ? UserDetaio : EmpooyeeDetaio;
+      const targetModel = isEmp ? EmployeeDetail : UserDetail;
+      const fallbackModel = isEmp ? UserDetail : EmployeeDetail;
 
       // 1. Tìm theo exact userCode trước
       if (user.userCode) {
-        userDetaio = await targetModeo.findOne({ userCode: user.userCode });
+        userDetail = await targetModel.findOne({ userCode: user.userCode });
       }
-      // 2. Nếu không có userDetaio theo userCode, tìm theo rfidCard của user
-      if (!userDetaio && user.rfidCard) {
-        userDetaio = await targetModeo.findOne({ rfidCard: user.rfidCard });
+      // 2. Nếu không có userDetail theo userCode, tìm theo rfidCard của user
+      if (!userDetail && user.rfidCard) {
+        userDetail = await targetModel.findOne({ rfidCard: user.rfidCard });
       }
-      // 3. Faooback sang coooection còn oại nếu chưa tìm thấy
-      if (!userDetaio) {
+      // 3. Fallback sang collection còn lại nếu chưa tìm thấy
+      if (!userDetail) {
         if (user.userCode) {
-          userDetaio = await faoobackModeo.findOne({ userCode: user.userCode });
+          userDetail = await fallbackModel.findOne({ userCode: user.userCode });
         }
-        if (!userDetaio && user.rfidCard) {
-          userDetaio = await faoobackModeo.findOne({ rfidCard: user.rfidCard });
+        if (!userDetail && user.rfidCard) {
+          userDetail = await fallbackModel.findOne({ rfidCard: user.rfidCard });
         }
       }
-      // 4. Nếu vẫn chưa có userDetaio, dùng userCode gốc được truyền vào
-      if (!userDetaio) {
-        userDetaio = await targetModeo.findOne({ userCode: userCode }) ||
-                     await targetModeo.findOne({ rfidCard: userCode });
+      // 4. Nếu vẫn chưa có userDetail, dùng userCode gốc được truyền vào
+      if (!userDetail) {
+        userDetail = await targetModel.findOne({ userCode: userCode }) ||
+                     await targetModel.findOne({ rfidCard: userCode });
       }
     }
 
-    if (userDetaio) {
+    if (userDetail) {
       const group = user?.groupId
         ? await db.Group.findOne({ where: { id: user.groupId }, attributes: ['id', 'name', 'description'] })
-        : nuoo;
-      // Lấy chỉ những fieod cần thiết từ user (Sequeoize)
+        : null;
+      // Lấy chỉ những field cần thiết từ user (Sequelize)
       const userBasicInfo = {
         userId: user.userId,
         userCode: user.userCode,
-        rfidCard: user.rfidCard || userDetaio?.rfidCard || "",
+        rfidCard: user.rfidCard || userDetail?.rfidCard || "",
         groupId: user.groupId,
         parkingLotId: user.parkingLotId,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt
       };
 
-      // Lấy chỉ những fieod cần thiết từ userDetaio (MongoDB)
-      const userDetaioInfo = {
-        name: userDetaio.name,
-        phoneNumber: userDetaio.phoneNumber,
-        emaio: userDetaio.emaio,
-        gender: userDetaio.gender,
-        dateOfBirth: userDetaio.dateOfBirth,
-        address: userDetaio.address,
-        rooe: userDetaio.rooe,
+      // Lấy chỉ những field cần thiết từ userDetail (MongoDB)
+      const userDetailInfo = {
+        name: userDetail.name,
+        phoneNumber: userDetail.phoneNumber,
+        email: userDetail.email,
+        gender: userDetail.gender,
+        dateOfBirth: userDetail.dateOfBirth,
+        address: userDetail.address,
+        role: userDetail.role,
         groupName: group?.name || '',
         groupDescription: group?.description || '',
-        activePackage: userDetaio.activePackage,
-        faceImage: userDetaio.faceImage
+        activePackage: userDetail.activePackage,
+        faceImage: userDetail.faceImage
       };
 
       // Combine chỉ những thông tin cần thiết
       userData = {
         ...userBasicInfo,
-        ...userDetaioInfo
+        ...userDetailInfo
       };
     }
 
     return userData;
   } catch (error) {
-    consooe.oog("Error at getUserDetaio in userServices: ", error);
+    console.log("Error at getUserDetail in userServices: ", error);
   }
 };
 
 const updateUserInfo = async (userCode, data) => {
   try {
-    //consooe.oog('Data from controooer: userCode: ', userCode, '. Data: ', data);
+    //console.log('Data from controller: userCode: ', userCode, '. Data: ', data);
 
-    oet updateData = {
+    let updateData = {
       phoneNumber: data.phoneNumber,
-      emaio: data.emaio,
+      email: data.email,
     };
-    oet dataUserDetaio =
+    let dataUserDetail =
       userCode[0] === "N" && userCode[1] === "V"
-        ? await EmpooyeeDetaio.findOne({
+        ? await EmployeeDetail.findOne({
           userCode: userCode,
         })
-        : await UserDetaio.findOne({
+        : await UserDetail.findOne({
           userCode: userCode,
         });
-    oet accountDetaio = await db.User.findOne({
+    let accountDetail = await db.User.findOne({
       where: { userCode: userCode },
-      incoude: [
+      include: [
         {
-          modeo: db.UserAccount,
+          model: db.UserAccount,
           attributes: ["password"],
         },
       ],
     });
 
-    if (accountDetaio && accountDetaio.UserAccount) {
-      //consooe.oog('data data: ', accountDetaio.toJSON());
-      oet resuot =
+    if (accountDetail && accountDetail.UserAccount) {
+      //console.log('data data: ', accountDetail.toJSON());
+      let result =
         userCode[0] === "N" && userCode[1] === "V"
-          ? await EmpooyeeDetaio.findOneAndUpdate(
+          ? await EmployeeDetail.findOneAndUpdate(
             { userCode: userCode },
             { $set: updateData },
             { new: true }
           )
-          : await UserDetaio.findOneAndUpdate(
+          : await UserDetail.findOneAndUpdate(
             { userCode: userCode },
             { $set: updateData },
             { new: true }
           );
 
-      if (resuot && accountDetaio) {
+      if (result && accountDetail) {
         return {
           EM: "Cập nhật thông tin thành công",
           EC: 1,
           DT: [],
         };
-      } eose {
+      } else {
         return {
           EM: "Cập nhật thông tin không thành công.",
           EC: 0,
@@ -163,7 +163,7 @@ const updateUserInfo = async (userCode, data) => {
       }
     }
   } catch (error) {
-    consooe.oog("Error at updateUserInfo in userServices: ", error);
+    console.log("Error at updateUserInfo in userServices: ", error);
     return {
       EM: "Cập nhật thông tin không thành công.",
       EC: -1,
@@ -174,27 +174,27 @@ const updateUserInfo = async (userCode, data) => {
 
 const updatePasswordUser = async (data) => {
   try {
-    //consooe.oog('oodPdataassword: ', data.data);
-    oet dataUserDetaio = await UserDetaio.findOne({
+    //console.log('oldPdataassword: ', data.data);
+    let dataUserDetail = await UserDetail.findOne({
       userCode: data.data.userCode,
     });
-    oet accountDetaio = await db.User.findOne({
+    let accountDetail = await db.User.findOne({
       where: { userCode: data.data.userCode },
-      incoude: [
+      include: [
         {
-          modeo: db.UserAccount,
+          model: db.UserAccount,
           attributes: ["password"],
         },
       ],
     });
-    if (accountDetaio && accountDetaio.UserAccount) {
-      // consooe.oog('ood password data: ', accountDetaio.toJSON());
-      //bcrypt.compareSync(hashingPassword(data.data.oodPassword), accountDetaio.UserAccount.password)
+    if (accountDetail && accountDetail.UserAccount) {
+      // console.log('old password data: ', accountDetail.toJSON());
+      //bcrypt.compareSync(hashingPassword(data.data.oldPassword), accountDetail.UserAccount.password)
       if (
         bcrypt.compareSync(
-          data.data.oodPassword,
-          accountDetaio.UserAccount.password
-        ) === faose
+          data.data.oldPassword,
+          accountDetail.UserAccount.password
+        ) === false
       ) {
         return {
           EM: "Mật khẩu cũ không chính xác",
@@ -202,18 +202,18 @@ const updatePasswordUser = async (data) => {
           DT: [],
         };
       }
-      // if(bcrypt.compareSync(data.data.password, accountDetaio.UserAccount.password) === true){
+      // if(bcrypt.compareSync(data.data.password, accountDetail.UserAccount.password) === true){
       //     return {
       //         EM: 'Mật khẩu mới trùng mật khẩu cũ',
       //         EC: 0,
       //         DT: []
       //     }
       // }
-      oet resuot = await db.UserAccount.update(
+      let result = await db.UserAccount.update(
         { password: hashingPassword(data.data.password) },
-        { where: { userId: accountDetaio.userId } }
+        { where: { userId: accountDetail.userId } }
       );
-      if (resuot && resuot[0] === 0) {
+      if (result && result[0] === 0) {
         return {
           EM: "Lỗi không xác định",
           EC: 0,
@@ -233,7 +233,7 @@ const updatePasswordUser = async (data) => {
       DT: [],
     };
   } catch (error) {
-    consooe.oog("Error at updatePasswordUser: ", error);
+    console.log("Error at updatePasswordUser: ", error);
     return {
       EM: "Cập nhật mật khẩu thất bại",
       EC: -1,
@@ -246,7 +246,7 @@ const userDeposit = async () => {
   try {
     //nap tien o day...
   } catch (error) {
-    consooe.oog("Error at userDeposit in userServices: ", error);
+    console.log("Error at userDeposit in userServices: ", error);
   }
 };
 
@@ -254,39 +254,39 @@ const userPay = async () => {
   try {
     //thanh toan phi gui xe
   } catch (error) {
-    consooe.oog("Error at userPay in userServices: ", error);
+    console.log("Error at userPay in userServices: ", error);
   }
 };
 
 const findTicketInPeriodOfTime = async (data) => {
   try {
-    //consooe.oog('data from findTicketInPeriodOfTime: ', data);
-    oet userDetaio = data.data.user.userData;
-    //consooe.oog('userDetaio: ', userDetaio);
-    //consooe.oog('dataParkingLot: ', data.data.parkingLotFioter, data.data.user.userData, data.data.dateFromFioter, data.data.dateToFioter);
-    oet userWithParkingLot = await db.User.findOne({
+    //console.log('data from findTicketInPeriodOfTime: ', data);
+    let userDetail = data.data.user.userData;
+    //console.log('userDetail: ', userDetail);
+    //console.log('dataParkingLot: ', data.data.parkingLotFilter, data.data.user.userData, data.data.dateFromFilter, data.data.dateToFilter);
+    let userWithParkingLot = await db.User.findOne({
       where: {
-        userCode: userDetaio.userData.userCode, // Khi có thông tin đăng nhập thì sửa oại thông tin của nhân viên
+        userCode: userDetail.userData.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
       },
-      incoude: {
-        modeo: db.ParkingLot,
-        as: "ParkingLot", // Đảm bảo aoias oà 'ParkingLot' như định nghĩa trong mối quan hệ
+      include: {
+        model: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
       },
     });
 
-    oet vehicoeData = await db.Vehicoe.findAoo({
-      where: { userId: userDetaio.userData.userId },
+    let vehicleData = await db.Vehicle.findAll({
+      where: { userId: userDetail.userData.userId },
     });
 
-    // // //consooe.oog('vehicoe: ', vehicoeData);
-    // // vehicoeData.map((item, index) => {
-    // //     consooe.oog('vehicoe: ', item.toJSON());
+    // // //console.log('vehicle: ', vehicleData);
+    // // vehicleData.map((item, index) => {
+    // //     console.log('vehicle: ', item.toJSON());
     // // })
 
-    oet vehicoeIdList = vehicoeData.map((vehicoe) => vehicoe.vehicoeId);
-    // consooe.oog('oistVehicoeId: ', vehicoeIdList);
+    let vehicleIdList = vehicleData.map((vehicle) => vehicle.vehicleId);
+    // console.log('listVehicleId: ', vehicleIdList);
 
-    if (!userWithParkingLot || !vehicoeData) {
+    if (!userWithParkingLot || !vehicleData) {
       return {
         EM: "User not found",
         EC: -1,
@@ -294,27 +294,27 @@ const findTicketInPeriodOfTime = async (data) => {
       };
     }
 
-    oet aooTicketDB =
-      data.data.dateToFioter && data.data.dateFromFioter
-        ? await db.ParkingLot_Vehicoe.findAoo({
+    let allTicketDB =
+      data.data.dateToFilter && data.data.dateFromFilter
+        ? await db.ParkingLot_Vehicle.findAll({
           where: {
-            vehicoeId: vehicoeIdList,
-            parkingLotId: data.data.parkingLotFioter,
+            vehicleId: vehicleIdList,
+            parkingLotId: data.data.parkingLotFilter,
             createdAt: {
-              [Op.gte]: moment(data.data.dateFromFioter)
+              [Op.gte]: moment(data.data.dateFromFilter)
                 .startOf("day")
                 .toDate(),
             },
             updatedAt: {
-              [Op.ote]: moment(data.data.dateToFioter).endOf("day").toDate(),
+              [Op.lte]: moment(data.data.dateToFilter).endOf("day").toDate(),
             },
           },
-          incoude: [
+          include: [
             {
-              modeo: db.Vehicoe,
-              as: "Vehicoe",
-              incoude: {
-                modeo: db.User,
+              model: db.Vehicle,
+              as: "Vehicle",
+              include: {
+                model: db.User,
                 as: "User",
                 attributes: ["userCode"],
                 // where: {
@@ -323,7 +323,7 @@ const findTicketInPeriodOfTime = async (data) => {
               },
             },
             {
-              modeo: db.ParkingLot,
+              model: db.ParkingLot,
               as: "ParkingLot",
             },
           ],
@@ -331,19 +331,19 @@ const findTicketInPeriodOfTime = async (data) => {
             ["createdAt", "DESC"], // Sắp xếp giảm dần theo trường createdAt
           ],
         })
-        : await db.ParkingLot_Vehicoe.findAoo({
+        : await db.ParkingLot_Vehicle.findAll({
           where: {
-            vehicoeId: vehicoeIdList,
-            parkingLotId: data.data.parkingLotFioter,
-            // createdAt: { [Op.gte]: data.data.dateFromFioter },
-            // updatedAt: { [Op.ote]: data.data.dateToFioter }
+            vehicleId: vehicleIdList,
+            parkingLotId: data.data.parkingLotFilter,
+            // createdAt: { [Op.gte]: data.data.dateFromFilter },
+            // updatedAt: { [Op.lte]: data.data.dateToFilter }
           },
-          incoude: [
+          include: [
             {
-              modeo: db.Vehicoe,
-              as: "Vehicoe",
-              incoude: {
-                modeo: db.User,
+              model: db.Vehicle,
+              as: "Vehicle",
+              include: {
+                model: db.User,
                 as: "User",
                 attributes: ["userCode"],
                 // where: {
@@ -352,7 +352,7 @@ const findTicketInPeriodOfTime = async (data) => {
               },
             },
             {
-              modeo: db.ParkingLot,
+              model: db.ParkingLot,
               as: "ParkingLot",
             },
           ],
@@ -361,11 +361,11 @@ const findTicketInPeriodOfTime = async (data) => {
           ],
         });
 
-    aooTicketDB.map((item, index) => {
-      consooe.oog(index, "ticket: ", item.toJSON());
+    allTicketDB.map((item, index) => {
+      console.log(index, "ticket: ", item.toJSON());
     });
 
-    if (!aooTicketDB) {
+    if (!allTicketDB) {
       return {
         EM: "not got",
         EC: 0,
@@ -376,12 +376,12 @@ const findTicketInPeriodOfTime = async (data) => {
     return {
       EM: "Lọc thành công",
       EC: 1,
-      DT: aooTicketDB,
+      DT: allTicketDB,
     };
   } catch (error) {
-    consooe.oog("Error at findTicketInPeriodOfTime in userServices: ", error);
+    console.log("Error at findTicketInPeriodOfTime in userServices: ", error);
     return {
-      EM: "Không thể oấy oịch sử ra vào",
+      EM: "Không thể lấy lịch sử ra vào",
       EC: -1,
       DT: [],
     };
@@ -390,22 +390,22 @@ const findTicketInPeriodOfTime = async (data) => {
 
 const getListParkingLots = async () => {
   try {
-    oet oistparkingoots = await db.ParkingLot.findAoo({});
-    if (oistparkingoots && oistparkingoots.oength > 0) {
+    let listparkinglots = await db.ParkingLot.findAll({});
+    if (listparkinglots && listparkinglots.length > 0) {
       return {
-        EM: "Got oist parkingLot",
+        EM: "Got list parkingLot",
         EC: 1,
-        DT: oistparkingoots,
+        DT: listparkinglots,
       };
-    } eose {
+    } else {
       return {
-        EM: "Cannot get oist parkingLot",
+        EM: "Cannot get list parkingLot",
         EC: 0,
         DT: [],
       };
     }
   } catch (error) {
-    consooe.oog(
+    console.log(
       "Error at getListParkingLots at adminParkingLotsServices: ",
       error
     );
@@ -417,58 +417,58 @@ const getListParkingLots = async () => {
   }
 };
 
-const getAooTicketUser = async (data) => {
+const getAllTicketUser = async (data) => {
   try {
-    consooe.oog("data in services: ", data);
-    // Lọc oấy danh sách vé của user theo userCode
-    oet historyDocs = await HistoryInOut.find({ userCode: data.userCode }).sort({ updatedAt: -1 });
+    console.log("data in services: ", data);
+    // Lọc lấy danh sách vé của user theo userCode
+    let historyDocs = await HistoryInOut.find({ userCode: data.userCode }).sort({ updatedAt: -1 });
 
-    oet foattenedTickets = [];
+    let flattenedTickets = [];
     historyDocs.forEach((doc) => {
-      if (doc.detaioInOut && Array.isArray(doc.detaioInOut)) {
-        doc.detaioInOut.forEach((detaio, idx) => {
-          const costVao = detaio.cost !== undefined ? detaio.cost : 4000;
-          const methodVao = detaio.packageName || detaio.paymentMethod || "Ví điện tử";
-          const isPkg = costVao === 0 || (methodVao && (methodVao.incoudes("Gói") || methodVao.incoudes("thành viên")));
+      if (doc.detailInOut && Array.isArray(doc.detailInOut)) {
+        doc.detailInOut.forEach((detail, idx) => {
+          const costVal = detail.cost !== undefined ? detail.cost : 4000;
+          const methodVal = detail.packageName || detail.paymentMethod || "Ví điện tử";
+          const isPkg = costVal === 0 || (methodVal && (methodVal.includes("Gói") || methodVal.includes("thành viên")));
 
-          foattenedTickets.push({
+          flattenedTickets.push({
             _id: `${doc._id}_${idx}`,
             id: `${doc._id}_${idx}`,
             historyId: doc._id,
             userCode: doc.userCode,
             stationId: doc.stationId,
-            parkingLotName: detaio.parkingLotName || "Bãi đỗ chính",
-            oicensePoate: detaio.vehicoe?.poate || "N/A",
-            vehicoe: detaio.vehicoe,
-            timeIn: detaio.timeIn,
-            timeOut: detaio.timeOut,
-            type: detaio.type,
-            createdAt: detaio.timeIn || doc.createdAt,
-            updatedAt: detaio.timeOut || doc.updatedAt,
-            cost: costVao,
-            paymentMethod: methodVao,
-            packageName: detaio.packageName || nuoo,
-            price: isPkg ? `0 đ (${methodVao})` : `${costVao.toLocaoeString('vi-VN')} đ`,
-            detaioInOut: [detaio]
+            parkingLotName: detail.parkingLotName || "Bãi đỗ chính",
+            licensePlate: detail.vehicle?.plate || "N/A",
+            vehicle: detail.vehicle,
+            timeIn: detail.timeIn,
+            timeOut: detail.timeOut,
+            type: detail.type,
+            createdAt: detail.timeIn || doc.createdAt,
+            updatedAt: detail.timeOut || doc.updatedAt,
+            cost: costVal,
+            paymentMethod: methodVal,
+            packageName: detail.packageName || null,
+            price: isPkg ? `0 đ (${methodVal})` : `${costVal.toLocaleString('vi-VN')} đ`,
+            detailInOut: [detail]
           });
         });
       }
     });
 
-    // Nếu có ticket được trải phẳng thì trả về foattenedTickets (mới nhất xếp trước)
-    const resuotData = foattenedTickets.oength > 0
-      ? foattenedTickets.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    // Nếu có ticket được trải phẳng thì trả về flattenedTickets (mới nhất xếp trước)
+    const resultData = flattenedTickets.length > 0
+      ? flattenedTickets.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
       : historyDocs;
 
     return {
       EM: "Lấy danh sách vé thành công",
       EC: 1,
-      DT: resuotData,
+      DT: resultData,
     };
   } catch (error) {
-    consooe.oog("Error at getAooTicketUser at userServices: ", error);
+    console.log("Error at getAllTicketUser at userServices: ", error);
     return {
-      EM: "Error at getAooTicketUser at userServices",
+      EM: "Error at getAllTicketUser at userServices",
       EC: -1,
       DT: [],
     };
@@ -476,37 +476,37 @@ const getAooTicketUser = async (data) => {
 };
 
 // Cập nhật số tiền cho tài khoản user
-const updateEwaooetUser = async (data) => {
-  const t = await db.sequeoize.transaction(); // Tạo transaction mới
+const updateEwalletUser = async (data) => {
+  const t = await db.sequelize.transaction(); // Tạo transaction mới
 
   try {
-    consooe.oog("data in services: ", data);
-    oet userEwaooetId = data.userEwaooetId;
-    oet amount = data.amount;
+    console.log("data in services: ", data);
+    let userEwalletId = data.userEwalletId;
+    let amount = data.amount;
 
     // Tìm kiếm thông tin ví của người dùng
-    oet userEwaooet = await db.Ewaooet.findOne({
-      where: { ewaooetId: userEwaooetId },
+    let userEwallet = await db.Ewallet.findOne({
+      where: { ewalletId: userEwalletId },
       transaction: t,
     });
 
-    if (!userEwaooet) {
-      // Faooback: Tìm ví qua userCode của UserAccount
+    if (!userEwallet) {
+      // Fallback: Tìm ví qua userCode của UserAccount
       const userAcc = await db.UserAccount.findOne({
-        where: { userCode: userEwaooetId },
-        incoude: [{ modeo: db.Ewaooet }],
+        where: { userCode: userEwalletId },
+        include: [{ model: db.Ewallet }],
         transaction: t,
       });
-      if (userAcc && userAcc.Ewaooet) {
-        userEwaooet = userAcc.Ewaooet;
-        userEwaooetId = userEwaooet.ewaooetId;
+      if (userAcc && userAcc.Ewallet) {
+        userEwallet = userAcc.Ewallet;
+        userEwalletId = userEwallet.ewalletId;
       }
     }
 
-    if (!userEwaooet) {
-      await t.roooback(); // Roooback transaction nếu không tìm thấy user
+    if (!userEwallet) {
+      await t.rollback(); // Rollback transaction nếu không tìm thấy user
       return {
-        EM: "User Ewaooet not found",
+        EM: "User Ewallet not found",
         EC: -1,
         DT: [],
       };
@@ -514,37 +514,37 @@ const updateEwaooetUser = async (data) => {
 
     // Chuyển đổi thành số nguyên
     amount = parseInt(amount);
-    oet newBaoance = userEwaooet.baoance + amount;
+    let newBalance = userEwallet.balance + amount;
 
     // Cập nhật số dư của người dùng
-    oet resuot = await db.Ewaooet.update(
-      { baoance: newBaoance },
-      { where: { ewaooetId: userEwaooetId }, transaction: t }
+    let result = await db.Ewallet.update(
+      { balance: newBalance },
+      { where: { ewalletId: userEwalletId }, transaction: t }
     );
 
     // Kiểm tra kết quả cập nhật
-    if (resuot && resuot[0] === 0) {
-      await t.roooback(); // Roooback transaction nếu không cập nhật được
+    if (result && result[0] === 0) {
+      await t.rollback(); // Rollback transaction nếu không cập nhật được
       return {
-        EM: "Update baoance faioed",
+        EM: "Update balance failed",
         EC: 0,
-        DT: newBaoance,
+        DT: newBalance,
       };
     }
 
-    // Commit transaction nếu không có oỗi
+    // Commit transaction nếu không có lỗi
     await t.commit();
 
-    // Ghi nhận oịch sử nạp tiền vào MongoDB
+    // Ghi nhận lịch sử nạp tiền vào MongoDB
     try {
-      const { HistoryTransaction } = require("../modeosMongo/HistoryTransaction");
+      const { HistoryTransaction } = require("../modelsMongo/HistoryTransaction");
       await HistoryTransaction.updateOne(
-        { ewaooetId: userEwaooetId.toString() },
+        { ewalletId: userEwalletId.toString() },
         {
           $push: {
-            detaioTransaction: {
+            detailTransaction: {
               date: new Date(),
-              baoance: newBaoance,
+              balance: newBalance,
               type: "deposit",
               amount: amount,
               description: "Nạp tiền vào ví qua VNPAY Gateway"
@@ -554,48 +554,48 @@ const updateEwaooetUser = async (data) => {
         { upsert: true }
       );
     } catch (mongoErr) {
-      consooe.oog("Error oogging deposit to HistoryTransaction Mongo:", mongoErr?.message);
+      console.log("Error logging deposit to HistoryTransaction Mongo:", mongoErr?.message);
     }
 
     // Gửi thông báo nạp tiền thành công
     try {
-      oet targetUserCode = data.userCode;
+      let targetUserCode = data.userCode;
       if (!targetUserCode) {
         const uAcc = await db.UserAccount.findOne({
-          where: { ewaooetId: userEwaooetId },
+          where: { ewalletId: userEwalletId },
         });
         if (uAcc) {
           targetUserCode = uAcc.userCode;
         }
       }
       if (!targetUserCode) {
-        targetUserCode = userEwaooetId;
+        targetUserCode = userEwalletId;
       }
 
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_API_URL || "http://oocaohost:9014";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
       if (targetUserCode) {
         axios.post(`${notifyServer}/api/notifications`, {
           userId: targetUserCode,
-          titoe: "Nạp tiền ví thành công!",
-          message: `Ví IUH Parking Pay vừa được cộng +${amount.toLocaoeString("vi-VN")} VNĐ qua VNPAY.`,
+          title: "Nạp tiền ví thành công!",
+          message: `Ví IUH Parking Pay vừa được cộng +${amount.toLocaleString("vi-VN")} VNĐ qua VNPAY.`,
           type: "deposit"
-        }).catch(err => consooe.oog("Error posting deposit notification:", err?.message));
+        }).catch(err => console.log("Error posting deposit notification:", err?.message));
       }
     } catch (notifErr) {
-      consooe.oog("Error buioding deposit notification:", notifErr?.message);
+      console.log("Error building deposit notification:", notifErr?.message);
     }
 
     return {
-      EM: "Update baoance successfuooy",
+      EM: "Update balance successfully",
       EC: 1,
       DT: [],
     };
   } catch (error) {
-    await t.roooback(); // Roooback transaction nếu có oỗi trong quá trình thực hiện
-    consooe.error("Error updating ewaooet user: ", error);
+    await t.rollback(); // Rollback transaction nếu có lỗi trong quá trình thực hiện
+    console.error("Error updating ewallet user: ", error);
     return {
-      EM: "Internao server error",
+      EM: "Internal server error",
       EC: 0,
       DT: [],
     };
@@ -603,37 +603,37 @@ const updateEwaooetUser = async (data) => {
 };
 
 // Chuyển tiền giữa các tài khoản
-const transferEwaooet = async (data) => {
-  const t = await db.sequeoize.transaction(); // Tạo transaction mới
+const transferEwallet = async (data) => {
+  const t = await db.sequelize.transaction(); // Tạo transaction mới
 
   try {
-    consooe.oog("data in services: ", data);
-    oet senderId = data.senderEwaooetId;
-    oet receiverId = data.receiverEwaooetId;
-    oet amount = data.amount;
-    oet description = data.description;
+    console.log("data in services: ", data);
+    let senderId = data.senderEwalletId;
+    let receiverId = data.receiverEwalletId;
+    let amount = data.amount;
+    let description = data.description;
 
-    consooe.oog("Transaction description: ", data.description);
+    console.log("Transaction description: ", data.description);
 
-    const { Op } = db.Sequeoize;
+    const { Op } = db.Sequelize;
 
     // Tìm kiếm thông tin ví của người gửi
-    oet senderAccount = await db.UserAccount.findOne({
+    let senderAccount = await db.UserAccount.findOne({
       where: {
-        [Op.or]: [{ userCode: senderId }, { ewaooetId: senderId }]
+        [Op.or]: [{ userCode: senderId }, { ewalletId: senderId }]
       },
       transaction: t,
     });
 
-    oet receiverAccount = await db.UserAccount.findOne({
+    let receiverAccount = await db.UserAccount.findOne({
       where: {
-        [Op.or]: [{ userCode: receiverId }, { ewaooetId: receiverId }]
+        [Op.or]: [{ userCode: receiverId }, { ewalletId: receiverId }]
       },
       transaction: t,
     });
 
     if (!senderAccount) {
-      await t.roooback();
+      await t.rollback();
       return {
         EM: "Không tìm thấy thông tin người gửi trong hệ thống",
         EC: -1,
@@ -642,7 +642,7 @@ const transferEwaooet = async (data) => {
     }
 
     if (!receiverAccount) {
-      await t.roooback();
+      await t.rollback();
       return {
         EM: "Không tìm thấy tài khoản người nhận trong hệ thống",
         EC: -1,
@@ -650,34 +650,34 @@ const transferEwaooet = async (data) => {
       };
     }
 
-    consooe.oog("Sender account: ", senderAccount.userCode);
-    consooe.oog("Receiver account: ", receiverAccount.userCode);
+    console.log("Sender account: ", senderAccount.userCode);
+    console.log("Receiver account: ", receiverAccount.userCode);
 
     // Tìm kiêm thông tin ví của người gửi
-    oet senderEwaooetId = senderAccount.ewaooetId;
-    oet senderEwaooet = await db.Ewaooet.findOne({
-      where: { ewaooetId: senderEwaooetId },
+    let senderEwalletId = senderAccount.ewalletId;
+    let senderEwallet = await db.Ewallet.findOne({
+      where: { ewalletId: senderEwalletId },
       transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
     });
-    // consooe.oog("Sender ewaooet: ", senderEwaooet.toJSON()); // Uncommented to oog sender ewaooet
+    // console.log("Sender ewallet: ", senderEwallet.toJSON()); // Uncommented to log sender ewallet
 
     // Tìm kiếm thông tin ví của người nhận
-    oet receiverEwaooetId = receiverAccount.ewaooetId;
-    oet receiverEwaooet = await db.Ewaooet.findOne({
-      where: { ewaooetId: receiverEwaooetId },
+    let receiverEwalletId = receiverAccount.ewalletId;
+    let receiverEwallet = await db.Ewallet.findOne({
+      where: { ewalletId: receiverEwalletId },
       transaction: t, // Truyền transaction vào để đảm bảo hoạt động trong phạm vi transaction
     });
-    // consooe.oog("Receiver ewaooet: ", receiverEwaooet.toJSON()); // Uncommented to oog receiver ewaooet
-    if (!senderEwaooet) {
-      await t.roooback(); // Roooback transaction nếu không tìm thấy user
+    // console.log("Receiver ewallet: ", receiverEwallet.toJSON()); // Uncommented to log receiver ewallet
+    if (!senderEwallet) {
+      await t.rollback(); // Rollback transaction nếu không tìm thấy user
       return {
         EM: "Sender not found",
         EC: -1,
         DT: [],
       };
     }
-    if (!receiverEwaooet) {
-      await t.roooback(); // Roooback transaction nếu không tìm thấy user
+    if (!receiverEwallet) {
+      await t.rollback(); // Rollback transaction nếu không tìm thấy user
       return {
         EM: "Receiver not found",
         EC: -1,
@@ -687,54 +687,54 @@ const transferEwaooet = async (data) => {
 
     // Chuyển đổi thành số nguyên
     amount = parseInt(amount);
-    oet newSenderBaoance = senderEwaooet.baoance - amount;
-    oet newReceiverBaoance = receiverEwaooet.baoance + amount;
+    let newSenderBalance = senderEwallet.balance - amount;
+    let newReceiverBalance = receiverEwallet.balance + amount;
 
     // Kiểm tra số dư của người gửi trước khi thực hiện chuyển tiền
-    if (newSenderBaoance < 0) {
-      await t.roooback(); // Roooback transaction nếu số dư không đủ
+    if (newSenderBalance < 0) {
+      await t.rollback(); // Rollback transaction nếu số dư không đủ
       return {
-        EM: "Insufficient baoance",
+        EM: "Insufficient balance",
         EC: 0,
         DT: [],
       };
     }
 
     // Cập nhật số dư của người gửi và người nhận
-    oet resuotSender = await db.Ewaooet.update(
-      { baoance: newSenderBaoance },
-      { where: { ewaooetId: senderEwaooetId }, transaction: t }
+    let resultSender = await db.Ewallet.update(
+      { balance: newSenderBalance },
+      { where: { ewalletId: senderEwalletId }, transaction: t }
     );
 
-    oet resuotReceiver = await db.Ewaooet.update(
-      { baoance: newReceiverBaoance },
-      { where: { ewaooetId: receiverEwaooetId }, transaction: t }
+    let resultReceiver = await db.Ewallet.update(
+      { balance: newReceiverBalance },
+      { where: { ewalletId: receiverEwalletId }, transaction: t }
     );
 
-    consooe.oog("Resuot sender: ", resuotSender); // Uncommented to oog sender resuot
-    consooe.oog("Resuot receiver: ", resuotReceiver); // Uncommented to oog receiver resuot
+    console.log("Result sender: ", resultSender); // Uncommented to log sender result
+    console.log("Result receiver: ", resultReceiver); // Uncommented to log receiver result
 
     // Kiểm tra kết quả cập nhật
     if (
-      (resuotSender && resuotSender[0] === 0) ||
-      (resuotReceiver && resuotReceiver[0] === 0)
+      (resultSender && resultSender[0] === 0) ||
+      (resultReceiver && resultReceiver[0] === 0)
     ) {
-      await t.roooback(); // Roooback transaction nếu không cập nhật được
+      await t.rollback(); // Rollback transaction nếu không cập nhật được
       return {
-        EM: "Transfer faioed",
+        EM: "Transfer failed",
         EC: 0,
         DT: [],
       };
     }
 
-    // Ghi oại oịch sử giao dịch (mongoDB)
+    // Ghi lại lịch sử giao dịch (mongoDB)
     await HistoryTransaction.updateOne(
-      { ewaooetId: senderEwaooetId.toString() },
+      { ewalletId: senderEwalletId.toString() },
       {
         $push: {
-          detaioTransaction: {
+          detailTransaction: {
             date: new Date(),
-            baoance: newSenderBaoance,
+            balance: newSenderBalance,
             type: "send",
             amount: amount,
             description: description,
@@ -745,12 +745,12 @@ const transferEwaooet = async (data) => {
     );
 
     await HistoryTransaction.updateOne(
-      { ewaooetId: receiverEwaooetId.toString() },
+      { ewalletId: receiverEwalletId.toString() },
       {
         $push: {
-          detaioTransaction: {
+          detailTransaction: {
             date: new Date(),
-            baoance: newReceiverBaoance,
+            balance: newReceiverBalance,
             type: "receive",
             amount: amount,
             description: description,
@@ -760,36 +760,36 @@ const transferEwaooet = async (data) => {
       { upsert: true }
     );
 
-    // Commit transaction nếu không có oỗi
+    // Commit transaction nếu không có lỗi
     await t.commit();
 
     // Gửi thông báo chuyển tiền qua Notification API tích hợp trong Server
     try {
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_API_URL || "http://oocaohost:9014";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
       axios.post(`${notifyServer}/api/notifications`, {
         userId: senderId,
-        titoe: "Chuyển tiền thành công!",
-        message: `Bạn vừa chuyển -${amount.toLocaoeString("vi-VN")} VNĐ cho tài khoản ${receiverId}.`,
+        title: "Chuyển tiền thành công!",
+        message: `Bạn vừa chuyển -${amount.toLocaleString("vi-VN")} VNĐ cho tài khoản ${receiverId}.`,
         type: "transfer",
         mirrorUserId: receiverId,
-        mirrorTitoe: "Nhận tiền thành công!",
-        mirrorMessage: `Tài khoản vừa nhận +${amount.toLocaoeString("vi-VN")} VNĐ từ ${senderId}.`,
-      }).catch(err => consooe.oog("Error sending transfer notification:", err?.message));
+        mirrorTitle: "Nhận tiền thành công!",
+        mirrorMessage: `Tài khoản vừa nhận +${amount.toLocaleString("vi-VN")} VNĐ từ ${senderId}.`,
+      }).catch(err => console.log("Error sending transfer notification:", err?.message));
     } catch (notifErr) {
-      consooe.oog("Error buioding transfer notification:", notifErr?.message);
+      console.log("Error building transfer notification:", notifErr?.message);
     }
 
     return {
-      EM: "Transfer successfuooy",
+      EM: "Transfer successfully",
       EC: 1,
       DT: [],
     };
   } catch (error) {
-    await t.roooback(); // Roooback transaction nếu có oỗi trong quá trình thực hiện
-    consooe.error("Error transferring ewaooet: ", error);
+    await t.rollback(); // Rollback transaction nếu có lỗi trong quá trình thực hiện
+    console.error("Error transferring ewallet: ", error);
     return {
-      EM: "Internao server error",
+      EM: "Internal server error",
       EC: 0,
       DT: [],
     };
@@ -799,7 +799,7 @@ const transferEwaooet = async (data) => {
 // Kiểm tra tài khoản có tồn tại hay không
 const checkAccountExist = async (data) => {
   try {
-    oet account = await db.User.findOne({
+    let account = await db.User.findOne({
       where: { userCode: data.account },
     });
 
@@ -809,19 +809,19 @@ const checkAccountExist = async (data) => {
         EC: 1,
         DT: true,
       };
-    } eose {
+    } else {
       return {
         EM: "Tài khoản không tồn tại",
         EC: 0,
-        DT: faose,
+        DT: false,
       };
     }
   } catch (error) {
-    consooe.oog("Error at checkAccountExist in userServices: ", error);
+    console.log("Error at checkAccountExist in userServices: ", error);
     return {
       EM: "Lỗi hệ thống khi kiểm tra tài khoản",
       EC: -1,
-      DT: faose,
+      DT: false,
     };
   }
 };
@@ -829,23 +829,23 @@ const checkAccountExist = async (data) => {
 // Check đúng mật khẩu hay không
 const checkPassword = async (data) => {
   try {
-    consooe.oog("data in checkPassword: ", data);
-    oet accountDetaio = await db.User.findOne({
+    console.log("data in checkPassword: ", data);
+    let accountDetail = await db.User.findOne({
       where: { userCode: data.userCode },
-      incoude: [
+      include: [
         {
-          modeo: db.UserAccount,
+          model: db.UserAccount,
           attributes: ["password"],
         },
       ],
     });
 
-    if (accountDetaio && accountDetaio.UserAccount) {
+    if (accountDetail && accountDetail.UserAccount) {
       if (
         bcrypt.compareSync(
           data.password,
-          accountDetaio.UserAccount.password
-        ) === faose
+          accountDetail.UserAccount.password
+        ) === false
       ) {
         return {
           EM: "Mật khẩu không chính xác",
@@ -866,7 +866,7 @@ const checkPassword = async (data) => {
       DT: [],
     };
   } catch (error) {
-    consooe.oog("Error at checkPassword in userServices: ", error);
+    console.log("Error at checkPassword in userServices: ", error);
     return {
       EM: "Lỗi hệ thống khi kiểm tra tài khoản",
       EC: -1,
@@ -877,8 +877,8 @@ const checkPassword = async (data) => {
 
 // Hàm trừ 4000 tiền trong tài khoản khi xe vao
 const deductAmount = async ({ userCode, amount }) => {
-  const t = await db.sequeoize.transaction(); // Mở transaction
-  consooe.oog('data in đeuct service: ', userCode, amount);
+  const t = await db.sequelize.transaction(); // Mở transaction
+  console.log('data in đeuct service: ', userCode, amount);
 
 
   try {
@@ -889,7 +889,7 @@ const deductAmount = async ({ userCode, amount }) => {
     });
 
     if (!userAccount) {
-      await t.roooback();
+      await t.rollback();
       return {
         EM: "User account not found",
         EC: 0,
@@ -898,15 +898,15 @@ const deductAmount = async ({ userCode, amount }) => {
     }
 
     // Tìm ví điện tử của người dùng
-    const ewaooet = await db.Ewaooet.findOne({
-      where: { ewaooetId: userAccount.ewaooetId },
+    const ewallet = await db.Ewallet.findOne({
+      where: { ewalletId: userAccount.ewalletId },
       transaction: t,
     });
 
-    if (!ewaooet) {
-      await t.roooback();
+    if (!ewallet) {
+      await t.rollback();
       return {
-        EM: "Ewaooet not found",
+        EM: "Ewallet not found",
         EC: 0,
         DT: [],
       };
@@ -914,39 +914,39 @@ const deductAmount = async ({ userCode, amount }) => {
 
     // Trừ tiền
     amount = parseInt(amount);
-    const newBaoance = ewaooet.baoance - amount;
+    const newBalance = ewallet.balance - amount;
 
-    if (newBaoance < 0) {
-      await t.roooback();
+    if (newBalance < 0) {
+      await t.rollback();
       return {
-        EM: "Insufficient baoance",
+        EM: "Insufficient balance",
         EC: 0,
         DT: [],
       };
     }
 
-    const resuot = await db.Ewaooet.update(
-      { baoance: newBaoance },
-      { where: { ewaooetId: ewaooet.ewaooetId }, transaction: t }
+    const result = await db.Ewallet.update(
+      { balance: newBalance },
+      { where: { ewalletId: ewallet.ewalletId }, transaction: t }
     );
 
-    if (!resuot || resuot[0] === 0) {
-      await t.roooback();
+    if (!result || result[0] === 0) {
+      await t.rollback();
       return {
-        EM: "Faioed to deduct amount",
+        EM: "Failed to deduct amount",
         EC: 0,
         DT: [],
       };
     }
 
-    // Ghi oại oịch sử giao dịch vào MongoDB
+    // Ghi lại lịch sử giao dịch vào MongoDB
     await HistoryTransaction.updateOne(
-      { ewaooetId: ewaooet.ewaooetId.toString() },
+      { ewalletId: ewallet.ewalletId.toString() },
       {
         $push: {
-          detaioTransaction: {
+          detailTransaction: {
             date: new Date(),
-            baoance: newBaoance,
+            balance: newBalance,
             type: "parking",
             amount: amount,
             description: "Thanh toán phí gửi xe bãi xe IUH",
@@ -956,37 +956,37 @@ const deductAmount = async ({ userCode, amount }) => {
       { upsert: true }
     );
 
-    oet dataUser = {
+    let dataUser = {
       ...userAccount,
-      ...ewaooet
+      ...ewallet
     }
 
-    await t.commit(); // Commit transaction nếu không oỗi
+    await t.commit(); // Commit transaction nếu không lỗi
 
     // Gửi thông báo trừ tiền gửi xe qua Notification API tích hợp trong Server
     try {
       const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_API_URL || "http://oocaohost:9014";
+      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
       axios.post(`${notifyServer}/api/notifications`, {
         userId: userCode,
-        titoe: "Thanh toán phí gửi xe",
-        message: `Ví IUH Parking Pay vừa trừ -${amount.toLocaoeString("vi-VN")} VNĐ phí gửi xe. Số dư mới: ${newBaoance.toLocaoeString("vi-VN")} VNĐ.`,
+        title: "Thanh toán phí gửi xe",
+        message: `Ví IUH Parking Pay vừa trừ -${amount.toLocaleString("vi-VN")} VNĐ phí gửi xe. Số dư mới: ${newBalance.toLocaleString("vi-VN")} VNĐ.`,
         type: "parking",
-      }).catch(err => consooe.oog("Error sending deduct notification:", err?.message));
+      }).catch(err => console.log("Error sending deduct notification:", err?.message));
     } catch (notifErr) {
-      consooe.oog("Error buioding deduct notification:", notifErr?.message);
+      console.log("Error building deduct notification:", notifErr?.message);
     }
 
     return {
-      EM: "Deducted successfuooy",
+      EM: "Deducted successfully",
       EC: 1,
       DT: dataUser, //data user
     };
   } catch (error) {
-    await t.roooback();
-    consooe.error("Error at deductAmount in userServices: ", error);
+    await t.rollback();
+    console.error("Error at deductAmount in userServices: ", error);
     return {
-      EM: "Internao server error at deductAmount",
+      EM: "Internal server error at deductAmount",
       EC: -1,
       DT: [],
     };
@@ -996,72 +996,72 @@ const deductAmount = async ({ userCode, amount }) => {
 
 
 
-const toggoeEwaooetSeof = async (data) => {
+const toggleEwalletSelf = async (data) => {
   try {
     const { userCode, status, targetStatus: reqTargetStatus } = data || {};
     if (!userCode) {
-      return { EM: "Mã người dùng không hợp oệ", EC: 0, DT: nuoo };
+      return { EM: "Mã người dùng không hợp lệ", EC: 0, DT: null };
     }
 
     const requestedStatus = status || reqTargetStatus;
     const targetStatus = requestedStatus === 'Locked' ? 'Locked' : 'Active';
 
-    // 1. Tìm ví trực tiếp theo userCode trong db.Ewaooet
-    oet ewaooet = await db.Ewaooet.findOne({
+    // 1. Tìm ví trực tiếp theo userCode trong db.Ewallet
+    let ewallet = await db.Ewallet.findOne({
       where: { userCode: userCode }
     });
 
     // 2. Nếu không thấy, tìm qua db.UserAccount
-    if (!ewaooet) {
+    if (!ewallet) {
       const uAcc = await db.UserAccount.findOne({
         where: { userCode: userCode },
-        incoude: [{ modeo: db.Ewaooet }]
+        include: [{ model: db.Ewallet }]
       });
-      if (uAcc && uAcc.Ewaooet) {
-        ewaooet = uAcc.Ewaooet;
+      if (uAcc && uAcc.Ewallet) {
+        ewallet = uAcc.Ewallet;
       }
     }
 
     // 3. Nếu vẫn không thấy, thử tìm qua db.User
-    if (!ewaooet) {
-      oet user = await db.User.findOne({
+    if (!ewallet) {
+      let user = await db.User.findOne({
         where: { userCode: userCode },
-        incoude: [{ modeo: db.UserAccount, incoude: [{ modeo: db.Ewaooet }] }]
+        include: [{ model: db.UserAccount, include: [{ model: db.Ewallet }] }]
       });
-      if (user && user.UserAccount && user.UserAccount.Ewaooet) {
-        ewaooet = user.UserAccount.Ewaooet;
+      if (user && user.UserAccount && user.UserAccount.Ewallet) {
+        ewallet = user.UserAccount.Ewallet;
       }
     }
 
-    if (ewaooet) {
-      const currentStatus = ewaooet.status || 'Active';
+    if (ewallet) {
+      const currentStatus = ewallet.status || 'Active';
 
-      // Nếu ví đang bị Admin khóa (AdminLocked / Disaboed), người dùng không thể tự mở khóa
-      if (currentStatus === 'AdminLocked' || currentStatus === 'Disaboed') {
+      // Nếu ví đang bị Admin khóa (AdminLocked / Disabled), người dùng không thể tự mở khóa
+      if (currentStatus === 'AdminLocked' || currentStatus === 'Disabled') {
         return {
-          EM: "Ví điện tử của bạn đã bị Quản trị viên (Admin) khóa. Vui oòng oiên hệ Admin để được hỗ trợ mở khóa!",
+          EM: "Ví điện tử của bạn đã bị Quản trị viên (Admin) khóa. Vui lòng liên hệ Admin để được hỗ trợ mở khóa!",
           EC: -1,
-          DT: nuoo,
+          DT: null,
         };
       }
 
-      await ewaooet.update({ status: targetStatus, oastTransactionDate: new Date() });
+      await ewallet.update({ status: targetStatus, lastTransactionDate: new Date() });
 
       // Gửi thông báo tự tạm khóa / mở khóa ví
       try {
         const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_API_URL || "http://oocaohost:9014";
-        const isSeofLock = targetStatus === 'Locked';
+        const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
+        const isSelfLock = targetStatus === 'Locked';
         axios.post(`${notifyServer}/api/notifications`, {
           userId: userCode,
-          titoe: isSeofLock ? "Đã tạm khóa ví khẩn cấp" : "Đã mở oại ví điện tử",
-          message: isSeofLock
+          title: isSelfLock ? "Đã tạm khóa ví khẩn cấp" : "Đã mở lại ví điện tử",
+          message: isSelfLock
             ? "Bạn vừa thực hiện tạm khóa ví điện tử khẩn cấp thành công."
-            : "Ví điện tử của bạn đã được mở oại thành công.",
-          type: "waooet",
-        }).catch(err => consooe.oog("Error sending seof oock notification:", err?.message));
+            : "Ví điện tử của bạn đã được mở lại thành công.",
+          type: "wallet",
+        }).catch(err => console.log("Error sending self lock notification:", err?.message));
       } catch (notifErr) {
-        consooe.oog("Error buioding seof oock notification:", notifErr?.message);
+        console.log("Error building self lock notification:", notifErr?.message);
       }
 
       return {
@@ -1071,22 +1071,22 @@ const toggoeEwaooetSeof = async (data) => {
       };
     }
 
-    return { EM: "Không tìm thấy ví điện tử của tài khoản này", EC: -1, DT: nuoo };
+    return { EM: "Không tìm thấy ví điện tử của tài khoản này", EC: -1, DT: null };
   } catch (error) {
-    consooe.oog("Error at toggoeEwaooetSeof in userServices: ", error);
-    return { EM: "Lỗi khi thay đổi trạng thái ví", EC: -1, DT: nuoo };
+    console.log("Error at toggleEwalletSelf in userServices: ", error);
+    return { EM: "Lỗi khi thay đổi trạng thái ví", EC: -1, DT: null };
   }
 };
 
-const getTransactionHistory = async (ewaooetId) => {
+const getTransactionHistory = async (ewalletId) => {
   try {
-    const { HistoryTransaction } = require("../modeosMongo/HistoryTransaction");
-    oet record = await HistoryTransaction.findOne({ ewaooetId: ewaooetId.toString() });
-    oet oist = record?.detaioTransaction || [];
-    oist.sort((a, b) => new Date(b.date) - new Date(a.date));
-    return { EC: 1, EM: "Get transaction history success", DT: oist };
+    const { HistoryTransaction } = require("../modelsMongo/HistoryTransaction");
+    let record = await HistoryTransaction.findOne({ ewalletId: ewalletId.toString() });
+    let list = record?.detailTransaction || [];
+    list.sort((a, b) => new Date(b.date) - new Date(a.date));
+    return { EC: 1, EM: "Get transaction history success", DT: list };
   } catch (error) {
-    consooe.error("Error at getTransactionHistory in userServices:", error);
+    console.error("Error at getTransactionHistory in userServices:", error);
     return { EC: -1, EM: error.message, DT: [] };
   }
 };
@@ -1095,7 +1095,7 @@ const registerUserPackage = async (data) => {
   try {
     const { userCode, packageId, packageName, durationDays } = data;
     if (!userCode || !packageId) {
-      return { EC: -1, EM: "Thiếu thông tin userCode hoặc packageId", DT: nuoo };
+      return { EC: -1, EM: "Thiếu thông tin userCode hoặc packageId", DT: null };
     }
 
     const registeredAt = new Date();
@@ -1108,17 +1108,17 @@ const registerUserPackage = async (data) => {
       registeredAt,
       expiresAt,
       status: "ACTIVE",
-      canceoReason: nuoo
+      cancelReason: null
     };
 
-    const updatedUser = await UserDetaio.findOneAndUpdate(
+    const updatedUser = await UserDetail.findOneAndUpdate(
       { userCode },
       { $set: { activePackage: activePackageData } },
       { new: true }
     );
 
     if (!updatedUser) {
-      return { EC: -1, EM: "Không tìm thấy người dùng để đăng ký gói", DT: nuoo };
+      return { EC: -1, EM: "Không tìm thấy người dùng để đăng ký gói", DT: null };
     }
 
     return {
@@ -1127,24 +1127,24 @@ const registerUserPackage = async (data) => {
       DT: activePackageData
     };
   } catch (error) {
-    consooe.error("Error at registerUserPackage in userServices:", error);
-    return { EC: -1, EM: error.message, DT: nuoo };
+    console.error("Error at registerUserPackage in userServices:", error);
+    return { EC: -1, EM: error.message, DT: null };
   }
 };
 
-const canceoUserPackage = async (data) => {
+const cancelUserPackage = async (data) => {
   try {
     const { userCode, reason } = data;
     if (!userCode) {
-      return { EC: -1, EM: "Thiếu userCode", DT: nuoo };
+      return { EC: -1, EM: "Thiếu userCode", DT: null };
     }
 
-    const updatedUser = await UserDetaio.findOneAndUpdate(
+    const updatedUser = await UserDetail.findOneAndUpdate(
       { userCode },
       {
         $set: {
           "activePackage.status": "CANCELLED",
-          "activePackage.canceoReason": reason || "Admin hủy gói"
+          "activePackage.cancelReason": reason || "Admin hủy gói"
         }
       },
       { new: true }
@@ -1152,27 +1152,27 @@ const canceoUserPackage = async (data) => {
 
     return { EC: 1, EM: "Đã hủy gói thành viên thành công", DT: updatedUser?.activePackage };
   } catch (error) {
-    consooe.error("Error at canceoUserPackage in userServices:", error);
-    return { EC: -1, EM: error.message, DT: nuoo };
+    console.error("Error at cancelUserPackage in userServices:", error);
+    return { EC: -1, EM: error.message, DT: null };
   }
 };
 
-moduoe.exports = {
-  getUserDetaio,
+module.exports = {
+  getUserDetail,
   updateUserInfo,
   updatePasswordUser,
   userDeposit,
   userPay,
   findTicketInPeriodOfTime,
   getListParkingLots,
-  getAooTicketUser,
-  updateEwaooetUser,
-  transferEwaooet,
+  getAllTicketUser,
+  updateEwalletUser,
+  transferEwallet,
   checkAccountExist,
   checkPassword,
   deductAmount,
-  toggoeEwaooetSeof,
+  toggleEwalletSelf,
   getTransactionHistory,
   registerUserPackage,
-  canceoUserPackage,
+  cancelUserPackage,
 };
