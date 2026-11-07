@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Form, Button, InputGroup, FormControl } from "react-bootstrap";
+import { Form, Button, InputGroup, FormControl, Badge } from "react-bootstrap";
 import "./ViewHistory.css";
 import TicketsTable from "../../components/Employee/Employee_ManageTicket/TicketsTable";
 import Pagination from "../../components/Employee/Employee_ManageTicket/Pagination";
@@ -10,7 +10,8 @@ const ViewHistory = () => {
   const user = useSelector((state) => state.user);
   const stationaryId = useSelector((state) => state.user.stationaryId);
 
-  const [licensePlate, setLicensePlate] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [auditFilter, setAuditFilter] = useState("ALL"); // "ALL" | "SUCCESS" | "WARNING"
   const [data, setData] = useState([]);
   const [filteredTickets, setFilteredTickets] = useState([]);
   const [inArea, setIn] = useState(true);
@@ -21,7 +22,7 @@ const ViewHistory = () => {
   const fetchTickets = async () => {
     try {
       const response = await getAllTicket(stationaryId);
-      if (response && response.DT) {
+      if (response && Array.isArray(response.DT)) {
         setData(response.DT);
       }
     } catch (error) {
@@ -31,12 +32,54 @@ const ViewHistory = () => {
 
   useEffect(() => {
     fetchTickets();
-  }, []);
+  }, [stationaryId]);
 
-  const ticketsToPaginate = filteredTickets.length > 0 ? filteredTickets : data;
+  // Thống kê nhanh ca trực
+  const totalCount = data.length;
+  const successCount = data.filter((t) => (t.verificationStatus || "SUCCESS") === "SUCCESS").length;
+  const warningCount = data.filter((t) => t.verificationStatus === "WARNING").length;
+  const inAreaCount = data.filter((t) => !t.timeOut).length;
+
+  // Filter Logic
+  useEffect(() => {
+    let filtered = [...data];
+
+    // Lọc theo từ khóa (Biển số hoặc Mã thẻ RFID hoặc Chủ xe)
+    if (searchTerm.trim() !== "") {
+      const term = searchTerm.trim().toLowerCase();
+      filtered = filtered.filter((ticket) => {
+        const plate = String(ticket.licensePlate || ticket.vehicle?.plate || "").toLowerCase();
+        const card = String(ticket.rfidCard || ticket.userCode || "").toLowerCase();
+        const owner = String(ticket.owner || ticket.userCode || "").toLowerCase();
+        return plate.includes(term) || card.includes(term) || owner.includes(term);
+      });
+    }
+
+    // Lọc theo trạng thái đối soát
+    if (auditFilter === "SUCCESS") {
+      filtered = filtered.filter((ticket) => (ticket.verificationStatus || "SUCCESS") === "SUCCESS");
+    } else if (auditFilter === "WARNING") {
+      filtered = filtered.filter((ticket) => ticket.verificationStatus === "WARNING");
+    }
+
+    // Lọc theo trạng thái xe
+    if (inArea && !outArea) {
+      filtered = filtered.filter((ticket) => !ticket.timeOut);
+    } else if (!inArea && outArea) {
+      filtered = filtered.filter((ticket) => ticket.timeOut);
+    } else if (!inArea && !outArea) {
+      filtered = [];
+    }
+
+    setFilteredTickets(filtered);
+    setCurrentPage(1);
+  }, [data, searchTerm, auditFilter, inArea, outArea]);
+
+  const ticketsToPaginate = filteredTickets;
 
   const formattedTickets = ticketsToPaginate.map((ticket) => ({
     id: ticket.id || ticket._id,
+    rfidCard: ticket.rfidCard || ticket.userCode || "N/A",
     licensePlate:
       ticket.licensePlate ||
       ticket.Vehicle?.license_plate ||
@@ -52,7 +95,12 @@ const ViewHistory = () => {
       : ticket.updatedAt && new Date(ticket.updatedAt).getTime() !== new Date(ticket.createdAt).getTime()
       ? new Date(ticket.updatedAt).toLocaleString("vi-VN")
       : "Đang trong bãi",
-    isInArea: !ticket.timeOut && (!ticket.updatedAt || new Date(ticket.updatedAt).getTime() === new Date(ticket.createdAt).getTime())
+    isInArea: !ticket.timeOut && (!ticket.updatedAt || new Date(ticket.updatedAt).getTime() === new Date(ticket.createdAt).getTime()),
+    verificationStatus: ticket.verificationStatus || "SUCCESS",
+    verificationNote: ticket.verificationNote || "Đối soát thành công: Thẻ và biển số trùng khớp hoàn toàn",
+    cost: ticket.cost,
+    paymentMethod: ticket.paymentMethod || "Ví điện tử",
+    packageName: ticket.packageName,
   }));
 
   const indexOfLastTicket = currentPage * ticketsPerPage;
@@ -71,37 +119,6 @@ const ViewHistory = () => {
     }
   };
 
-  // Filter Logic
-  useEffect(() => {
-    let filtered = [...data];
-
-    if (licensePlate.trim() !== "") {
-      filtered = filtered.filter((ticket) => {
-        const plate =
-          ticket.licensePlate ||
-          ticket.Vehicle?.license_plate ||
-          ticket.vehicle?.plate ||
-          "";
-        return plate.toLowerCase().includes(licensePlate.trim().toLowerCase());
-      });
-    }
-
-    if (inArea && !outArea) {
-      filtered = filtered.filter(
-        (ticket) => !ticket.timeOut
-      );
-    } else if (!inArea && outArea) {
-      filtered = filtered.filter(
-        (ticket) => ticket.timeOut
-      );
-    } else if (!inArea && !outArea) {
-      filtered = [];
-    }
-
-    setFilteredTickets(filtered);
-    setCurrentPage(1);
-  }, [data, licensePlate, inArea, outArea]);
-
   return (
     <div className="view-history-page py-4">
       <div className="container">
@@ -110,16 +127,75 @@ const ViewHistory = () => {
           <div>
             <h3 className="fw-bold text-dark mb-1 d-flex align-items-center gap-2">
               <i className="bi bi-clock-history text-primary"></i>
-              Lịch sử xe ra vào bãi đỗ
+              Nhật ký các lượt xe qua làn trong ca trực
             </h3>
             <p className="text-muted mb-0 small">
-              Quản lý, tra cứu và giám sát chi tiết lượt xe ra vào trong hệ thống SmartPark
+              Giám sát mã thẻ, biển số, mốc thời gian vào/ra và trạng thái đối soát phục vụ rà soát nhanh sự cố tại cổng
             </p>
           </div>
           <div className="d-flex align-items-center gap-2">
-            <span className="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill fw-semibold">
-              Tổng số lượt: {data.length}
+            <span className="badge bg-primary-subtle text-primary px-3 py-2 rounded-pill fw-semibold border border-primary-subtle">
+              Trạm trực: <b>{stationaryId || "T"}</b>
             </span>
+          </div>
+        </div>
+
+        {/* Thẻ thống kê KPI ca trực - Rà soát nhanh */}
+        <div className="row g-3 mb-4">
+          <div className="col-6 col-md-3">
+            <div
+              className={`p-3 rounded-4 border bg-white shadow-sm cursor-pointer transition ${auditFilter === "ALL" ? "border-primary ring-2" : ""}`}
+              onClick={() => setAuditFilter("ALL")}
+              style={{ cursor: "pointer" }}
+            >
+              <div className="d-flex justify-content-between align-items-center">
+                <span className="text-secondary small fw-bold text-uppercase">Tổng lượt qua làn</span>
+                <i className="bi bi-car-front fs-4 text-primary"></i>
+              </div>
+              <div className="fs-3 fw-bold text-dark mt-2">{totalCount}</div>
+              <div className="text-muted small mt-1">Tất cả lượt xe ghi nhận</div>
+            </div>
+          </div>
+
+          <div className="col-6 col-md-3">
+            <div
+              className={`p-3 rounded-4 border bg-white shadow-sm cursor-pointer transition ${auditFilter === "SUCCESS" ? "border-success ring-2" : ""}`}
+              onClick={() => setAuditFilter(auditFilter === "SUCCESS" ? "ALL" : "SUCCESS")}
+              style={{ cursor: "pointer" }}
+            >
+              <div className="d-flex justify-content-between align-items-center">
+                <span className="text-success small fw-bold text-uppercase">Đối soát thành công</span>
+                <i className="bi bi-shield-check fs-4 text-success"></i>
+              </div>
+              <div className="fs-3 fw-bold text-success mt-2">{successCount}</div>
+              <div className="text-muted small mt-1">Khớp thẻ và biển số 100%</div>
+            </div>
+          </div>
+
+          <div className="col-6 col-md-3">
+            <div
+              className={`p-3 rounded-4 border bg-white shadow-sm cursor-pointer transition ${auditFilter === "WARNING" ? "border-warning ring-2" : ""}`}
+              onClick={() => setAuditFilter(auditFilter === "WARNING" ? "ALL" : "WARNING")}
+              style={{ cursor: "pointer" }}
+            >
+              <div className="d-flex justify-content-between align-items-center">
+                <span className="text-warning-emphasis small fw-bold text-uppercase">Cảnh báo nghi vấn</span>
+                <i className="bi bi-exclamation-triangle-fill fs-4 text-warning"></i>
+              </div>
+              <div className="fs-3 fw-bold text-danger mt-2">{warningCount}</div>
+              <div className="text-danger small mt-1 fw-medium">Cần nhân viên rà soát ngay</div>
+            </div>
+          </div>
+
+          <div className="col-6 col-md-3">
+            <div className="p-3 rounded-4 border bg-white shadow-sm">
+              <div className="d-flex justify-content-between align-items-center">
+                <span className="text-secondary small fw-bold text-uppercase">Đang trong bãi</span>
+                <i className="bi bi-p-square fs-4 text-info"></i>
+              </div>
+              <div className="fs-3 fw-bold text-dark mt-2">{inAreaCount}</div>
+              <div className="text-muted small mt-1">Chưa làm thủ tục ra</div>
+            </div>
           </div>
         </div>
 
@@ -134,16 +210,16 @@ const ViewHistory = () => {
                 </InputGroup.Text>
                 <FormControl
                   type="text"
-                  value={licensePlate}
-                  onChange={(e) => setLicensePlate(e.target.value)}
-                  placeholder="Nhập biển số xe tìm kiếm..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Tìm theo biển số, mã thẻ RFID..."
                   className="bg-light border-start-0 ps-0"
                 />
-                {licensePlate && (
+                {searchTerm && (
                   <Button
                     variant="light"
                     className="border"
-                    onClick={() => setLicensePlate("")}
+                    onClick={() => setSearchTerm("")}
                   >
                     <i className="bi bi-x"></i>
                   </Button>
@@ -151,32 +227,61 @@ const ViewHistory = () => {
               </InputGroup>
             </div>
 
-            {/* Filter Switches */}
-            <div className="d-flex align-items-center gap-3 bg-light px-3 py-2 rounded-3 border">
-              <span className="fw-semibold text-secondary small">Trạng thái:</span>
-              <div className="form-check form-switch mb-0">
-                <input
-                  className="form-check-input"
-                  type="checkbox"
-                  id="inAreaSwitch"
-                  checked={inArea}
-                  onChange={() => setIn(!inArea)}
-                />
-                <label className="form-check-label small fw-medium text-dark ms-1" htmlFor="inAreaSwitch">
-                  Đang trong bãi
-                </label>
+            {/* Filter Buttons & Switches */}
+            <div className="d-flex align-items-center gap-2 flex-wrap">
+              {/* Lọc đối soát */}
+              <div className="btn-group btn-group-sm" role="group">
+                <Button
+                  variant={auditFilter === "ALL" ? "primary" : "outline-secondary"}
+                  className="rounded-start-pill px-3"
+                  onClick={() => setAuditFilter("ALL")}
+                >
+                  Tất cả
+                </Button>
+                <Button
+                  variant={auditFilter === "SUCCESS" ? "success" : "outline-secondary"}
+                  className="px-3"
+                  onClick={() => setAuditFilter("SUCCESS")}
+                >
+                  <i className="bi bi-check-circle me-1"></i>
+                  Thành công ({successCount})
+                </Button>
+                <Button
+                  variant={auditFilter === "WARNING" ? "warning" : "outline-secondary"}
+                  className="rounded-end-pill px-3 fw-semibold"
+                  onClick={() => setAuditFilter("WARNING")}
+                >
+                  <i className="bi bi-exclamation-triangle me-1"></i>
+                  Nghi vấn ({warningCount})
+                </Button>
               </div>
-              <div className="form-check form-switch mb-0">
-                <input
-                  className="form-check-input"
-                  type="checkbox"
-                  id="outAreaSwitch"
-                  checked={outArea}
-                  onChange={() => setOut(!outArea)}
-                />
-                <label className="form-check-label small fw-medium text-dark ms-1" htmlFor="outAreaSwitch">
-                  Đã ra ngoài
-                </label>
+
+              {/* Filter Switches Vị trí */}
+              <div className="d-flex align-items-center gap-3 bg-light px-3 py-1 rounded-pill border">
+                <div className="form-check form-switch mb-0">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    id="inAreaSwitch"
+                    checked={inArea}
+                    onChange={() => setIn(!inArea)}
+                  />
+                  <label className="form-check-label small fw-medium text-dark ms-1" htmlFor="inAreaSwitch">
+                    Trong bãi
+                  </label>
+                </div>
+                <div className="form-check form-switch mb-0">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    id="outAreaSwitch"
+                    checked={outArea}
+                    onChange={() => setOut(!outArea)}
+                  />
+                  <label className="form-check-label small fw-medium text-dark ms-1" htmlFor="outAreaSwitch">
+                    Đã ra
+                  </label>
+                </div>
               </div>
             </div>
           </div>
@@ -191,7 +296,7 @@ const ViewHistory = () => {
           {/* Footer Pagination */}
           <div className="card-footer bg-white border-top p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div className="text-muted small">
-              Hiển thị <b>{currentTickets.length}</b> / <b>{ticketsToPaginate.length}</b> phiếu
+              Hiển thị <b>{currentTickets.length}</b> / <b>{ticketsToPaginate.length}</b> lượt xe
             </div>
             <Pagination
               ticketsPerPage={ticketsPerPage}

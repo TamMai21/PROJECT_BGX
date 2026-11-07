@@ -1,11 +1,22 @@
 import axios from "axios";
+import { Platform } from 'react-native';
 import Toast from 'react-native-toast-message';
 import { API_URL } from '@env';
 import { expireAuthSession } from '../utils/authSession';
 import { API_V2_MEDIA_TYPE, toApiResponse } from '../dto/apiResponse';
 
+const resolveBaseURL = () => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return 'http://localhost:1000';
+    }
+  }
+  return API_URL || 'http://192.168.1.133:1000';
+};
+
 const instance = axios.create({
-  baseURL: API_URL || 'https://smartpark.cellvany.id.vn',
+  baseURL: resolveBaseURL(),
   timeout: 8000,
   withCredentials: true,
   headers: { Accept: API_V2_MEDIA_TYPE },

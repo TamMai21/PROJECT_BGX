@@ -6,6 +6,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
@@ -21,13 +22,13 @@ import { createSupportTicket, sendChatMessage } from '../services/chatServices';
 const initialMessage = {
   id: 'welcome',
   role: 'assistant',
-  content: 'Xin chào! Mình có thể giúp bạn tra cứu ví, phương tiện, lịch sử gửi xe, gói thành viên và chỗ trống tại các bãi.',
+  content: 'Xin chào! Mình có thể giúp bạn tra cứu ví, thẻ RFID, phương tiện, lịch sử gửi xe, gói thành viên và chỗ trống tại các bãi.',
 };
 
 const quickQuestions = [
   'Tôi còn bao nhiêu tiền?',
   'Xe tôi ở đâu?',
-  'Bãi nào còn chỗ?',
+  'Thẻ RFID của tôi là gì?',
   'Tôi có dùng gói nào không?',
 ];
 
@@ -36,21 +37,104 @@ const makeId = (prefix) => `${prefix}-${Date.now()}-${Math.random().toString(36)
 
 const ChatCard = ({ card }) => {
   if (!card) return null;
-  let detail = '';
 
-  if (card.type === 'wallet') detail = `${formatMoney(card.balance)} · ${card.status || 'Chưa rõ'}`;
-  else if (card.type === 'vehicle') detail = `${card.subtitle || 'Phương tiện'} · ${card.inStation ? `Đang ở ${card.inStation}` : 'Không ở trong bãi'}`;
-  else if (card.type === 'parking_lot') detail = `${Number(card.capacity || 0).toLocaleString('vi-VN')} chỗ trống · ${card.status || 'Chưa rõ'}`;
-  else if (card.type === 'membership') detail = `${card.status || 'Chưa rõ'}${card.expiresAt ? ` · Hết hạn ${new Date(card.expiresAt).toLocaleDateString('vi-VN')}` : ''}`;
-  else if (card.type === 'support_ticket') detail = `${card.category || 'Hỗ trợ'} · ${card.status || 'Đã tạo'}`;
-  else if (card.type === 'transactions' || card.type === 'parking_history') detail = `${card.items?.length || 0} bản ghi`;
-  else if (card.type === 'incident') detail = `Nhóm sự cố: ${card.category || 'Khác'}`;
-  else return null;
+  let iconName = 'info';
+  let iconBg = '#E3F2FD';
+  let iconColor = '#1565C0';
+  let title = card.title || card.ticketCode || 'Thông tin';
+  let highlightValue = '';
+  let subText = '';
+
+  if (card.type === 'wallet') {
+    iconName = 'account-balance-wallet';
+    iconBg = '#E8F5E9';
+    iconColor = '#2E7D32';
+    title = 'Ví điện tử IUH Parking Pay';
+    highlightValue = formatMoney(card.balance);
+    subText = `Trạng thái: ${card.status === 'ACTIVE' || card.status === 'hoạt động' ? 'Đang hoạt động' : (card.status || 'Hoạt động')}`;
+  } else if (card.type === 'vehicle') {
+    iconName = 'two-wheeler';
+    iconBg = '#E3F2FD';
+    iconColor = '#1565C0';
+    title = card.title || `Biển số: ${card.licensePlate || 'Xe đã đăng ký'}`;
+    highlightValue = card.subtitle || 'Xe máy sinh viên';
+    subText = card.inStation ? `📍 Đang đỗ tại: ${card.inStation}` : '⚪ Hiện không ở trong bãi';
+  } else if (card.type === 'parking_lot') {
+    iconName = 'local-parking';
+    iconBg = '#FFF3E0';
+    iconColor = '#F57C00';
+    title = card.title || 'Bãi đỗ xe';
+    highlightValue = `${Number(card.capacity || 0).toLocaleString('vi-VN')} chỗ trống`;
+    subText = `Khu vực: ${card.status || 'Đang mở cửa'}`;
+  } else if (card.type === 'membership') {
+    iconName = 'card-membership';
+    iconBg = '#F3E5F5';
+    iconColor = '#7B1FA2';
+    title = card.title || 'Gói vé tháng thành viên';
+    highlightValue = card.status || 'Đang áp dụng';
+    subText = card.expiresAt ? `Hết hạn: ${new Date(card.expiresAt).toLocaleDateString('vi-VN')}` : '';
+  } else if (card.type === 'rfid') {
+    iconName = 'nfc';
+    iconBg = '#E8F5E9';
+    iconColor = '#2E7D32';
+    title = 'Thẻ giữ xe RFID thông minh';
+    highlightValue = `Mã thẻ: ${card.rfidCard || 'F464DE00'}`;
+    subText = `Chủ thẻ: ${card.owner || ''} • Trạng thái: ${card.status || 'Hoạt động'}`;
+  } else if (card.type === 'support_ticket') {
+    const formatSupportCategory = (cat) => {
+      switch (cat) {
+        case 'RFID': return 'Lỗi quét thẻ RFID / Barrier';
+        case 'PLATE_RECOGNITION': return 'Lỗi Camera nhận diện biển số';
+        case 'EWALLET': return 'Khiếu nại cước phí / Ví điện tử';
+        case 'PARKING_HISTORY': return 'Lỗi phiên gửi xe';
+        case 'VEHICLE': return 'Sự cố đăng ký phương tiện';
+        default: return cat || 'Sự cố kỹ thuật';
+      }
+    };
+    iconName = 'confirmation-number';
+    iconBg = '#E8F5E9';
+    iconColor = '#2E7D32';
+    title = `Phiếu hỗ trợ kỹ thuật #${card.ticketCode || 'Mới'}`;
+    highlightValue = formatSupportCategory(card.category);
+    subText = `Trạng thái: ${card.status || 'Đã tiếp nhận'} · Đã gửi tới Ban Quản trị`;
+  } else if (card.type === 'transactions' || card.type === 'parking_history') {
+    iconName = 'history';
+    iconBg = '#E0F7FA';
+    iconColor = '#00838F';
+    title = card.title || 'Lịch sử lượt gửi xe';
+    highlightValue = `${card.items?.length || 0} bản ghi gần nhất`;
+    subText = 'Dữ liệu đồng bộ trực tiếp từ trạm kiểm soát';
+  } else if (card.type === 'incident') {
+    const formatSupportCategory = (cat) => {
+      switch (cat) {
+        case 'RFID': return 'Lỗi quét thẻ RFID / Barrier';
+        case 'PLATE_RECOGNITION': return 'Lỗi Camera nhận diện biển số';
+        case 'EWALLET': return 'Khiếu nại cước phí / Ví điện tử';
+        case 'PARKING_HISTORY': return 'Lỗi phiên gửi xe';
+        case 'VEHICLE': return 'Sự cố đăng ký phương tiện';
+        default: return cat || 'Sự cố kỹ thuật';
+      }
+    };
+    iconName = 'report-problem';
+    iconBg = '#FFEBEE';
+    iconColor = '#C62828';
+    title = card.title || 'Sự cố ghi nhận';
+    highlightValue = formatSupportCategory(card.category);
+    subText = 'Bấm xác nhận bên dưới để gửi phiếu đến Quản trị viên';
+  } else {
+    return null;
+  }
 
   return (
-    <View style={[styles.card, card.type === 'support_ticket' && styles.successCard]}>
-      <Text style={styles.cardTitle}>{card.title || card.ticketCode || 'Thông tin'}</Text>
-      <Text style={styles.cardDetail}>{detail}</Text>
+    <View style={styles.richCard}>
+      <View style={[styles.richCardIconBox, { backgroundColor: iconBg }]}>
+        <MaterialIcons name={iconName} size={22} color={iconColor} />
+      </View>
+      <View style={styles.richCardContent}>
+        <Text style={styles.richCardTitle} numberOfLines={1}>{title}</Text>
+        {!!highlightValue && <Text style={styles.richCardHighlight}>{highlightValue}</Text>}
+        {!!subText && <Text style={styles.richCardSubText} numberOfLines={2}>{subText}</Text>}
+      </View>
     </View>
   );
 };
@@ -165,9 +249,17 @@ const AIChatScreen = ({ navigation }) => {
       return;
     }
     if (action.type === 'create_support_ticket') {
+      const confirmDesc = action.payload?.description || 'Bạn muốn gửi yêu cầu hỗ trợ này?';
+      if (Platform.OS === 'web') {
+        if (typeof window !== 'undefined' && window.confirm && !window.confirm(confirmDesc)) {
+          return;
+        }
+        createTicket(action, actionKey);
+        return;
+      }
       Alert.alert(
         'Xác nhận tạo phiếu',
-        action.payload?.description || 'Bạn muốn gửi yêu cầu hỗ trợ này?',
+        confirmDesc,
         [
           { text: 'Hủy', style: 'cancel' },
           { text: 'Tạo phiếu', onPress: () => createTicket(action, actionKey) },
@@ -176,17 +268,36 @@ const AIChatScreen = ({ navigation }) => {
     }
   };
 
+  const doClearConversation = async () => {
+    setMessages([initialMessage]);
+    setCompletedActions([]);
+    if (storageKey) {
+      try {
+        await AsyncStorage.removeItem(storageKey);
+      } catch (err) {
+        console.error('Lỗi xóa lịch sử chat:', err);
+      }
+    }
+  };
+
   const clearConversation = () => {
+    if (Platform.OS === 'web') {
+      if (typeof window !== 'undefined' && window.confirm) {
+        if (window.confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử trò chuyện này không?')) {
+          doClearConversation();
+        }
+      } else {
+        doClearConversation();
+      }
+      return;
+    }
+
     Alert.alert('Xóa lịch sử chat?', 'Cuộc trò chuyện trên thiết bị này sẽ bị xóa.', [
       { text: 'Hủy', style: 'cancel' },
       {
         text: 'Xóa',
         style: 'destructive',
-        onPress: async () => {
-          setMessages([initialMessage]);
-          setCompletedActions([]);
-          if (storageKey) await AsyncStorage.removeItem(storageKey);
-        },
+        onPress: doClearConversation,
       },
     ]);
   };
@@ -225,6 +336,8 @@ const AIChatScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
+
       <View style={styles.header}>
         <TouchableOpacity style={styles.headerButton} onPress={() => navigation.goBack()} accessibilityLabel="Đóng trợ lý">
           <MaterialIcons name="arrow-back-ios-new" size={22} color="#FFFFFF" />
@@ -269,27 +382,30 @@ const AIChatScreen = ({ navigation }) => {
           </View>
         )}
 
-        <View style={styles.inputArea}>
-          <TextInput
-            style={styles.input}
-            value={input}
-            onChangeText={setInput}
-            placeholder="Nhập câu hỏi..."
-            placeholderTextColor="#90A4AE"
-            multiline
-            maxLength={2000}
-            editable={!isSending}
-          />
-          <TouchableOpacity
-            style={[styles.sendButton, (!input.trim() || isSending) && styles.disabledButton]}
-            disabled={!input.trim() || isSending}
-            onPress={() => sendMessage(input)}
-            accessibilityLabel="Gửi câu hỏi"
-          >
-            <MaterialIcons name="send" size={22} color="#FFFFFF" />
-          </TouchableOpacity>
+        <View style={styles.bottomBar}>
+          <View style={styles.inputArea}>
+            <TextInput
+              style={styles.input}
+              value={input}
+              onChangeText={setInput}
+              placeholder="Nhập câu hỏi..."
+              placeholderTextColor="#90A4AE"
+              multiline
+              numberOfLines={1}
+              maxLength={2000}
+              editable={!isSending}
+            />
+            <TouchableOpacity
+              style={[styles.sendButton, (!input.trim() || isSending) && styles.disabledButton]}
+              disabled={!input.trim() || isSending}
+              onPress={() => sendMessage(input)}
+              accessibilityLabel="Gửi câu hỏi"
+            >
+              <MaterialIcons name="send" size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.disclaimer}>Trợ lý chỉ tra cứu và hướng dẫn, không tự thực hiện giao dịch.</Text>
         </View>
-        <Text style={styles.disclaimer}>Trợ lý chỉ tra cứu và hướng dẫn, không tự thực hiện giao dịch.</Text>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -298,7 +414,7 @@ const AIChatScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: '#1565C0' },
   container: { flex: 1, backgroundColor: '#F4F7FB' },
-  header: { minHeight: 64, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#1565C0' },
+  header: { paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#1565C0' },
   headerIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 6 },
   headerButton: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
   botIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
@@ -312,7 +428,49 @@ const styles = StyleSheet.create({
   userBubble: { backgroundColor: '#078ACB', borderBottomRightRadius: 4 },
   messageText: { color: '#263238', fontSize: 15, lineHeight: 22 },
   userText: { color: '#FFFFFF' },
-  cards: { marginTop: 7, gap: 7, width: '100%' },
+  cards: { marginTop: 8, gap: 8, width: '100%' },
+  richCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E3F2FD',
+    borderRadius: 14,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  richCardIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  richCardContent: {
+    flex: 1,
+  },
+  richCardTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#37474F',
+    marginBottom: 2,
+  },
+  richCardHighlight: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: '#1565C0',
+    marginBottom: 2,
+  },
+  richCardSubText: {
+    fontSize: 12,
+    color: '#607D8B',
+    lineHeight: 16,
+  },
   card: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#BBDEFB', borderRadius: 12, padding: 12 },
   successCard: { borderColor: '#A5D6A7', backgroundColor: '#F1F8E9' },
   cardTitle: { fontSize: 14, fontWeight: '700', color: '#1565C0', marginBottom: 4 },
@@ -326,11 +484,53 @@ const styles = StyleSheet.create({
   suggestions: { paddingHorizontal: 12, paddingBottom: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
   suggestion: { borderRadius: 18, borderWidth: 1, borderColor: '#90CAF9', backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 8 },
   suggestionText: { color: '#1565C0', fontSize: 12, fontWeight: '600' },
-  inputArea: { flexDirection: 'row', alignItems: 'flex-end', gap: 9, paddingHorizontal: 12, paddingTop: 9, paddingBottom: 7, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E0E0E0' },
-  input: { flex: 1, minHeight: 44, maxHeight: 110, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 22, borderWidth: 1, borderColor: '#CFD8DC', color: '#263238', backgroundColor: '#FAFAFA', fontSize: 15 },
-  sendButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#078ACB' },
+  bottomBar: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E0E0E0',
+    paddingBottom: Platform.OS === 'ios' ? 10 : 4,
+  },
+  inputArea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 4,
+    backgroundColor: '#FFFFFF',
+  },
+  input: {
+    flex: 1,
+    minHeight: 40,
+    maxHeight: 96,
+    paddingHorizontal: 14,
+    paddingVertical: Platform.OS === 'web' ? 8 : 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#CFD8DC',
+    color: '#263238',
+    backgroundColor: '#FAFAFA',
+    fontSize: 14.5,
+    lineHeight: 20,
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : {}),
+  },
+  sendButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#078ACB',
+  },
   disabledButton: { opacity: 0.45 },
-  disclaimer: { backgroundColor: '#FFFFFF', color: '#78909C', fontSize: 10, textAlign: 'center', paddingBottom: 7 },
+  disclaimer: {
+    backgroundColor: '#FFFFFF',
+    color: '#78909C',
+    fontSize: 10.5,
+    textAlign: 'center',
+    paddingTop: 2,
+    paddingBottom: 4,
+  },
 });
 
 export default AIChatScreen;

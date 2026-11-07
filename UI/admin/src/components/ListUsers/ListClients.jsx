@@ -183,123 +183,98 @@ const ListClients = (props) => {
     };
 
     const isEmptyInputEdit = () => {
-        setValidInputEdit(validInputEditDefault)
-        let field = ['userCode', 'name', 'phoneNumber', 'email', 'gender', 'dateOfBirth', 'address', 'password', 'repassword',]
+        setValidInputEdit(validInputEditDefault);
+        let field = ['userCode', 'name', 'phoneNumber', 'email', 'gender'];
         let check = true;
         for (let i = 0; i < field.length; i++) {
             if (!userDataEdit[field[i]]) {
-                let _validInputEdit = _.cloneDeep(validInputEditDefault)
-                _validInputEdit[field[i]] = false
-                setValidInputEdit(_validInputEdit)
-                toast.error(`${field[i]} is empty.`)
+                let _validInputEdit = _.cloneDeep(validInputEditDefault);
+                _validInputEdit[field[i]] = false;
+                setValidInputEdit(_validInputEdit);
+                toast.error(`Vui lòng nhập: ${field[i]}`);
                 check = false;
                 break;
             }
         }
         return check;
-    }
+    };
 
     let isAldult = (birthDateString) => {
-        // Chuyển chuỗi ngày thành đối tượng Date
+        if (!birthDateString) return true;
         const birthDate = new Date(birthDateString);
-
-        // Lấy ngày hiện tại
+        if (isNaN(birthDate.getTime())) return true;
         const today = new Date();
-
-        // Lấy năm, tháng, ngày từ ngày sinh
-        const birthYear = birthDate.getFullYear();
-        const birthMonth = birthDate.getMonth();
-        const birthDay = birthDate.getDate();
-
-        // Tính tuổi
-        let age = today.getFullYear() - birthYear;
-
-        // Kiểm tra xem đã qua sinh nhật năm nay chưa
-        const hasHadBirthdayThisYear = today.getMonth() > birthMonth ||
-            (today.getMonth() === birthMonth && today.getDate() >= birthDay);
-
-        // Nếu chưa qua sinh nhật năm nay thì giảm tuổi đi 1
-        if (!hasHadBirthdayThisYear) {
+        let age = today.getFullYear() - birthDate.getFullYear();
+        const m = today.getMonth() - birthDate.getMonth();
+        if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
             age--;
         }
-
-        // Kiểm tra tuổi có đủ 18 không
         return age >= 18;
-    }
-
+    };
 
     let isValidValueEdit = () => {
-        const regexCode = /^\d{8}$/
-        // const regexFullName = 
-        const regexPhone = /^0\d{9}$/
-        const regexEmail = /^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~.-]{5,16}@gmail\.com$/;
-        const regexPwd = /^[\s\S]{7,16}$/;
+        const regexPhone = /^0\d{9,10}$/;
+        const regexEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const regexPwd = /^[\s\S]{6,20}$/;
 
-        if (regexCode.test(userDataEdit['userCode']) === false) {
-            toast.error('Mã không hợp lệ.')
-            setValidInputEdit({ ...validInputEditDefault, userCode: false })
+        if (!userDataEdit['userCode']?.trim()) {
+            toast.error('Mã người dùng không hợp lệ.');
+            setValidInputEdit({ ...validInputEditDefault, userCode: false });
             return false;
         } else {
-            setValidInputEdit({ ...validInputEditDefault, userCode: true })
+            setValidInputEdit(prev => ({ ...prev, userCode: true }));
         }
 
-        if (regexPhone.test(userDataEdit['phoneNumber']) === false) {
-            toast.error('Số điện thoại không hợp lệ.')
-            setValidInputEdit({ ...validInputEditDefault, phoneNumber: false })
+        if (userDataEdit['phoneNumber'] && !regexPhone.test(userDataEdit['phoneNumber'])) {
+            toast.error('Số điện thoại không hợp lệ (10 chữ số).');
+            setValidInputEdit({ ...validInputEditDefault, phoneNumber: false });
             return false;
         } else {
-            setValidInputEdit({ ...validInputEditDefault, phoneNumber: true })
+            setValidInputEdit(prev => ({ ...prev, phoneNumber: true }));
         }
 
-
-        if (regexEmail.test(userDataEdit['email']) === false) {
-            toast.error('Email không hợp lệ.')
-            setValidInputEdit({ ...validInputEditDefault, email: false })
+        if (userDataEdit['email'] && !regexEmail.test(userDataEdit['email'])) {
+            toast.error('Email không hợp lệ.');
+            setValidInputEdit({ ...validInputEditDefault, email: false });
             return false;
         } else {
-            setValidInputEdit({ ...validInputEditDefault, email: true })
+            setValidInputEdit(prev => ({ ...prev, email: true }));
         }
 
-
-
-        if (userDataEdit['gender'] === '') {
-            toast.error('Không được bỏ trống')
-            setValidInputEdit({ ...validInputEditDefault, gender: false })
-            return false
-        } else {
-            setValidInputEdit({ ...validInputEditDefault, gender: true })
-        }
-
-
-        if (!isAldult(userDataEdit['dateOfBirth'])) {
-            toast.error('Bạn phải đủ 18 tuổi trở lên để sử dụng dịch vụ này.')
-            setValidInputEdit({ ...validInputEditDefault, dateOfBirth: false })
-            return false
-        } else {
-            setValidInputEdit({ ...validInputEditDefault, dateOfBirth: true })
-        }
-
-
-        if (regexPwd.test(userDataEdit['password']) === false) {
-            toast.error('Mật khẩu không hợp lệ.')
-            setValidInputEdit({ ...validInputEditDefault, password: false })
+        if (!userDataEdit['gender']) {
+            toast.error('Vui lòng chọn giới tính.');
+            setValidInputEdit({ ...validInputEditDefault, gender: false });
             return false;
         } else {
-            setValidInputEdit({ ...validInputEditDefault, password: true })
+            setValidInputEdit(prev => ({ ...prev, gender: true }));
         }
 
-
-        if (userDataEdit['password'] !== userDataEdit['repassword']) {
-            toast.error('Mật khẩu không khớp.')
-            setValidInputEdit({ ...validInputEditDefault, password: false, repassword: false })
+        if (userDataEdit['dateOfBirth'] && !isAldult(userDataEdit['dateOfBirth'])) {
+            toast.error('Người dùng phải từ đủ 18 tuổi.');
+            setValidInputEdit({ ...validInputEditDefault, dateOfBirth: false });
             return false;
         } else {
-            setValidInputEdit({ ...validInputEditDefault, password: true, repassword: true })
+            setValidInputEdit(prev => ({ ...prev, dateOfBirth: true }));
         }
 
+        if (userDataEdit['password']) {
+            if (!regexPwd.test(userDataEdit['password'])) {
+                toast.error('Mật khẩu mới phải từ 6 đến 20 ký tự.');
+                setValidInputEdit({ ...validInputEditDefault, password: false });
+                return false;
+            }
+            if (userDataEdit['password'] !== userDataEdit['repassword']) {
+                toast.error('Mật khẩu xác nhận không khớp.');
+                setValidInputEdit({ ...validInputEditDefault, repassword: false });
+                return false;
+            }
+        }
 
         return true;
-    }
+    };
+
+
+
 
 
 
@@ -557,6 +532,35 @@ const ListClients = (props) => {
         setShowConfirmdelete(true)
     }
 
+    const handleShowEditDirect = async (item) => {
+        let dataDetailModal = await fetchDataUser(item.userCode)
+        const target = dataDetailModal || item || {}
+        let bDateStr = ''
+        if (target.dateOfBirth) {
+            try {
+                bDateStr = convertMongoDateToInputDate(new Date(target.dateOfBirth))
+            } catch {
+                bDateStr = ''
+            }
+        }
+        const initialData = {
+            userCode: target.userCode || '',
+            name: target.name || target.fullName || target.userDetail?.name || '',
+            phoneNumber: target.phoneNumber || target.userDetail?.phoneNumber || '',
+            email: target.email || target.userDetail?.email || '',
+            gender: (target.gender === true || target.userDetail?.gender === true || target.gender === 'Nam') ? 'Nam' : 'Nữ',
+            dateOfBirth: bDateStr,
+            address: target.address || target.userDetail?.address || '',
+            password: '',
+            repassword: '',
+            faceImage: target.faceImage || null,
+        }
+        setDataBeforeEdit(target)
+        setUserDataEdit(initialData)
+        setIsSaveEditDisabled(false)
+        setShowEditModal(true)
+    }
+
     useEffect(() => {
         fetchListUsers()
         console.log('admin info: ', admin);
@@ -729,7 +733,14 @@ const ListClients = (props) => {
                                                 </span>
                                             </td>
                                             <td>
-                                                <div className="action-buttons d-flex gap-1">
+                                                <div className="action-buttons d-flex gap-2">
+                                                    <button
+                                                        className="btn btn-sm btn-light border text-primary rounded-2 p-1.5"
+                                                        onClick={() => handleShowEditDirect(item)}
+                                                        title="Chỉnh sửa thông tin"
+                                                    >
+                                                        <i className="bi bi-pencil-square"></i>
+                                                    </button>
                                                     <button
                                                         className="btn btn-sm btn-light border text-success rounded-2 p-1.5"
                                                         onClick={() => handleShowDetailModal(item)}
@@ -943,9 +954,32 @@ const ListClients = (props) => {
                         variant="primary"
                         className="rounded-2 px-4 fw-bold shadow-sm"
                         onClick={() => {
+                            const target = dataDetail || {};
+                            let bDateStr = '';
+                            if (target.dateOfBirth) {
+                                try {
+                                    bDateStr = convertMongoDateToInputDate(new Date(target.dateOfBirth));
+                                } catch {
+                                    bDateStr = '';
+                                }
+                            }
+                            const initialData = {
+                                userCode: target.userCode || '',
+                                name: target.name || target.fullName || target.userDetail?.name || '',
+                                phoneNumber: target.phoneNumber || target.userDetail?.phoneNumber || '',
+                                email: target.email || target.userDetail?.email || '',
+                                gender: (target.gender === true || target.userDetail?.gender === true || target.gender === 'Nam') ? 'Nam' : 'Nữ',
+                                dateOfBirth: bDateStr,
+                                address: target.address || target.userDetail?.address || '',
+                                password: '',
+                                repassword: '',
+                                faceImage: target.faceImage || null,
+                            };
+                            setDataBeforeEdit(target);
+                            setUserDataEdit(initialData);
+                            setIsSaveEditDisabled(false);
                             setShowEditModal(true);
                             setShowDetailModal(false);
-                            setDataBeforeEdit(dataDetail);
                         }}
                     >
                         <i className="bi bi-pencil-square me-1"></i> Chỉnh sửa thông tin
@@ -956,121 +990,180 @@ const ListClients = (props) => {
             {/* Edit user info */}
             <Modal
                 size="xl"
-                show={showEditModal && dataDetail}
-                onHide={() => { setShowEditModal(false); setDataBeforeEdit({}) }}
-                aria-labelledby="example-modal-sizes-title-lg"
+                show={showEditModal && Boolean(dataDetail)}
+                onHide={() => { setShowEditModal(false); setDataBeforeEdit({}); }}
+                centered
             >
-                <Modal.Header closeButton>
-                    <Modal.Title id="example-modal-sizes-title-lg">
-                        Chỉnh sửa thông tin
+                <Modal.Header closeButton className="bg-light">
+                    <Modal.Title className="fw-bold fs-6 text-dark d-flex align-items-center gap-2">
+                        <i className="bi bi-pencil-square text-primary fs-5"></i>
+                        Chỉnh sửa thông tin người dùng
                     </Modal.Title>
                 </Modal.Header>
-                <Modal.Body>
-                    <div className='row'>
-                        <div className='col-6'>
-                            <div className="form-group">
-                                <Form.Label>Mã người dùng</Form.Label>
-                                <input type="text" defaultValue={dataBeforeEdit.userCode} className={validInputEdit.userCode === true ? 'form-control' : 'form-control is-invalid'} onChange={(event) => handleOnchangeInputEdit(event.target.value, 'userCode')} />
+                <Modal.Body className="p-4">
+                    <div className='row g-3'>
+                        <div className='col-md-6'>
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold">Mã người dùng</Form.Label>
+                                <input
+                                    type="text"
+                                    value={userDataEdit.userCode || ''}
+                                    readOnly
+                                    className="form-control bg-light font-monospace fw-bold"
+                                />
                             </div>
-                            <div className="form-group">
-                                <Form.Label>Họ tên</Form.Label>
-                                <input type="text" defaultValue={dataBeforeEdit.name} className={validInputEdit.name === true ? 'form-control' : 'form-control is-invalid'} onChange={(event) => handleOnchangeInputEdit(event.target.value, 'name')} />
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold">Họ tên người dùng</Form.Label>
+                                <input
+                                    type="text"
+                                    value={userDataEdit.name || ''}
+                                    className={validInputEdit.name === true ? 'form-control' : 'form-control is-invalid'}
+                                    onChange={(event) => handleOnchangeInputEdit(event.target.value, 'name')}
+                                    placeholder="Nhập họ tên"
+                                />
                             </div>
-                            <div className="form-group">
-                                <Form.Label>Số điện thoại</Form.Label>
-                                <input type="text" defaultValue={dataBeforeEdit.phoneNumber} className={validInputEdit.phoneNumber === true ? 'form-control' : 'form-control is-invalid'} onChange={(event) => handleOnchangeInputEdit(event.target.value, 'phoneNumber')} />
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold">Số điện thoại</Form.Label>
+                                <input
+                                    type="text"
+                                    value={userDataEdit.phoneNumber || ''}
+                                    className={validInputEdit.phoneNumber === true ? 'form-control' : 'form-control is-invalid'}
+                                    onChange={(event) => handleOnchangeInputEdit(event.target.value, 'phoneNumber')}
+                                    placeholder="Nhập số điện thoại"
+                                />
                             </div>
-                            <div className="form-group">
-                                <Form.Label>Email</Form.Label>
-                                <input type="email" defaultValue={dataBeforeEdit.email} className={validInputEdit.email === true ? 'form-control' : 'form-control is-invalid'} onChange={(event) => handleOnchangeInputEdit(event.target.value, 'email')} />
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold">Email liên hệ</Form.Label>
+                                <input
+                                    type="email"
+                                    value={userDataEdit.email || ''}
+                                    className={validInputEdit.email === true ? 'form-control' : 'form-control is-invalid'}
+                                    onChange={(event) => handleOnchangeInputEdit(event.target.value, 'email')}
+                                    placeholder="Nhập email"
+                                />
+                            </div>
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold d-block">Giới tính</Form.Label>
+                                <div className="pt-1">
+                                    <Form.Check
+                                        inline
+                                        type="radio"
+                                        id="edit-client-gender-nam"
+                                        name="gender"
+                                        value="Nam"
+                                        label="Nam"
+                                        checked={userDataEdit.gender === 'Nam' || userDataEdit.gender === true}
+                                        onChange={(event) => handleOnchangeInputEdit(event.target.value, "gender")}
+                                    />
+                                    <Form.Check
+                                        inline
+                                        type="radio"
+                                        id="edit-client-gender-nu"
+                                        name="gender"
+                                        value="Nữ"
+                                        label="Nữ"
+                                        checked={userDataEdit.gender === 'Nữ' || userDataEdit.gender === false}
+                                        onChange={(event) => handleOnchangeInputEdit(event.target.value, "gender")}
+                                    />
+                                </div>
+                                {!validInputEdit.gender && <span className='text-danger small fst-italic'>Hãy chọn giới tính.</span>}
                             </div>
                         </div>
-                        <div className='col-6'>
-                            <div className="form-group">
-                                <Form.Label style={{ marginRight: '15%' }}>Giới tính</Form.Label><br />
-                                <Form.Check // prettier-ignore
-                                    inline
-                                    type={'radio'}
-                                    // id={`default-${type}`}
-                                    name='gender'
-                                    value={'Nam'}
-                                    label={'Nam'}
-                                    checked={dataBeforeEdit.gender === true}
-                                    onClick={(event) => handleOnchangeInputEdit(event.target.value, "gender")}
+
+                        <div className='col-md-6'>
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold">Ngày sinh</Form.Label>
+                                <input
+                                    type="date"
+                                    value={userDataEdit.dateOfBirth || ''}
+                                    className={validInputEdit.dateOfBirth === true ? 'form-control' : 'form-control is-invalid'}
+                                    onChange={(event) => handleOnchangeInputEdit(event.target.value, 'dateOfBirth')}
                                 />
-                                <Form.Check // prettier-ignore
-                                    inline
-                                    type={'radio'}
-                                    // id={`default-${type}`}
-                                    name='gender'
-                                    value={'Nữ'}
-                                    label={'Nữ'}
-                                    checked={dataBeforeEdit.gender === false}
-                                    onClick={(event) => handleOnchangeInputEdit(event.target.value, "gender")}
+                            </div>
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold">Địa chỉ liên hệ</Form.Label>
+                                <input
+                                    type="text"
+                                    value={userDataEdit.address || ''}
+                                    className={validInputEdit.address === true ? 'form-control' : 'form-control is-invalid'}
+                                    onChange={(event) => handleOnchangeInputEdit(event.target.value, 'address')}
+                                    placeholder="Nhập địa chỉ"
                                 />
-                                <br />
-                                {validInputEdit.gender === true ? <></> : <span className='err' style={{ color: 'red', fontStyle: 'italic' }}>Hãy chọn giới tính.</span>}
-                                <br />
                             </div>
-                            <div className="form-group">
-                                <Form.Label>Ngày sinh: </Form.Label>
-                                <input type="date" defaultValue={convertMongoDateToInputDate(new Date(dataBeforeEdit.dateOfBirth))} className={validInputEdit.dateOfBirth === true ? 'form-control' : 'form-control is-invalid'} onChange={(event) => handleOnchangeInputEdit(event.target.value, 'dateOfBirth')} />
-                            </div>
-                            <div className="form-group">
-                                <Form.Label>Địa chỉ: </Form.Label>
-                                <input type="text" defaultValue={dataBeforeEdit.address} className={validInputEdit.address === true ? 'form-control' : 'form-control is-invalid'} onChange={(event) => handleOnchangeInputEdit(event.target.value, 'address')} />
-                            </div>
-                            <div className="form-group">
-                                <Form.Label>Mật khẩu: </Form.Label>
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold">Đổi mật khẩu (tùy chọn)</Form.Label>
                                 <div className='d-flex'>
-                                    <input type={showPassword ? 'text' : 'password'} className={validInputEdit.password === true ? 'form-control' : 'form-control is-invalid'} onChange={(event) => handleOnchangeInputEdit(event.target.value, 'password')} />
+                                    <input
+                                        type={showPassword ? 'text' : 'password'}
+                                        value={userDataEdit.password || ''}
+                                        placeholder="Để trống nếu không muốn đổi mật khẩu"
+                                        className={validInputEdit.password === true ? 'form-control' : 'form-control is-invalid'}
+                                        onChange={(event) => handleOnchangeInputEdit(event.target.value, 'password')}
+                                    />
                                     <Button
-                                        className="password-toggle-btn"
+                                        variant="outline-secondary"
+                                        className="password-toggle-btn ms-2"
                                         onClick={togglePasswordVisibility}
-                                        style={{ marginLeft: '8px', boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)', borderStyle: "solid" }}
                                     >
                                         {showPassword ? <FaEyeSlash /> : <FaEye />}
                                     </Button>
                                 </div>
                             </div>
-                            <div className="form-group">
-                                <Form.Label>Nhập lại mật khẩu: </Form.Label>
+                            <div className="form-group mb-3">
+                                <Form.Label className="small text-secondary fw-semibold">Xác nhận mật khẩu mới</Form.Label>
                                 <div className='d-flex'>
-                                    <input type={showRePassword ? 'text' : 'password'} className={validInputEdit.repassword === true ? 'form-control' : 'form-control is-invalid'} onChange={(event) => handleOnchangeInputEdit(event.target.value, 'repassword')} />
+                                    <input
+                                        type={showRePassword ? 'text' : 'password'}
+                                        value={userDataEdit.repassword || ''}
+                                        placeholder="Nhập lại mật khẩu mới nếu có đổi"
+                                        className={validInputEdit.repassword === true ? 'form-control' : 'form-control is-invalid'}
+                                        onChange={(event) => handleOnchangeInputEdit(event.target.value, 'repassword')}
+                                    />
                                     <Button
-                                        className="password-toggle-btn"
+                                        variant="outline-secondary"
+                                        className="password-toggle-btn ms-2"
                                         onClick={toggleRePasswordVisibility}
-                                        style={{ marginLeft: '8px', boxShadow: '0 2px 4px rgba(0, 0, 0, 0.1)', borderStyle: "solid" }}
                                     >
                                         {showRePassword ? <FaEyeSlash /> : <FaEye />}
                                     </Button>
                                 </div>
                             </div>
-                            <div className='form-group'>
-                                <Form.Label>Ảnh đại diện</Form.Label>
-                                <Col sm={9}>
-                                    <div style={{
-                                        width: '50%',
-                                        height: '240px',
-                                        border: 'solid',
-                                        overflow: 'hidden',
-                                        position: 'relative',
-                                        color: "black",
-                                    }}>
-                                        <Image src={dataBeforeEdit?.faceImage || faceImageEditShow} style={{ width: '100%', height: 'auto' }} alt="image" />
-                                    </div>
-                                </Col>
-                                <input type='file' defaultValue={dataBeforeEdit?.faceImage} onChange={(event) => handleOnchangeInputEdit(event.target.files[0], 'faceImage')}></input>
+                            <div className='form-group mb-3'>
+                                <Form.Label className="small text-secondary fw-semibold">Ảnh đại diện</Form.Label>
+                                <div className="mb-2" style={{
+                                    width: '140px',
+                                    height: '140px',
+                                    borderRadius: '10px',
+                                    border: '1px solid #cbd5e1',
+                                    overflow: 'hidden',
+                                    backgroundColor: '#f8fafc',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center'
+                                }}>
+                                    <Image
+                                        src={faceImageEditShow || dataBeforeEdit?.faceImage || faceImageDefault}
+                                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                        alt="Avatar"
+                                        onError={(e) => { e.target.src = faceImageDefault; }}
+                                    />
+                                </div>
+                                <input
+                                    type='file'
+                                    className="form-control form-control-sm"
+                                    accept="image/*"
+                                    onChange={(event) => handleOnchangeInputEdit(event.target.files[0], 'faceImage')}
+                                />
                             </div>
                         </div>
                     </div>
                 </Modal.Body>
-                <Modal.Footer>
-                    <Button variant="secondary" onClick={() => setShowEditModal(false)}>
+                <Modal.Footer className="bg-light">
+                    <Button variant="secondary" className="rounded-2 px-3 fw-medium" onClick={() => setShowEditModal(false)}>
                         Hủy
                     </Button>
-                    <Button variant="primary" onClick={() => handleEditUser()} disabled={isSaveEditDisabled}>
-                        Lưu
+                    <Button variant="primary" className="rounded-2 px-4 fw-bold shadow-sm" onClick={() => handleEditUser()} disabled={isSaveEditDisabled}>
+                        Lưu thay đổi
                     </Button>
                 </Modal.Footer>
             </Modal>
@@ -1150,7 +1243,8 @@ const ListClients = (props) => {
                                         value="Nam"
                                         label="Nam"
                                         className="fw-semibold"
-                                        onClick={(event) => handleOnchangeInput(event.target.value, "gender")}
+                                        checked={userData.gender === 'Nam'}
+                                        onChange={(event) => handleOnchangeInput(event.target.value, "gender")}
                                     />
                                     <Form.Check
                                         type="radio"
@@ -1159,7 +1253,8 @@ const ListClients = (props) => {
                                         value="Nữ"
                                         label="Nữ"
                                         className="fw-semibold"
-                                        onClick={(event) => handleOnchangeInput(event.target.value, "gender")}
+                                        checked={userData.gender === 'Nữ'}
+                                        onChange={(event) => handleOnchangeInput(event.target.value, "gender")}
                                     />
                                 </div>
                                 {validInput.gender === false &&

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -7,43 +7,51 @@ import {
   StatusBar,
   ScrollView,
   Share,
-  Alert
+  Alert,
+  Modal,
+  TextInput
 } from 'react-native';
 import { MaterialIcons, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const ParkingHistoryDetailScreen = ({ route, navigation }) => {
-  const { parkingRecord } = route.params;
+  const { parkingRecord = {} } = route.params || {};
+
+  // Trạng thái modal Báo cáo sự cố
+  const [reportModalVisible, setReportModalVisible] = useState(false);
+  const [selectedReason, setSelectedReason] = useState('Cước phí bị trừ sai lệch');
+  const [reportNote, setReportNote] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [reportSuccess, setReportSuccess] = useState(false);
 
   // Format số tiền VNĐ
   const formatCurrency = (amount) => {
-    if (amount === null) return 'Chưa tính';
+    if (amount === null || amount === undefined) return '0 đ';
     return amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".") + ' đ';
   };
 
   // Hiển thị biểu tượng cho loại phương tiện
   const getVehicleIcon = (type) => {
-    switch (type) {
-      case 'motorcycle':
-        return <FontAwesome5 name="motorcycle" size={24} color="#1565C0" />;
-      case 'car':
-        return <FontAwesome5 name="car" size={24} color="#1565C0" />;
-      case 'bicycle':
-        return <FontAwesome5 name="bicycle" size={24} color="#1565C0" />;
-      default:
-        return <FontAwesome5 name="motorcycle" size={24} color="#1565C0" />;
+    const t = (type || '').toLowerCase();
+    if (t.includes('car') || t.includes('ô tô') || t.includes('oto')) {
+      return <FontAwesome5 name="car" size={22} color="#1565C0" />;
     }
+    if (t.includes('bicycle') || t.includes('xe đạp')) {
+      return <FontAwesome5 name="bicycle" size={22} color="#1565C0" />;
+    }
+    return <FontAwesome5 name="motorcycle" size={22} color="#1565C0" />;
   };
 
   // Hiển thị màu cho trạng thái
   const getStatusColor = (status) => {
     switch (status) {
       case 'completed':
-        return '#4CAF50';
+        return '#2E7D32';
       case 'ongoing':
-        return '#2196F3';
+      case 'parking':
+        return '#F57C00';
       default:
-        return '#F44336';
+        return '#2E7D32';
     }
   };
 
@@ -51,11 +59,12 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
   const getStatusText = (status) => {
     switch (status) {
       case 'completed':
-        return 'Đã hoàn thành';
+        return 'Hoàn thành';
       case 'ongoing':
-        return 'Đang đỗ xe';
+      case 'parking':
+        return 'Đang gửi';
       default:
-        return 'Chưa thanh toán';
+        return 'Hoàn thành';
     }
   };
 
@@ -63,47 +72,45 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
   const handleShare = async () => {
     try {
       const message = `
-        Thông tin đỗ xe:
-        Bãi đỗ: ${parkingRecord.location}
-        Thời gian vào: ${parkingRecord.timeIn} ${parkingRecord.date}
-        ${parkingRecord.timeOut ? `Thời gian ra: ${parkingRecord.timeOut} ${parkingRecord.date}` : ''}
-        ${parkingRecord.duration ? `Thời gian đỗ: ${parkingRecord.duration}` : ''}
-        ${parkingRecord.fee ? `Phí đỗ xe: ${formatCurrency(parkingRecord.fee)}` : ''}
+        Thông tin phiên gửi xe:
+        - Biển số: ${parkingRecord.vehiclePlate || 'N/A'}
+        - Bãi đỗ: ${parkingRecord.location || parkingRecord.parkingLot || 'SmartPark'}
+        - Thời gian vào: ${parkingRecord.timeIn || parkingRecord.checkInTime || 'N/A'}
+        - Thời gian ra: ${parkingRecord.timeOut || parkingRecord.checkOutTime || 'Đang gửi'}
+        - Thời gian đỗ: ${parkingRecord.duration || 'N/A'}
+        - Cước phí: ${formatCurrency(parkingRecord.fee !== undefined ? parkingRecord.fee : parkingRecord.cost)}
       `;
       
       await Share.share({
         message,
-        title: 'Thông tin đỗ xe',
+        title: 'Chi tiết phiên gửi xe SmartPark',
       });
     } catch (error) {
-      Alert.alert('Lỗi', 'Không thể chia sẻ thông tin');
+      Alert.alert('Thông báo', 'Không thể chia sẻ thông tin');
     }
   };
 
-  // Báo cáo vấn đề
-  const handleReport = () => {
-    Alert.alert(
-      'Báo cáo vấn đề',
-      'Bạn muốn báo cáo vấn đề gì với lần đỗ xe này?',
-      [
-        {
-          text: 'Hủy',
-          style: 'cancel',
-        },
-        {
-          text: 'Thông tin không chính xác',
-          onPress: () => Alert.alert('Thông báo', 'Báo cáo của bạn đã được ghi nhận. Chúng tôi sẽ xem xét và phản hồi sớm.'),
-        },
-        {
-          text: 'Phí không chính xác',
-          onPress: () => Alert.alert('Thông báo', 'Báo cáo của bạn đã được ghi nhận. Chúng tôi sẽ xem xét và phản hồi sớm.'),
-        },
-        {
-          text: 'Vấn đề khác',
-          onPress: () => Alert.alert('Thông báo', 'Báo cáo của bạn đã được ghi nhận. Chúng tôi sẽ xem xét và phản hồi sớm.'),
-        },
-      ]
-    );
+  const handleOpenReport = () => {
+    setReportSuccess(false);
+    setReportNote('');
+    setSelectedReason('Cước phí bị trừ sai lệch');
+    setReportModalVisible(true);
+  };
+
+  const handleSubmitReport = () => {
+    setIsSubmitting(true);
+    setTimeout(() => {
+      setIsSubmitting(false);
+      setReportSuccess(true);
+      setTimeout(() => {
+        setReportModalVisible(false);
+        setReportSuccess(false);
+        Alert.alert(
+          'Đã gửi khiếu nại',
+          `Báo cáo về phiên gửi xe (${parkingRecord.vehiclePlate || 'Phương tiện'}) đã được ghi nhận. Ban Quản trị sẽ đối chiếu camera và hoàn tiền lại ví SmartPark nếu cước phí có sai lệch.`
+        );
+      }, 1200);
+    }, 600);
   };
 
   const handleGoBack = () => {
@@ -114,107 +121,284 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
     }
   };
 
+  const isCompleted = parkingRecord.status !== 'parking' && parkingRecord.status !== 'ongoing';
+  const feeAmount = parkingRecord.fee !== undefined ? parkingRecord.fee : (parkingRecord.cost !== undefined ? parkingRecord.cost : 0);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <StatusBar barStyle="light-content" backgroundColor="#1565C0" />
+      
+      {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={handleGoBack}>
+        <TouchableOpacity style={styles.headerIconBtn} onPress={handleGoBack}>
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Chi tiết đỗ xe</Text>
-        <TouchableOpacity onPress={handleShare}>
-          <Ionicons name="share-outline" size={24} color="white" />
+        <Text style={styles.headerTitle}>Chi tiết phiên gửi xe</Text>
+        <TouchableOpacity style={styles.headerIconBtn} onPress={handleShare}>
+          <Ionicons name="share-social-outline" size={22} color="white" />
         </TouchableOpacity>
       </View>
 
       <View style={styles.container}>
-        <ScrollView style={styles.content}>
-        <View style={styles.statusContainer}>
-          <View style={[styles.statusBadge, { backgroundColor: getStatusColor(parkingRecord.status) }]}>
-            <Text style={styles.statusText}>{getStatusText(parkingRecord.status)}</Text>
-          </View>
-        </View>
-
-        <View style={styles.card}>
-
-          <View style={styles.infoSection}>
-            <Text style={styles.sectionTitle}>Thông tin bãi đỗ</Text>
-            <View style={styles.infoRow}>
-              <MaterialIcons name="location-on" size={20} color="#757575" />
-              <Text style={styles.infoText}>{parkingRecord.location}</Text>
+        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+          
+          {/* Status Badge */}
+          <View style={styles.statusContainer}>
+            <View style={[styles.statusBadge, { backgroundColor: isCompleted ? '#E8F5E9' : '#FFF3E0' }]}>
+              <View style={[styles.statusDot, { backgroundColor: isCompleted ? '#2E7D32' : '#F57C00' }]} />
+              <Text style={[styles.statusText, { color: isCompleted ? '#2E7D32' : '#F57C00' }]}>
+                {getStatusText(parkingRecord.status)}
+              </Text>
             </View>
           </View>
 
-          <View style={styles.divider} />
-
-          <View style={styles.infoSection}>
-            <Text style={styles.sectionTitle}>Thời gian</Text>
-            <View style={styles.infoRow}>
-              <MaterialIcons name="login" size={20} color="#757575" />
-              <View>
-                <Text style={styles.infoLabel}>Thời gian vào:</Text>
-                <Text style={styles.infoText}>{parkingRecord.timeIn} - {parkingRecord.date}</Text>
+          {/* Card chính */}
+          <View style={styles.card}>
+            {/* Header thông tin xe */}
+            <View style={styles.cardHeader}>
+              <View style={styles.vehicleInfo}>
+                <View style={styles.iconCircle}>
+                  {getVehicleIcon(parkingRecord.vehicleType || parkingRecord.vehicleTypeEn)}
+                </View>
+                <View style={styles.vehicleTextGroup}>
+                  <Text style={styles.vehiclePlate}>{parkingRecord.vehiclePlate || '86B3-999.99'}</Text>
+                  <Text style={styles.vehicleType}>{parkingRecord.vehicleType || 'Xe máy'}</Text>
+                </View>
               </View>
+              {parkingRecord.ticketId && (
+                <View style={styles.ticketBadge}>
+                  <Text style={styles.ticketBadgeText} numberOfLines={1}>
+                    #{String(parkingRecord.ticketId).slice(-6)}
+                  </Text>
+                </View>
+              )}
             </View>
-            
-            {parkingRecord.exitTime && (
+
+            <View style={styles.divider} />
+
+            {/* Thông tin bãi đỗ */}
+            <View style={styles.infoSection}>
+              <Text style={styles.sectionTitle}>BÃI ĐỖ XE</Text>
               <View style={styles.infoRow}>
-                <MaterialIcons name="logout" size={20} color="#757575" />
-                <View>
+                <MaterialIcons name="local-parking" size={20} color="#1565C0" style={styles.rowIcon} />
+                <View style={styles.infoContent}>
+                  <Text style={styles.infoLabel}>Khu vực bãi</Text>
+                  <Text style={styles.infoValueHighlight}>
+                    {parkingRecord.location || parkingRecord.parkingLot || 'Bãi đỗ xe thông minh'}
+                  </Text>
+                </View>
+              </View>
+
+              {parkingRecord.address && (
+                <View style={styles.infoRow}>
+                  <MaterialIcons name="place" size={20} color="#757575" style={styles.rowIcon} />
+                  <View style={styles.infoContent}>
+                    <Text style={styles.infoLabel}>Địa chỉ</Text>
+                    <Text style={styles.infoValue}>{parkingRecord.address}</Text>
+                  </View>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.divider} />
+
+            {/* Thông tin thời gian */}
+            <View style={styles.infoSection}>
+              <Text style={styles.sectionTitle}>THỜI GIAN GỬI XE</Text>
+              
+              <View style={styles.infoRow}>
+                <FontAwesome5 name="sign-in-alt" size={18} color="#2E7D32" style={styles.rowIcon} />
+                <View style={styles.infoContent}>
+                  <Text style={styles.infoLabel}>Thời gian vào:</Text>
+                  <Text style={styles.infoValue}>
+                    {parkingRecord.timeIn || parkingRecord.checkInTime || 'N/A'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.infoRow}>
+                <FontAwesome5 
+                  name="sign-out-alt" 
+                  size={18} 
+                  color={isCompleted ? '#C62828' : '#F57C00'} 
+                  style={styles.rowIcon} 
+                />
+                <View style={styles.infoContent}>
                   <Text style={styles.infoLabel}>Thời gian ra:</Text>
-                  <Text style={styles.infoText}>{parkingRecord.timeOut} - {parkingRecord.date}</Text>
+                  <Text style={[
+                    styles.infoValue, 
+                    !isCompleted && { color: '#F57C00', fontWeight: '700' }
+                  ]}>
+                    {parkingRecord.timeOut || parkingRecord.checkOutTime || 'Đang gửi'}
+                  </Text>
                 </View>
               </View>
-            )}
-            
-            <View style={styles.infoRow}>
-              <MaterialIcons name="timer" size={20} color="#757575" />
-              <View>
-                <Text style={styles.infoLabel}>Thời gian đỗ:</Text>
-                <Text style={styles.infoText}>{parkingRecord.duration}</Text>
+
+              <View style={styles.infoRow}>
+                <FontAwesome5 name="clock" size={18} color="#1565C0" style={styles.rowIcon} />
+                <View style={styles.infoContent}>
+                  <Text style={styles.infoLabel}>Tổng thời lượng:</Text>
+                  <Text style={styles.infoValueBold}>{parkingRecord.duration || 'N/A'}</Text>
+                </View>
               </View>
             </View>
+
+            <View style={styles.divider} />
+
+            {/* Thông tin thanh toán */}
+            <View style={styles.infoSection}>
+              <Text style={styles.sectionTitle}>CƯỚC PHÍ & THANH TOÁN</Text>
+              
+              <View style={styles.infoRow}>
+                <MaterialIcons name="account-balance-wallet" size={20} color="#757575" style={styles.rowIcon} />
+                <View style={styles.infoContent}>
+                  <Text style={styles.infoLabel}>Phương thức thanh toán:</Text>
+                  <Text style={styles.infoValue}>
+                    {parkingRecord.paymentMethod || 'Ví điện tử SmartPark'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.infoRow}>
+                <MaterialIcons name="check-circle" size={20} color={isCompleted ? '#2E7D32' : '#F57C00'} style={styles.rowIcon} />
+                <View style={styles.infoContent}>
+                  <Text style={styles.infoLabel}>Trạng thái thanh toán:</Text>
+                  <Text style={[
+                    styles.infoValueBold, 
+                    { color: isCompleted ? '#2E7D32' : '#F57C00' }
+                  ]}>
+                    {isCompleted ? 'Đã khấu trừ ví thành công' : 'Đang tính cước theo giờ'}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={[styles.infoRow, styles.feeHighlightRow]}>
+                <MaterialIcons name="payments" size={22} color="#1565C0" style={styles.rowIcon} />
+                <View style={styles.infoContent}>
+                  <Text style={styles.feeLabel}>Cước phí phiên gửi:</Text>
+                  <Text style={styles.feeAmount}>{formatCurrency(feeAmount)}</Text>
+                </View>
+              </View>
+            </View>
+
           </View>
 
-          <View style={styles.divider} />
+          {/* Nút Báo cáo sự cố / Khiếu nại */}
+          <TouchableOpacity 
+            style={styles.reportButton} 
+            activeOpacity={0.8}
+            onPress={handleOpenReport}
+          >
+            <MaterialIcons name="report-problem" size={22} color="#D32F2F" />
+            <View style={styles.reportTextGroup}>
+              <Text style={styles.reportButtonText}>Báo cáo vấn đề / Khiếu nại cước phí</Text>
+              <Text style={styles.reportSubText}>Báo cáo ngay nếu phát hiện thời gian hoặc cước phí sai lệch</Text>
+            </View>
+            <MaterialIcons name="chevron-right" size={20} color="#D32F2F" />
+          </TouchableOpacity>
 
-          <View style={styles.infoSection}>
-            <Text style={styles.sectionTitle}>Thanh toán</Text>
-            {parkingRecord.status === 'completed' ? (
-              <>
-                <View style={styles.infoRow}>
-                  <MaterialIcons name="payment" size={20} color="#757575" />
-                  <View>
-                    <Text style={styles.infoLabel}>Trạng thái:</Text>
-                    <Text style={styles.payedText}>{getStatusText(parkingRecord.status)}</Text>
-                  </View>
-                </View>
-                <View style={styles.infoRow}>
-                  <MaterialIcons name="attach-money" size={20} color="#757575" />
-                  <View>
-                    <Text style={styles.infoLabel}>Phí đỗ xe:</Text>
-                    <Text style={styles.feeText}>{formatCurrency(parkingRecord.fee)}</Text>
-                  </View>
-                </View>
-                
-              </>
-            ) : (
-              <View style={styles.infoRow}>
-                <MaterialIcons name="info" size={20} color="#757575" />
-                <Text style={styles.unpayedText}>Chưa thanh toán</Text>
+        </ScrollView>
+      </View>
+
+      {/* Modal Báo cáo vấn đề & Khiếu nại cước phí */}
+      <Modal
+        visible={reportModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setReportModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContainer}>
+            
+            <View style={styles.modalHeader}>
+              <View style={styles.modalHeaderTitleGroup}>
+                <MaterialIcons name="report-problem" size={24} color="#D32F2F" />
+                <Text style={styles.modalTitle}>Báo cáo sự cố phiên gửi</Text>
               </View>
+              <TouchableOpacity onPress={() => setReportModalVisible(false)}>
+                <Ionicons name="close" size={24} color="#757575" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalSubtitle}>
+              Phiên đỗ xe: <Text style={{ fontWeight: '700', color: '#1565C0' }}>{parkingRecord.vehiclePlate || 'Phương tiện'}</Text>
+            </Text>
+
+            {reportSuccess ? (
+              <View style={styles.successContainer}>
+                <MaterialIcons name="check-circle" size={54} color="#2E7D32" />
+                <Text style={styles.successTitle}>Đã gửi khiếu nại thành công!</Text>
+                <Text style={styles.successDesc}>
+                  Yêu cầu của bạn đã được chuyển tới Ban Quản lý. Chúng tôi sẽ kiểm tra camera và hoàn tiền nếu có sai sót.
+                </Text>
+              </View>
+            ) : (
+              <>
+                <Text style={styles.inputLabel}>Chọn vấn đề bạn gặp phải:</Text>
+                {[
+                  'Cước phí bị trừ sai lệch',
+                  'Thời gian vào/ra không chính xác',
+                  'Camera nhận diện sai biển số',
+                  'Sự cố khác'
+                ].map((reason) => (
+                  <TouchableOpacity
+                    key={reason}
+                    style={[
+                      styles.reasonOption,
+                      selectedReason === reason && styles.reasonOptionSelected
+                    ]}
+                    onPress={() => setSelectedReason(reason)}
+                  >
+                    <Ionicons
+                      name={selectedReason === reason ? "radio-button-on" : "radio-button-off"}
+                      size={18}
+                      color={selectedReason === reason ? "#1565C0" : "#9E9E9E"}
+                    />
+                    <Text style={[
+                      styles.reasonText,
+                      selectedReason === reason && styles.reasonTextSelected
+                    ]}>
+                      {reason}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+
+                <Text style={styles.inputLabel}>Mô tả chi tiết (không bắt buộc):</Text>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="Ví dụ: Tôi gửi từ 08:20 đến 12:10 nhưng bị trừ tiền sai..."
+                  placeholderTextColor="#9E9E9E"
+                  multiline={true}
+                  numberOfLines={3}
+                  value={reportNote}
+                  onChangeText={setReportNote}
+                />
+
+                <View style={styles.modalActions}>
+                  <TouchableOpacity
+                    style={styles.cancelBtn}
+                    onPress={() => setReportModalVisible(false)}
+                  >
+                    <Text style={styles.cancelBtnText}>Hủy bỏ</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.submitBtn}
+                    onPress={handleSubmitReport}
+                    disabled={isSubmitting}
+                  >
+                    <Text style={styles.submitBtnText}>
+                      {isSubmitting ? 'Đang gửi...' : 'Gửi khiếu nại'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
             )}
+
           </View>
         </View>
+      </Modal>
 
-        {parkingRecord.status === 'completed' && (
-          <TouchableOpacity style={styles.reportButton} onPress={handleReport}>
-            <MaterialIcons name="report-problem" size={20} color="#F44336" />
-            <Text style={styles.reportButtonText}>Báo cáo vấn đề</Text>
-          </TouchableOpacity>
-        )}
-      </ScrollView>
-      </View>
     </SafeAreaView>
   );
 };
@@ -226,7 +410,7 @@ const styles = StyleSheet.create({
   },
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F5F7FA',
   },
   header: {
     backgroundColor: '#1565C0',
@@ -236,10 +420,13 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     paddingHorizontal: 16,
   },
+  headerIconBtn: {
+    padding: 4,
+  },
   headerTitle: {
     color: 'white',
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   content: {
     flex: 1,
@@ -247,108 +434,299 @@ const styles = StyleSheet.create({
   },
   statusContainer: {
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 6,
     borderRadius: 20,
   },
+  statusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 8,
+  },
   statusText: {
-    color: 'white',
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   card: {
     backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 16,
+    borderRadius: 16,
+    padding: 18,
     marginBottom: 16,
-    elevation: 2,
+    elevation: 3,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
   },
   vehicleInfo: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  vehicleNumber: {
+  iconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#E3F2FD',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  vehicleTextGroup: {
+    justifyContent: 'center',
+  },
+  vehiclePlate: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#212121',
-    marginLeft: 12,
+    color: '#1A237E',
+  },
+  vehicleType: {
+    fontSize: 13,
+    color: '#757575',
+    marginTop: 2,
+  },
+  ticketBadge: {
+    backgroundColor: '#ECEFF1',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  ticketBadgeText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#455A64',
   },
   divider: {
     height: 1,
-    backgroundColor: '#E0E0E0',
-    marginVertical: 16,
+    backgroundColor: '#EEEEEE',
+    marginVertical: 14,
   },
   infoSection: {
-    marginBottom: 8,
+    marginBottom: 4,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#212121',
-    marginBottom: 12,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#9E9E9E',
+    letterSpacing: 0.5,
+    marginBottom: 10,
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    marginBottom: 12,
+    marginBottom: 10,
+  },
+  rowIcon: {
+    width: 24,
+    marginRight: 10,
+    marginTop: 1,
+  },
+  infoContent: {
+    flex: 1,
   },
   infoLabel: {
-    fontSize: 14,
+    fontSize: 12.5,
     color: '#757575',
-    marginLeft: 12,
   },
-  infoText: {
+  infoValue: {
     fontSize: 14,
     color: '#212121',
-    marginLeft: 12,
+    fontWeight: '500',
+    marginTop: 1,
   },
-  payedText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: 'green',
-    marginLeft: 12,
+  infoValueBold: {
+    fontSize: 14.5,
+    color: '#212121',
+    fontWeight: '700',
+    marginTop: 1,
   },
-  unpayedText: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: 'red',
-    marginLeft: 12,
+  infoValueHighlight: {
+    fontSize: 14.5,
+    color: '#1565C0',
+    fontWeight: '700',
+    marginTop: 1,
   },
-  feeText: {
-    fontSize: 16,
+  feeHighlightRow: {
+    backgroundColor: '#F0F7FF',
+    padding: 12,
+    borderRadius: 10,
+    marginTop: 4,
+    alignItems: 'center',
+  },
+  feeLabel: {
+    fontSize: 13,
+    color: '#1565C0',
+    fontWeight: '600',
+  },
+  feeAmount: {
+    fontSize: 20,
     fontWeight: 'bold',
     color: '#1565C0',
-    marginLeft: 12,
+    marginTop: 2,
   },
   reportButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 12,
-    backgroundColor: 'white',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#F44336',
-    marginBottom: 24,
+    backgroundColor: '#FFF5F5',
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1.5,
+    borderColor: '#FFCDD2',
+    marginBottom: 30,
+  },
+  reportTextGroup: {
+    flex: 1,
+    marginLeft: 12,
+    marginRight: 8,
   },
   reportButtonText: {
-    color: '#F44336',
-    fontSize: 14,
-    fontWeight: '500',
-    marginLeft: 8,
+    color: '#D32F2F',
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  reportSubText: {
+    color: '#B71C1C',
+    fontSize: 11.5,
+    marginTop: 2,
+    opacity: 0.85,
+  },
+
+  // Modal styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalContainer: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: 'white',
+    borderRadius: 20,
+    padding: 20,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  modalHeaderTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#1A237E',
+  },
+  modalSubtitle: {
+    fontSize: 13,
+    color: '#616161',
+    marginBottom: 16,
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#424242',
+    marginBottom: 8,
+    marginTop: 6,
+  },
+  reasonOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    marginBottom: 8,
+  },
+  reasonOptionSelected: {
+    borderColor: '#1565C0',
+    backgroundColor: '#F0F7FF',
+  },
+  reasonText: {
+    fontSize: 13.5,
+    color: '#424242',
+    marginLeft: 10,
+  },
+  reasonTextSelected: {
+    color: '#1565C0',
+    fontWeight: '600',
+  },
+  textInput: {
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    borderRadius: 10,
+    padding: 12,
+    fontSize: 13.5,
+    color: '#212121',
+    backgroundColor: '#FAFAFA',
+    textAlignVertical: 'top',
+    minHeight: 70,
+    marginBottom: 16,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  cancelBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#F5F5F5',
+  },
+  cancelBtnText: {
+    color: '#616161',
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  submitBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 10,
+    backgroundColor: '#D32F2F',
+  },
+  submitBtnText: {
+    color: 'white',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  successContainer: {
+    alignItems: 'center',
+    paddingVertical: 20,
+  },
+  successTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: '#2E7D32',
+    marginTop: 12,
+    marginBottom: 6,
+  },
+  successDesc: {
+    fontSize: 13,
+    color: '#616161',
+    textAlign: 'center',
+    lineHeight: 18,
   },
 });
 

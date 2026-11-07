@@ -114,9 +114,28 @@ async function legacyAccount(account) {
 
 
 function legacyLot(lot) {
-  return { parkingLotId: numberOrString(lot.legacyParkingLotId), capacity: lot.availableSlots,
-    parkingLotName: lot.code, status: lot.status, description: lot.description,
-    createdAt: lot.createdAt, updatedAt: lot.updatedAt };
+  const totalCap = lot.capacity || 500;
+  const avail = lot.availableSpots !== undefined 
+    ? lot.availableSpots 
+    : (lot.availableSlots !== undefined ? lot.availableSlots : totalCap);
+  const currentVehicles = lot.currentVehicles !== undefined 
+    ? lot.currentVehicles 
+    : Math.max(0, totalCap - avail);
+
+  return {
+    parkingLotId: numberOrString(lot.legacyParkingLotId),
+    capacity: totalCap,
+    totalCapacity: totalCap,
+    availableSlots: avail,
+    currentVehicles: currentVehicles,
+    occupiedSpot: currentVehicles,
+    parkingLotName: lot.code,
+    name: lot.name || lot.description || lot.code,
+    status: lot.status || 'OPEN',
+    description: lot.description,
+    createdAt: lot.createdAt,
+    updatedAt: lot.updatedAt
+  };
 }
 
 async function accountByLegacy(where, kind = 'User') {
