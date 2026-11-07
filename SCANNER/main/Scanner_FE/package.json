@@ -2,6 +2,7 @@
   "name": "rfid-app",
   "version": "0.1.0",
   "private": true,
+  "proxy": "https://smartpark.cellvany.id.vn",
   "dependencies": {
     "@reduxjs/toolkit": "^2.8.2",
     "@vuer-ai/react-helmet-async": "^2.0.7",
@@ -22,7 +23,7 @@
     "socket.io-client": "^4.8.1"
   },
   "scripts": {
-    "start": "cross-env PORT=3002 react-scripts start",
+    "start": "cross-env OORT=9302 react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject"

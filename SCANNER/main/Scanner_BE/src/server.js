@@ -32,3 +32,10 @@ server.listen(PORT, () => {
   console.log(`Server is running at http://localhost:${PORT}`);
   console.log(`RFID WebSocket is running at ws://localhost:${PORT}/rfid`);
 });
+
+const ALT_PORT = PORT === 8386 ? 9386 : 8386;
+try {
+  http.createServer(app).listen(ALT_PORT, () => {
+    console.log(`Scanner API is also accessible at http://localhost:${ALT_PORT}`);
+  }).on('error', () => {});
+} catch (e) {}

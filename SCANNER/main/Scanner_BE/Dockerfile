@@ -12,6 +12,6 @@ COPY . .
 RUN mkdir -p /app/src/config/uploads && chown -R node:node /app
 USER node
 
-EXPOSE 8386
+EXPOSE 3336
 
 CMD ["npm", "start"]

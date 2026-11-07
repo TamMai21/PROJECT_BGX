@@ -25,7 +25,10 @@ const NavHeader = () => {
   useEffect(() => {
     if (!userCode) return;
 
-    const socket = io(process.env.REACT_APP_NOTIFICATION_URL || window.location.origin, {
+    const notificationUrl = process.env.REACT_APP_NOTIFICATION_URL
+      || process.env.REACT_APP_MAIN_API_URL
+      || window.location.origin;
+    const socket = io(notificationUrl, {
       transports: ["websocket"],
       autoConnect: true,
     });

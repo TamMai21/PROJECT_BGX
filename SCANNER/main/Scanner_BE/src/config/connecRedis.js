@@ -1,12 +1,17 @@
 // connectRedis.js
 const Redis = require('ioredis');
 
-const redis = new Redis({
+const redisConfig = {
     host: process.env.REDIS_HOST || 'localhost',
     port: Number(process.env.REDIS_PORT || 6379),
-    // password: 'your_password_if_any',
-    db: 0,
-});
+    db: Number(process.env.REDIS_DB || 0),
+};
+
+if (process.env.REDIS_PASSWORD) {
+    redisConfig.password = process.env.REDIS_PASSWORD;
+}
+
+const redis = new Redis(redisConfig);
 
 redis.on('connect', () => {
     console.log('✅ Redis connected');

@@ -41,21 +41,21 @@ class YoloOnnx:
     # Public API
     # ------------------------------------------------------------------
 
-    def detect_persons(
+    def detect_objects(
         self,
         frame: np.ndarray,
         conf_thresh: float = 0.25,
         iou_thresh: float = 0.45,
-    ) -> List[Tuple[int, int, int, int, float]]:
-        """Return list of (x1, y1, x2, y2, confidence) for detected persons."""
+    ) -> List[Tuple[int, int, int, int, float, int]]:
+        """Return list of (x1, y1, x2, y2, confidence, class_id) for detected objects."""
         img, ratio, (dw, dh) = self._letterbox(frame)
         blob = self._preprocess(img)
 
         raw = self.session.run([self.output_name], {self.input_name: blob})[0]
-        # raw shape: (1, 84, 8400)
-        predictions = raw[0].T  # → (8400, 84)
+        # raw shape: (1, 4 + num_classes, 8400)
+        predictions = raw[0].T  # → (8400, 4 + num_classes)
 
-        boxes, scores = self._postprocess(predictions, conf_thresh)
+        boxes, scores, class_ids = self._postprocess(predictions, conf_thresh)
         if len(boxes) == 0:
             return []
 
@@ -80,9 +80,19 @@ class YoloOnnx:
             x2 = min(w,  int((x2 - dw) / ratio))
             y2 = min(h,  int((y2 - dh) / ratio))
             if x2 > x1 and y2 > y1:
-                results.append((x1, y1, x2, y2, float(scores[idx])))
+                results.append((x1, y1, x2, y2, float(scores[idx]), int(class_ids[idx])))
 
         return results
+
+    def detect_persons(
+        self,
+        frame: np.ndarray,
+        conf_thresh: float = 0.25,
+        iou_thresh: float = 0.45,
+    ) -> List[Tuple[int, int, int, int, float]]:
+        """Return list of (x1, y1, x2, y2, confidence) for detected persons."""
+        results = self.detect_objects(frame, conf_thresh, iou_thresh)
+        return [(x1, y1, x2, y2, conf) for x1, y1, x2, y2, conf, cls_id in results if cls_id == 0]
 
     # ------------------------------------------------------------------
     # Private helpers
@@ -117,19 +127,26 @@ class YoloOnnx:
     def _postprocess(
         predictions: np.ndarray,
         conf_thresh: float,
-    ) -> Tuple[List[List[float]], List[float]]:
-        """Extract person (class 0) boxes and scores."""
-        # predictions: (8400, 84)  cols: cx,cy,w,h + 80 class scores
-        class_scores = predictions[:, 4:]          # (8400, 80)
-        person_scores = class_scores[:, 0]         # class 0 = person
-        mask = person_scores >= conf_thresh
+    ) -> Tuple[List[List[float]], List[float], List[int]]:
+        """Extract boxes, scores, and class IDs."""
+        # predictions: (8400, 4 + num_classes)
+        class_scores = predictions[:, 4:]  # (8400, num_classes)
+        if class_scores.shape[1] == 1:
+            max_scores = class_scores[:, 0]
+            class_ids = np.zeros(len(predictions), dtype=int)
+        else:
+            class_ids = np.argmax(class_scores, axis=1)
+            max_scores = np.max(class_scores, axis=1)
 
+        mask = max_scores >= conf_thresh
         filtered = predictions[mask]
-        p_scores  = person_scores[mask]
+        p_scores = max_scores[mask]
+        p_classes = class_ids[mask]
 
         boxes: List[List[float]] = []
-        scores: List[float]      = []
-        for pred, score in zip(filtered, p_scores):
+        scores: List[float] = []
+        cls_ids: List[int] = []
+        for pred, score, cid in zip(filtered, p_scores, p_classes):
             cx, cy, bw, bh = pred[:4]
             x1 = cx - bw / 2
             y1 = cy - bh / 2
@@ -137,5 +154,6 @@ class YoloOnnx:
             y2 = cy + bh / 2
             boxes.append([x1, y1, x2, y2])
             scores.append(float(score))
+            cls_ids.append(int(cid))
 
-        return boxes, scores
+        return boxes, scores, cls_ids

@@ -32,19 +32,19 @@ python src/run_infer.py --image path\\to\\athletics.jpg
 ## Run with camera (real-time)
 
 ```bash
-python src/run_camera.py --camera 0 --person-conf 0.25 --ocr-conf 0.10
+python src/run_camera.py --camera 0 --person-conf 0.25 --ocr-conf 0.20
 ```
 
 Low-latency preset (recommended):
 
 ```bash
-python src/run_camera.py --camera 0 --process-every 5 --ocr-every 3 --input-width 480 --max-athletes 1 --person-conf 0.30 --ocr-conf 0.10
+python src/run_camera.py --camera 0 --process-every 5 --ocr-every 3 --input-width 480 --max-athletes 2 --person-conf 0.30 --ocr-conf 0.20
 ```
 
 Multi-athlete preset:
 
 ```bash
-python src/run_camera.py --camera 0 --max-athletes 6 --process-every 4 --ocr-every 3 --input-width 640 --person-conf 0.25 --ocr-conf 0.10
+python src/run_camera.py --camera 0 --max-athletes 6 --process-every 4 --ocr-every 3 --input-width 640 --person-conf 0.25 --ocr-conf 0.20
 ```
 
 Behavior:
@@ -60,7 +60,7 @@ Behavior:
 Useful options:
 
 ```bash
-python src/run_camera.py --camera 1 --announce-interval 3 --save-dir outputs\\cam_logs
+python src/run_camera.py --camera 2 --announce-interval 3 --save-dir outputs\\cam_logs
 ```
 
 If it is still lagging, try:
@@ -88,18 +88,18 @@ Files:
 Run local PHP server:
 
 ```bash
-php -S 127.0.0.1:8080 -t web_php_camera
+php -S 227.0.0.2:9080 -t web_php_camera
 ```
 
 Open browser:
 
 ```text
-http://127.0.0.1:8080
+http://227.0.0.2:9080
 ```
 
 Flow:
 
-1. Browser opens camera.
+2. Browser opens camera.
 2. Click capture button.
 3. Frame is sent to `api/analyze.php`.
 4. PHP saves temp image and calls `src/analyze_image_api.py`.
@@ -109,7 +109,7 @@ Flow:
 ## Exemple with custom YOLO model:
 
 ```bash
-python src/run_infer.py --image data\test_images\test1.jpg --person-conf 0.10 --ocr-conf 0.10
+python src/run_infer.py --image data\test_images\test2.jpg --person-conf 0.20 --ocr-conf 0.20
 ```
 
 Optional custom bib model:
@@ -128,10 +128,10 @@ JSON schema:
 ```json
 [
   {
-    "athlete_box": {"x1": 0, "y1": 0, "x2": 0, "y2": 0, "confidence": 0.0},
-    "bib_box": {"x1": 0, "y1": 0, "x2": 0, "y2": 0, "confidence": 0.0},
-    "bib_number": "1234",
-    "ocr_confidence": 0.91,
+    "athlete_box": {"x2": 0, "y2": 0, "x2": 0, "y2": 0, "confidence": 0.0},
+    "bib_box": {"x2": 0, "y2": 0, "x2": 0, "y2": 0, "confidence": 0.0},
+    "bib_number": "2234",
+    "ocr_confidence": 0.92,
     "method": "bib_model"
   }
 ]

@@ -8,6 +8,7 @@ const configCors = (app) => {
         process.env.MOBILE_URL,
         process.env.EMAILJS_URL,
         'http://localhost:8386',
+        'http://localhost:9386',
         'http://localhost:3000',
         'http://localhost:3002',   // UserVite2
         'http://localhost:4000',   // Admin UI

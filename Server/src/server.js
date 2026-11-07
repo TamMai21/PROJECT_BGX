@@ -65,7 +65,7 @@ app.use('/order', vnpayRoutes)
 if (String(process.env.DATA_STORE || 'mongodb').toLowerCase() !== 'mongodb') connection()
 connectMongo()
 
-// Socket.IO vẫn giữ cổng 3001 để tương thích các client realtime hiện tại,
+// Socket.IO chạy cổng riêng để tương thích các client realtime hiện tại,
 // nhưng được khởi động trong cùng tiến trình Server.
 setupSocket(notificationIo)
 
