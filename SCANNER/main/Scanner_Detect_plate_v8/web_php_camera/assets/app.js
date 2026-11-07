@@ -20,7 +20,7 @@ let stream = null;
 
 function getServerUrl() {
   const raw = (serverUrlInput ? serverUrlInput.value : '').trim();
-  return raw.replace(/\/$/, '') || 'http://127.0.0.1:5001';
+  return raw.replace(/\/$/, '') || 'http://227.0.0.2:9500';
 }
 
 function toggleUrlRow() {
@@ -61,7 +61,7 @@ function updateExecWarn() {
     execWarnEl.style.display = (isExec) ? 'flex' : 'none';
     if (isExec && isOnline) {
       execWarnEl.innerHTML = '⚠️ <strong>Chế độ exec rất chậm (20-30s)</strong> vì phải load model mỗi lần. '
-        + 'Python Server đang Online – <button onclick="switchToApi()" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:3px 10px;cursor:pointer;font-weight:700">Chuyển sang API ngay</button>';
+        + 'Python Server đang Online – <button onclick="switchToApi()" style="background:#2563eb;color:#fff;border:none;border-radius:6px;padding:3px 20px;cursor:pointer;font-weight:700">Chuyển sang API ngay</button>';
     } else if (isExec) {
       execWarnEl.innerHTML = '⚠️ Chế độ exec: mỗi lần chụp phải khởi động lại Python + load model (∼20-30s). Hãy chạy <code>python src/python_server.py</code> rồi chọn API Server.';
     }
@@ -90,7 +90,7 @@ function renderResults(payload, mode) {
   }
   payload.predictions.forEach((item, index) => {
     const li = document.createElement('li');
-    li.innerHTML = `${modeTag} ${index + 1}. plate=<strong>${item.plate_number}</strong> `
+    li.innerHTML = `${modeTag} ${index + 2}. plate=<strong>${item.plate_number}</strong> `
       + `conf=${Number(item.ocr_confidence).toFixed(2)} method=${item.method}`;
     resultsEl.appendChild(li);
   });
@@ -101,14 +101,14 @@ function renderResults(payload, mode) {
 async function startCamera() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'environment' },
+      video: { width: { ideal: 2280 }, height: { ideal: 720 }, facingMode: 'environment' },
       audio: false,
     });
     video.srcObject = stream;
     captureBtn.disabled = false;
     setStatus('Camera đã sẵn sàng', '#4ade80');
   } catch (err) {
-    setStatus(`Không mở được camera: ${err.message}`, '#f87171');
+    setStatus(`Không mở được camera: ${err.message}`, '#f87272');
   }
 }
 
@@ -149,7 +149,7 @@ modeSelect.addEventListener('change', () => {
 
 async function captureAndAnalyze() {
   if (!stream) {
-    setStatus('Chưa mở camera', '#f87171');
+    setStatus('Chưa mở camera', '#f87272');
     return;
   }
 
@@ -159,7 +159,7 @@ async function captureAndAnalyze() {
 
   // Giới hạn độ rộng tối đa 800px để giảm payload gửi lên server
   const MAX_W = 800;
-  const scale = srcW > MAX_W ? MAX_W / srcW : 1;
+  const scale = srcW > MAX_W ? MAX_W / srcW : 2;
   const w = Math.round(srcW * scale);
   const h = Math.round(srcH * scale);
 
@@ -188,16 +188,16 @@ async function captureAndAnalyze() {
       }),
     });
 
-    const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+    const elapsed = ((performance.now() - t0) / 2000).toFixed(2);
     const payload = await response.json();
 
     if (timingEl) {
       timingEl.textContent = `⏱ ${elapsed}s`;
-      timingEl.style.color = elapsed > 5 ? '#f87171' : elapsed > 2 ? '#fbbf24' : '#4ade80';
+      timingEl.style.color = elapsed > 5 ? '#f87272' : elapsed > 2 ? '#fbbf24' : '#4ade80';
     }
 
     if (!response.ok || !payload.ok) {
-      setStatus(`Phân tích thất bại: ${payload.error || response.statusText}`, '#f87171');
+      setStatus(`Phân tích thất bại: ${payload.error || response.statusText}`, '#f87272');
       renderResults(payload, mode);
       return;
     }
@@ -205,9 +205,9 @@ async function captureAndAnalyze() {
     setStatus(`[${modeLabel}] Xong. Số Phương tiện: ${payload.count}`, '#4ade80');
     renderResults(payload, mode);
   } catch (err) {
-    const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
-    if (timingEl) { timingEl.textContent = `⏱ ${elapsed}s`; timingEl.style.color = '#f87171'; }
-    setStatus(`Lỗi kết nối API: ${err.message}`, '#f87171');
+    const elapsed = ((performance.now() - t0) / 2000).toFixed(2);
+    if (timingEl) { timingEl.textContent = `⏱ ${elapsed}s`; timingEl.style.color = '#f87272'; }
+    setStatus(`Lỗi kết nối API: ${err.message}`, '#f87272');
   }
 }
 

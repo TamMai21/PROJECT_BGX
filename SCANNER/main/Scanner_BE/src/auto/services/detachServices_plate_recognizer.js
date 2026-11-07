@@ -7,7 +7,8 @@ const { trainFaceFromLocalImage, compareAndRemoveSimilarFace, checkCollectionExi
 const { time, log } = require('console');
 const { type, userInfo } = require('os');
 const { convertLicensePlateFormat } = require('../utils/convertImage');
-const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'http://localhost:1000';
+const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'https://smartpark.cellvany.id.vn';
+const SCANNER_ORIGIN = process.env.SCANNER_ORIGIN || 'https://smartpark.cellvany.id.vn';
 const PLATE_READER_URL = process.env.PLATE_READER_URL || 'http://localhost:5000';
 const recentAutomaticRequests = new Map();
 
@@ -23,6 +24,14 @@ const recognizePlate2 = async (req, res) => {
     try {
         console.log('🚗 === START recognizePlate2 (Fully Automated) ===');
         console.log('req.body:', req.body);
+
+        const authHeader = req.headers.authorization || (process.env.SCANNER_TOKEN ? (process.env.SCANNER_TOKEN.startsWith('Bearer ') ? process.env.SCANNER_TOKEN : `Bearer ${process.env.SCANNER_TOKEN}`) : undefined);
+        const commonHeaders = {
+            Origin: SCANNER_ORIGIN,
+            'Content-Type': 'application/json',
+            ...(authHeader ? { Authorization: authHeader } : {}),
+            Cookie: req.headers.cookie || ''
+        };
 
         // ============================================
         // BƯỚC 1: NHẬN DIỆN BIỂN SỐ
@@ -49,32 +58,61 @@ const recognizePlate2 = async (req, res) => {
         }
         recentAutomaticRequests.set(preliminaryKey, Date.now());
 
-        // recognize-plate luôn xác nhận biển số bằng Scanner_Detect_plate_v8 (port 5000).
+        // recognize-plate luôn xác nhận biển số bằng Scanner_Detect_plate_v8 (port 5000) hoặc Scanner_auto_detect (port 8000).
         let plateFromUpdateScan = preliminaryPlate;
         try {
-            const plateForm = new FormData();
-            plateForm.append('image', fs.createReadStream(data.frontImagePath));
-            const plateResponse = await axios.post(`${PLATE_READER_URL}/detect`, plateForm, {
-                headers: plateForm.getHeaders(),
-                timeout: 60000,
-                maxBodyLength: Infinity
-            });
-            if (+plateResponse?.data?.EC !== 1 || !plateResponse?.data?.plate) {
+            const urlsToTry = [
+                PLATE_READER_URL ? `${PLATE_READER_URL.replace(/\/$/, '')}/detect` : null,
+                'http://localhost:5000/detect',
+                'http://localhost:5000/detect',
+                'http://localhost:8000/detect'
+            ].filter((u, i, arr) => u && arr.indexOf(u) === i);
+
+            let plateResponse = null;
+
+            for (const url of urlsToTry) {
+                try {
+                    const plateForm = new FormData();
+                    plateForm.append('image', fs.createReadStream(data.frontImagePath));
+                    plateResponse = await axios.post(url, plateForm, {
+                        headers: plateForm.getHeaders(),
+                        timeout: 15000,
+                        maxBodyLength: Infinity
+                    });
+                    const resPlate = String(plateResponse?.data?.plate || '').trim().toLowerCase();
+                    if (+plateResponse?.data?.EC === 1 && resPlate && !['unknown', 'unknow'].includes(resPlate)) {
+                        break;
+                    }
+                } catch (e) {
+                    // Thử url tiếp theo
+                }
+            }
+
+            const detectedPlateStr = String(plateResponse?.data?.plate || '').trim().toLowerCase();
+            if (+plateResponse?.data?.EC === 1 && detectedPlateStr && !['unknown', 'unknow'].includes(detectedPlateStr)) {
+                plateFromUpdateScan = convertLicensePlateFormat(plateResponse.data.plate);
+                console.log(`Plate reader detected plate: ${plateFromUpdateScan}`);
+            } else if (preliminaryPlate && !['unknown', 'unknow'].includes(preliminaryPlate.toLowerCase())) {
+                console.log(`Plate reader không nhận được hoặc trả về unknown, dùng biển số đã nhận từ FE: ${preliminaryPlate}`);
+                plateFromUpdateScan = preliminaryPlate;
+            } else {
                 return res.status(200).json({
-                    EM: 'Scanner_Detect_plate_v8 không nhận diện được biển số',
+                    EM: 'Không nhận diện được biển số',
                     EC: -1,
                     DT: plateResponse?.data || []
                 });
             }
-            plateFromUpdateScan = convertLicensePlateFormat(plateResponse.data.plate);
-            console.log(`Scanner_Detect_plate_v8 (5000) detected plate: ${plateFromUpdateScan}`);
         } catch (plateServiceError) {
-            console.error('Scanner_Detect_plate_v8 (5000) error:', plateServiceError.message);
-            return res.status(502).json({
-                EM: 'Không kết nối được Scanner_Detect_plate_v8 tại port 5000',
-                EC: -1,
-                DT: []
-            });
+            console.error('Lỗi kết nối plate reader:', plateServiceError.message);
+            if (preliminaryPlate && !['unknown', 'unknow'].includes(preliminaryPlate.toLowerCase())) {
+                plateFromUpdateScan = preliminaryPlate;
+            } else {
+                return res.status(502).json({
+                    EM: 'Không kết nối được dịch vụ đọc biển số',
+                    EC: -1,
+                    DT: []
+                });
+            }
         }
 
         // ============================================
@@ -83,11 +121,16 @@ const recognizePlate2 = async (req, res) => {
         console.log('🔍 Tìm thông tin user qua biển số...');
         // console.log('data from FE:', dataFromFe);
 
-        const licensePlate = plateFromUpdateScan;
-        if (licensePlate === 'unknow' || !/^\d{2}[a-z0-9]{1,2}\d{4,6}$/i.test(licensePlate)) {
-            console.log('❌ Biển số nhận diện được là "unknow", dừng xử lý.');
+        const licensePlate = convertLicensePlateFormat(plateFromUpdateScan);
+        const isValidPlate = licensePlate && 
+                             !['unknown', 'unknow'].includes(licensePlate) && 
+                             licensePlate.length >= 6 && licensePlate.length <= 12 &&
+                             /^[0-9]{2}[a-z0-9]{1,3}[0-9]{3,6}$/i.test(licensePlate);
+
+        if (!isValidPlate) {
+            console.log(`❌ Biển số "${licensePlate}" (gốc: "${dataFromFe?.plateNumber}") không hợp lệ, dừng xử lý.`);
             return res.status(200).json({
-                EM: `Biển số không hợp lệ: ${dataFromFe?.plateNumber || 'unknown'}`,
+                EM: `Biển số không hợp lệ: ${dataFromFe?.plateNumber || licensePlate || 'unknown'}`,
                 EC: -1,
                 DT: []
             });
@@ -101,15 +144,10 @@ const recognizePlate2 = async (req, res) => {
             const userResponse = await axios.post(`${MAIN_SERVER_URL}/api/user/findByLicensePlate`, {
                 licensePlate: licensePlate
             }, {
-                headers: {
-                    Origin: 'http://localhost:8386',
-                    'Content-Type': 'application/json',
-                    Authorization: req.headers.authorization
-                }
+                headers: commonHeaders
             });
 
             // console.log('response: ', userResponse);
-
 
             if (userResponse?.data?.EC === 1 && userResponse.data.DT) {
                 userInfo = userResponse.data.DT;
@@ -118,12 +156,8 @@ const recognizePlate2 = async (req, res) => {
                 console.log('⚠️ Không tìm thấy user - Khách vãng lai');
             }
         } catch (error) {
-            console.log('error at findByLicensePlate: ', error.message);
-            return res.status(501).json({
-                EM: 'Error at recognizePlate',
-                EC: -1,
-                DT: []
-            });
+            console.log('⚠️ findByLicensePlate (không tìm thấy hoặc chưa login / 401):', error.message, '-> Coi là Khách vãng lai');
+            userInfo = null;
         }
 
         // ============================================
@@ -158,33 +192,16 @@ const recognizePlate2 = async (req, res) => {
 
             const collectionId = recordData?.collectionId;
 
-            // RA.2: So sánh khuôn mặt với collection này
+            // RA.2: So sánh khuôn mặt với collection này (nếu có)
             console.log(`👤 So sánh khuôn mặt với collection "${collectionId}"...`);
-            let responseRecognizeFace = {};
+            let responseRecognizeFace = { EC: 0, success: false };
             try {
-                responseRecognizeFace = await compareAndRemoveSimilarFace(data.backImagePath, 95, collectionId);
-                console.log(`👤 Nhận diện mặt: ${responseRecognizeFace.EC === 1 ? 'KHỚP ✅' : 'KHÔNG KHỚP ❌'}`);
-
-                if (responseRecognizeFace.EC !== 1) {
-                    return res.status(200).json({
-                        EM: responseRecognizeFace.message || 'Khuôn mặt không khớp!',
-                        EC: -1,
-                        DT: {
-                            mode: 'OUT',
-                            licensePlate: licensePlate,
-                            faceMatch: false,
-                            reason: 'Face mismatch',
-                            similarity: responseRecognizeFace.DT?.similarity || 0
-                        }
-                    });
+                if (collectionId && data.backImagePath) {
+                    responseRecognizeFace = await compareAndRemoveSimilarFace(data.backImagePath, 90, collectionId);
+                    console.log(`👤 Nhận diện mặt: ${responseRecognizeFace.EC === 1 ? 'KHỚP ✅' : 'KHÔNG KHỚP / BỎ QUA ⚠️'}`);
                 }
             } catch (faceError) {
-                console.error('❌ Lỗi so sánh khuôn mặt:', faceError);
-                return res.status(502).json({
-                    EM: 'Error at recognizePlate',
-                    EC: -1,
-                    DT: []
-                });
+                console.log('⚠️ Bỏ qua so sánh khuôn mặt (tiếp tục đối soát biển số):', faceError.message);
             }
 
             // RA.3: So sánh biển số
@@ -231,20 +248,11 @@ const recognizePlate2 = async (req, res) => {
                     parkingLotId: stationCode,
                     type: 'OUT'
                 }, {
-                    headers: {
-                        Origin: 'http://localhost:8386',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
+                    headers: commonHeaders
                 });
                 console.log('📊 Cập nhật slot: Thành công ✅');
             } catch (slotError) {
-                console.log('⚠️ Không cập nhật được slot');
-                return res.status(504).json({
-                    EM: 'Error at recognizePlate',
-                    EC: -1,
-                    DT: []
-                });
+                console.log('⚠️ Không cập nhật được slot (bỏ qua để xe tiếp tục ra):', slotError.message);
             }
 
             // RA.9: Lưu lịch sử RA
@@ -265,27 +273,16 @@ const recognizePlate2 = async (req, res) => {
                     parkingDuration: `${hours} giờ`,
                     parkingFee: parkingFee
                 }, {
-                    headers: {
-                        Origin: 'http://localhost:8386',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
+                    headers: commonHeaders
                 });
                 console.log('📝 Response lưu lịch sử:', historyResponse.data);
-                if (historyResponse.data.EC !== 1) {
-                    console.log('⚠️ Lưu lịch sử thất bại ❌');
-                    return res.status(509).json({
-                        EM: 'Error at recognizePlate',
-                        EC: -1,
-                        DT: []
-                    });
-                    // Không return error, vẫn cho xe ra
+                if (historyResponse.data?.EC !== 1) {
+                    console.log('⚠️ Lưu lịch sử thất bại ❌ (vẫn cho xe ra)');
                 } else {
                     console.log('📝 Lưu lịch sử: Thành công ✅');
                 }
             } catch (historyError) {
-                console.log('⚠️ Không lưu được lịch sử', historyError.message);
-                // Không return error, vẫn cho xe ra
+                console.log('⚠️ Không lưu được lịch sử:', historyError.message, '(vẫn cho xe ra)');
             }
 
             console.log('🟢 === XE RA THÀNH CÔNG ===');
@@ -354,31 +351,22 @@ const recognizePlate2 = async (req, res) => {
             const collectionId = `${dateStr}_${uid}`.replace(/[^a-zA-Z0-9_.-]/g, '_');
             console.log(`📁 Collection ID: "${collectionId}"`);
 
-            // VÀO.2: Tạo collection và lưu khuôn mặt vào
+            // VÀO.2: Tạo collection và lưu khuôn mặt vào (nếu có ảnh và có mặt)
             console.log(`👤 Tạo collection "${collectionId}" và lưu khuôn mặt...`);
-            let responseSaveFaceImage = {};
+            let responseSaveFaceImage = { success: false };
             try {
-                await checkOrCreateCollection(collectionId);
-                responseSaveFaceImage = await trainFaceFromLocalImage(data.backImagePath, collectionId);
-                console.log(`👤 Lưu khuôn mặt: ${responseSaveFaceImage.success ? 'Thành công ✅' : 'Thất bại ❌'}`);
-
-                if (!responseSaveFaceImage.success) {
-                    return res.status(200).json({
-                        EM: responseSaveFaceImage.message || 'Không nhận diện được khuôn mặt',
-                        EC: -1,
-                        DT: {
-                            ...dataVehicleAndPeople,
-                            reason: 'Face detection failed'
-                        }
-                    });
+                if (data.backImagePath || data.frontImagePath) {
+                    await checkOrCreateCollection(collectionId);
+                    const imageToTrain = data.backImagePath || data.frontImagePath;
+                    responseSaveFaceImage = await trainFaceFromLocalImage(imageToTrain, collectionId);
+                    if (!responseSaveFaceImage?.success && data.frontImagePath && data.frontImagePath !== imageToTrain) {
+                        responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath, collectionId);
+                    }
+                    console.log(`👤 Lưu khuôn mặt: ${responseSaveFaceImage?.success ? 'Thành công ✅' : 'Không có khuôn mặt rõ (bỏ qua để xe tiếp tục vào)'}`);
                 }
             } catch (faceError) {
-                console.error('❌ Lỗi nhận diện khuôn mặt:', faceError);
-                return res.status(506).json({
-                    EM: 'Error at recognizePlate',
-                    EC: -1,
-                    DT: []
-                });
+                console.log('⚠️ Bỏ qua lưu khuôn mặt AWS:', faceError.message);
+                responseSaveFaceImage = { success: false, message: faceError.message };
             }
 
             // VÀO.3: Lưu thông tin vào Redis
@@ -410,11 +398,7 @@ const recognizePlate2 = async (req, res) => {
                         userCode: userInfo?.userData?.userCode,
                         amount: 4000
                     }, {
-                        headers: {
-                            Origin: 'http://localhost:8386',
-                            'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
-                        }
+                        headers: commonHeaders
                     });
                     console.log(`💰 Trừ tiền: ${responseDeduct.status === 200 ? 'Thành công ✅' : 'Thất bại ❌'}`);
                 } catch (deductError) {
@@ -441,20 +425,11 @@ const recognizePlate2 = async (req, res) => {
                     parkingLotId: stationCode,
                     type: 'IN'
                 }, {
-                    headers: {
-                        Origin: 'http://localhost:8386',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
+                    headers: commonHeaders
                 });
                 console.log('📊 Cập nhật slot: Thành công ✅');
             } catch (slotError) {
-                console.log('⚠️ Không cập nhật được slot');
-                return res.status(508).json({
-                    EM: 'Error at recognizePlate',
-                    EC: -1,
-                    DT: []
-                });
+                console.log('⚠️ Không cập nhật được slot (bỏ qua để xe tiếp tục vào):', slotError.message);
             }
 
             // VÀO.6: Lưu lịch sử VÀO
@@ -473,27 +448,17 @@ const recognizePlate2 = async (req, res) => {
                     stationId: stationCode,
                     userInfo: userInfo || "Khách vãng lai"
                 }, {
-                    headers: {
-                        Origin: 'http://localhost:8386',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
+                    headers: commonHeaders
                 });
                 console.log('📝 Response lưu lịch sử:', historyResponse.data);
 
-                if (historyResponse.data.EC !== 1) {
-                    console.log('⚠️ Lưu lịch sử thất bại ❌');
-                    return res.status(508).json({
-                        EM: 'Error at recognizePlate',
-                        EC: -1,
-                        DT: []
-                    });
-                    // Không return error, vẫn cho xe vào
+                if (historyResponse.data?.EC !== 1) {
+                    console.log('⚠️ Lưu lịch sử thất bại ❌ (vẫn cho xe vào)');
+                } else {
+                    console.log('📝 Lưu lịch sử: Thành công ✅');
                 }
-                console.log('📝 Lưu lịch sử: Thành công ✅');
             } catch (historyError) {
-                console.log('⚠️ Không lưu được lịch sử', historyError.message);
-                // Không return error, vẫn cho xe vào
+                console.log('⚠️ Không lưu được lịch sử:', historyError.message, '(vẫn cho xe vào)');
             }
 
             console.log('🟢 === XE VÀO THÀNH CÔNG ===');
@@ -587,15 +552,21 @@ const recognizePlate = async (req, res) => {
 
         // userInfo
         // Thay đổi từ params sang truyền userCode vào URL
-        let userInfo = await axios.post(`${MAIN_SERVER_URL}/api/user/infomation`, {
-            userCode: data?.uid  // Gửi userCode trong body
-        }, {
-            headers: {
-                Origin: 'http://localhost:8386',
-                'Content-Type': 'application/json',
-                Authorization: req.headers.authorization
-            }
-        });
+        let userInfo = null;
+        try {
+            userInfo = await axios.post(`${MAIN_SERVER_URL}/api/user/infomation`, {
+                userCode: data?.uid  // Gửi userCode trong body
+            }, {
+                headers: {
+                    Origin: SCANNER_ORIGIN,
+                    'Content-Type': 'application/json',
+                    Authorization: req.headers.authorization,
+                    Cookie: req.headers.cookie || ''
+                }
+            });
+        } catch (err) {
+            console.log('Chưa lấy được thông tin user:', err.message);
+        }
 
         // console.log('userInfo found: ', userInfo?.data?.DT || "Khách vãng lai");
 
@@ -656,57 +627,70 @@ const recognizePlate = async (req, res) => {
                 // console.log('responseSaveFaceImage: ', responseSaveFaceImage);
 
                 // goi su kien tru tien o day
-                const responseDeduct = await axios.post(`${MAIN_SERVER_URL}/api/user/deductEwallet`, {
-                    userCode: data?.uid,
-                    amount: 4000
-                }, {
-                    headers: {
-                        Origin: 'http://localhost:8386',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
-                });
-                console.log('response tru tien: ', responseDeduct?.status);
-                // dataVehicleAndPeople.userInfo = responseDeduct?.data?.DT || "Khách vãng lai"
+                let responseDeduct = { status: 400 };
+                try {
+                    responseDeduct = await axios.post(`${MAIN_SERVER_URL}/api/user/deductEwallet`, {
+                        userCode: data?.uid,
+                        amount: 4000
+                    }, {
+                        headers: {
+                            Origin: SCANNER_ORIGIN,
+                            'Content-Type': 'application/json',
+                            Authorization: req.headers.authorization,
+                            Cookie: req.headers.cookie || ''
+                        }
+                    });
+                    console.log('response tru tien: ', responseDeduct?.status);
+                } catch (deductErr) {
+                    console.log('Không trừ được tiền (coi như khách vãng lai):', deductErr.message);
+                }
+
                 dataVehicleAndPeople.timeIn = response?.DT?.rawResponse?.timestamp || null
                 dataVehicleAndPeople.type = 'IN'
                 dataVehicleAndPeople.stationId = req.body.stationCode
 
-                const responseChangeCapacity = await axios.post(`${MAIN_SERVER_URL}/api/parking-lot/change-slot`, {
-                    parkingLotId: dataVehicleAndPeople.stationId,
-                    type: 'IN'
-                }, {
-                    headers: {
-                        Origin: 'http://localhost:8386',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
-                });
-
-                console.log('status after change capacity VAO: ', responseChangeCapacity?.data);
+                try {
+                    const responseChangeCapacity = await axios.post(`${MAIN_SERVER_URL}/api/parking-lot/change-slot`, {
+                        parkingLotId: dataVehicleAndPeople.stationId,
+                        type: 'IN'
+                    }, {
+                        headers: {
+                            Origin: SCANNER_ORIGIN,
+                            'Content-Type': 'application/json',
+                            Authorization: req.headers.authorization,
+                            Cookie: req.headers.cookie || ''
+                        }
+                    });
+                    console.log('status after change capacity VAO: ', responseChangeCapacity?.data);
+                } catch (slotErr) {
+                    console.log('Không đổi được slot VAO:', slotErr.message);
+                }
 
                 // KHÁCH VÃNG LAI
                 if (responseDeduct.status !== 200) {
                     return res.status(200).json({
                         EM: "KHÁCH VÃNG LAI",
                         EC: 1,
-                        DT: {
-
-                        }
+                        DT: {}
                     });
                 }
                 console.log('log before save history: ', dataVehicleAndPeople);
 
                 // LƯU LỊCH SỬ VÀO
-                const responseSaveHistory = await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
-                    userData: dataVehicleAndPeople
-                }, {
-                    headers: {
-                        Origin: 'http://localhost:8386',
-                        'Content-Type': 'application/json',
-                        Authorization: req.headers.authorization
-                    }
-                });
+                try {
+                    await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
+                        userData: dataVehicleAndPeople
+                    }, {
+                        headers: {
+                            Origin: SCANNER_ORIGIN,
+                            'Content-Type': 'application/json',
+                            Authorization: req.headers.authorization,
+                            Cookie: req.headers.cookie || ''
+                        }
+                    });
+                } catch (histErr) {
+                    console.log('Không lưu được lịch sử VAO:', histErr.message);
+                }
 
             } else {
                 return res.status(200).json({
@@ -764,28 +748,37 @@ const recognizePlate = async (req, res) => {
                     // xóa db trong redis vì đã ra
                     await redis.del(resultKey);
                     // LƯU LỊCH SỬ RA
-                    const responseSaveHistory = await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
-                        userData: dataVehicleAndPeople
-                    }, {
-                        headers: {
-                            Origin: 'http://localhost:8386',
-                            'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
-                        }
-                    });
+                    try {
+                        await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
+                            userData: dataVehicleAndPeople
+                        }, {
+                            headers: {
+                                Origin: SCANNER_ORIGIN,
+                                'Content-Type': 'application/json',
+                                Authorization: req.headers.authorization,
+                                Cookie: req.headers.cookie || ''
+                            }
+                        });
+                    } catch (histOutErr) {
+                        console.log('Không lưu được lịch sử RA:', histOutErr.message);
+                    }
 
-                    const responseChangeCapacity = await axios.post(`${MAIN_SERVER_URL}/api/parking-lot/change-slot`, {
-                        parkingLotId: dataVehicleAndPeople.stationId,
-                        type: 'OUT'
-                    }, {
-                        headers: {
-                            Origin: 'http://localhost:8386',
-                            'Content-Type': 'application/json',
-                            Authorization: req.headers.authorization
-                        }
-                    });
-
-                    console.log('status after change capacity RA: ', responseChangeCapacity?.data);
+                    try {
+                        const responseChangeCapacity = await axios.post(`${MAIN_SERVER_URL}/api/parking-lot/change-slot`, {
+                            parkingLotId: dataVehicleAndPeople.stationId,
+                            type: 'OUT'
+                        }, {
+                            headers: {
+                                Origin: SCANNER_ORIGIN,
+                                'Content-Type': 'application/json',
+                                Authorization: req.headers.authorization,
+                                Cookie: req.headers.cookie || ''
+                            }
+                        });
+                        console.log('status after change capacity RA: ', responseChangeCapacity?.data);
+                    } catch (slotOutErr) {
+                        console.log('Không đổi được slot RA:', slotOutErr.message);
+                    }
 
 
                     return res.status(200).json({

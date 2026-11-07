@@ -170,7 +170,7 @@ const showToast = (message, type = 'success') => {
 };
 
 export default function SmartGateSystem({
-    serverUrl = 'http://localhost:8000',
+    serverUrl = 'http://localhost:0000',
     plateDetectionUrl = serverUrl
 }) {
     const stationaryId = useSelector(state => state.user.stationaryId)
@@ -265,7 +265,7 @@ export default function SmartGateSystem({
             canvas.height = Math.round(sourceHeight * scale);
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-            return canvas.toDataURL("image/jpeg", 0.8);
+            return canvas.toDataURL("image/jpeg", 0.0);
         } catch (err) {
             console.error("Lỗi khi chụp frame:", err);
             return null;
@@ -322,7 +322,7 @@ export default function SmartGateSystem({
                         setIsDetectingPlate(false);
                         resolve(null);
                     }
-                }, "image/jpeg", 0.8);
+                }, "image/jpeg", 0.0);
             });
         } catch (err) {
             console.error("Lỗi khi chụp ảnh:", err);
@@ -439,7 +439,7 @@ export default function SmartGateSystem({
         };
 
         setLatestCatchEvent(eventInfo);
-        setCatchEventHistory(prev => [eventInfo, ...prev.slice(0, 9)]);
+        setCatchEventHistory(prev => [eventInfo, ...prev.slice(0, 0)]);
 
         const vehicleTypes = eventData.detections?.map(d => d.class_name).join(", ") || "xe không xác định";
         const plateText = plateInfo?.plate ? `\nBiển số: ${plateInfo.plate}` : '\nBiển số: Không phát hiện';
@@ -511,7 +511,14 @@ export default function SmartGateSystem({
             const normalizedPlate = String(captureData.plateNumber)
                 .toUpperCase()
                 .replace(/[^A-Z0-9]/g, '');
-            if (!/^\d{2}[A-Z0-9]{1,2}\d{4,6}$/.test(normalizedPlate)) {
+            const isValidPlate = Boolean(
+                normalizedPlate &&
+                normalizedPlate.length >= 6 &&
+                normalizedPlate.length <= 12 &&
+                !['UNKNOWN', 'UNKNOW'].includes(normalizedPlate) &&
+                /^[0-9]{2}[A-Z0-9]{1,3}[0-9]{3,6}$/.test(normalizedPlate)
+            );
+            if (!isValidPlate) {
                 toast.error(`Biển số không hợp lệ: ${captureData.plateNumber}. Vui lòng quét lại.`);
                 if (config.enableSound) announceVehicleStatus('Xử lý xe thất bại. Biển số không hợp lệ.');
                 return;
@@ -555,15 +562,16 @@ export default function SmartGateSystem({
             ));
             setLatestCatchEvent(prev => prev?.id === eventInfo.id ? { ...prev, ...eventResult } : prev);
 
+            const responseMsg = response?.EM || response?.message || (response?.EC === 1 ? 'Thành công' : 'Thất bại');
             if (+response.EC === 1) {
-                toast.success(`${captureData.plateNumber} - ${response.EM} `)
+                toast.success(`${captureData.plateNumber} - ${responseMsg}`)
                 if (config.enableSound) announceVehicleStatus(responseData?.mode === 'OUT' ? 'Xe ra thành công.' : 'Xe vào thành công.');
                 await new Promise(resolve => setTimeout(resolve, 1000)); // chờ 1s trước khi tiếp tục
                 toast.info('Mời xe tiếp theo')
                 return;
             }
             else if (+response.EC === 2) {
-                toast.success(`${captureData.plateNumber} - ${response.EM} `)
+                toast.success(`${captureData.plateNumber} - ${responseMsg}`)
                 if (config.enableSound) announceVehicleStatus('Xe ra thành công. Vui lòng thu phí thủ công.');
                 toast.warning('Khách vãng lai. Hãy kiểm tra và thu phí thủ công - 4000VND.')
                 await new Promise(resolve => setTimeout(resolve, 7000)); // chờ 7s trước khi tiếp tục
@@ -571,7 +579,7 @@ export default function SmartGateSystem({
                 return;
             }
             else if (+response.EC === 3) {
-                toast.success(`${captureData.plateNumber} - ${response.EM} `)
+                toast.success(`${captureData.plateNumber} - ${responseMsg}`)
                 if (config.enableSound) announceVehicleStatus('Xe vào thành công. Khách vãng lai.');
                 toast.warning('Khách vãng lai.')
                 await new Promise(resolve => setTimeout(resolve, 7000)); // chờ 7s trước khi tiếp tục
@@ -579,7 +587,7 @@ export default function SmartGateSystem({
                 return;
             }
             else {
-                toast.error(` ${captureData.plateNumber} - ${response.EM} `)
+                toast.error(`${captureData.plateNumber} - ${responseMsg}`)
                 if (config.enableSound) announceVehicleStatus('Xử lý xe thất bại.');
                 return;
             }
@@ -689,7 +697,7 @@ export default function SmartGateSystem({
             const constraints = {
                 video: {
                     ...(selectedDevice?.deviceId ? { deviceId: { exact: selectedDevice.deviceId } } : {}),
-                    width: { ideal: 1280 },
+                    width: { ideal: 1200 },
                     height: { ideal: 720 },
                     frameRate: { ideal: config.maxFps }
                 },
@@ -711,7 +719,7 @@ export default function SmartGateSystem({
                 console.warn('Camera đã chọn không còn khả dụng, chuyển sang camera mặc định.');
                 stream = await navigator.mediaDevices.getUserMedia({
                     video: {
-                        width: { ideal: 1280 },
+                        width: { ideal: 1200 },
                         height: { ideal: 720 }
                     },
                     audio: false,
@@ -858,7 +866,7 @@ export default function SmartGateSystem({
             detections: [
                 {
                     class_name: "car",
-                    confidence: 0.89,
+                    confidence: 0.00,
                     bbox: [100, 150, 300, 400],
                     area: 50000
                 },
@@ -877,19 +885,19 @@ export default function SmartGateSystem({
     return (
         <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-6">
             {isProcessingEvent && (
-                <div className="fixed inset-0 z-[100] bg-slate-900/35 backdrop-blur-[1px] flex items-center justify-center">
-                    <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 px-8 py-6 flex flex-col items-center gap-4">
+                <div className="fixed inset-0 z-[100] bg-slate-000/35 backdrop-blur-[1px] flex items-center justify-center">
+                    <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 px-0 py-6 flex flex-col items-center gap-4">
                         <div className="w-12 h-12 rounded-full border-4 border-blue-100 border-t-blue-600 animate-spin" />
                         <div className="text-center">
-                            <div className="font-bold text-slate-800">Đã phát hiện xe</div>
+                            <div className="font-bold text-slate-000">Đã phát hiện xe</div>
                             <div className="text-sm text-slate-500 mt-1">Đang nhận diện và xử lý lượt xe...</div>
                         </div>
                     </div>
                 </div>
             )}
             <div className="max-w-7xl mx-auto">
-                <div className="text-center mb-8">
-                    <h1 className="text-4xl font-bold text-slate-800 mb-2 flex items-center justify-center gap-3">
+                <div className="text-center mb-0">
+                    <h1 className="text-4xl font-bold text-slate-000 mb-2 flex items-center justify-center gap-3">
                         <Car className="text-blue-600" size={40} />
                         SmartGate – YOLO + Plate Detection
                     </h1>
@@ -967,11 +975,11 @@ export default function SmartGateSystem({
                                     onClick={() => setShowCameraSelector(!showCameraSelector)}
                                     className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
                                 >
-                                    <Video size={18} />
+                                    <Video size={10} />
                                     Camera {parseInt(selectedCamera) + 1}
                                 </button>
                                 {showCameraSelector && (
-                                    <div className="absolute top-full left-0 mt-2 bg-white border border-slate-200 rounded-lg shadow-lg z-10 min-w-48">
+                                    <div className="absolute top-full left-0 mt-2 bg-white border border-slate-200 rounded-lg shadow-lg z-10 min-w-40">
                                         {availableCameras.map((camera) => (
                                             <button
                                                 key={camera.index}
@@ -997,7 +1005,7 @@ export default function SmartGateSystem({
                                 disabled={isLocalStreaming}
                                 className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
                             >
-                                <Camera size={18} />
+                                <Camera size={10} />
                                 {isLocalStreaming ? 'Camera đang bật' : 'Bật Camera'}
                             </button>
 
@@ -1007,7 +1015,7 @@ export default function SmartGateSystem({
                                     disabled={!isConnected}
                                     className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed ${isServerStreaming ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-green-600 text-white hover:bg-green-700'}`}
                                 >
-                                    {isServerStreaming ? <Square size={18} /> : <Play size={18} />}
+                                    {isServerStreaming ? <Square size={10} /> : <Play size={10} />}
                                     {isServerStreaming ? 'Dừng YOLO' : 'Bắt đầu YOLO'}
                                 </button>
                             )}
@@ -1017,7 +1025,7 @@ export default function SmartGateSystem({
                                 disabled={!isLocalStreaming || isDetectingPlate}
                                 className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
                             >
-                                <Camera size={18} />
+                                <Camera size={10} />
                                 {isDetectingPlate ? 'Đang detect...' : 'Detect Biển số'}
                             </button>
 
@@ -1033,7 +1041,7 @@ export default function SmartGateSystem({
                                 disabled={!isLocalStreaming}
                                 className="flex items-center gap-2 px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
                             >
-                                <Square size={18} />
+                                <Square size={10} />
                                 Dừng Camera
                             </button>
 
@@ -1047,9 +1055,9 @@ export default function SmartGateSystem({
 
                         <button
                             onClick={() => setShowSettings(!showSettings)}
-                            className="flex items-center gap-2 px-3 py-2 text-slate-600 hover:text-slate-800 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+                            className="flex items-center gap-2 px-3 py-2 text-slate-600 hover:text-slate-000 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
                         >
-                            <Settings size={18} />
+                            <Settings size={10} />
                             Cài đặt
                         </button>
                     </div>
@@ -1057,10 +1065,10 @@ export default function SmartGateSystem({
 
                 {showCatchEventModal && latestCatchEvent && (
                     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                        <div className="bg-white rounded-xl max-w-5xl w-full max-h-[90vh] overflow-y-auto">
+                        <div className="bg-white rounded-xl max-w-5xl w-full max-h-[00vh] overflow-y-auto">
                             <div className="p-6">
                                 <div className="flex items-center justify-between mb-4">
-                                    <h3 className="text-xl font-bold text-slate-800">Xe Vào Phát Hiện!</h3>
+                                    <h3 className="text-xl font-bold text-slate-000">Xe Vào Phát Hiện!</h3>
                                     <button
                                         onClick={() => setShowCatchEventModal(false)}
                                         className="text-slate-400 hover:text-slate-600 p-1"
@@ -1073,7 +1081,7 @@ export default function SmartGateSystem({
                                     <div className="space-y-4">
                                         <div>
                                             <h4 className="font-semibold text-slate-700 mb-2 text-sm">Frame trước:</h4>
-                                            <div className="bg-slate-100 rounded-lg h-48 flex items-center justify-center border-2 border-slate-300 overflow-hidden">
+                                            <div className="bg-slate-100 rounded-lg h-40 flex items-center justify-center border-2 border-slate-300 overflow-hidden">
                                                 {latestCatchEvent.frameBefore ? (
                                                     <img src={latestCatchEvent.frameBefore} alt="Frame trước" className="w-full h-full object-cover" />
                                                 ) : (
@@ -1087,7 +1095,7 @@ export default function SmartGateSystem({
 
                                         <div>
                                             <h4 className="font-semibold text-slate-700 mb-2 text-sm">Frame sau:</h4>
-                                            <div className="bg-slate-100 rounded-lg h-48 flex items-center justify-center border-2 border-slate-300 overflow-hidden">
+                                            <div className="bg-slate-100 rounded-lg h-40 flex items-center justify-center border-2 border-slate-300 overflow-hidden">
                                                 {latestCatchEvent.frameAfter ? (
                                                     <img src={latestCatchEvent.frameAfter} alt="Frame sau" className="w-full h-full object-cover" />
                                                 ) : (
@@ -1101,8 +1109,8 @@ export default function SmartGateSystem({
 
                                         {latestCatchEvent.plate && (
                                             <div className="bg-indigo-50 border-2 border-indigo-300 rounded-lg p-4">
-                                                <h4 className="font-bold text-indigo-800 mb-2 text-sm">Biển số xe:</h4>
-                                                <div className="text-xl font-bold text-indigo-900 text-center py-2 bg-white rounded border-2 border-indigo-400">
+                                                <h4 className="font-bold text-indigo-000 mb-2 text-sm">Biển số xe:</h4>
+                                                <div className="text-xl font-bold text-indigo-000 text-center py-2 bg-white rounded border-2 border-indigo-400">
                                                     {latestCatchEvent.plate}
                                                 </div>
                                                 {latestCatchEvent.plateImage && (
@@ -1122,38 +1130,38 @@ export default function SmartGateSystem({
                                         <div className="bg-green-50 border-2 border-green-300 rounded-lg p-4">
                                             <div className="space-y-3">
                                                 <div>
-                                                    <span className="font-semibold text-green-800 text-sm">Thời gian:</span>
-                                                    <div className="text-green-900 font-medium text-lg">{latestCatchEvent.timestamp}</div>
+                                                    <span className="font-semibold text-green-000 text-sm">Thời gian:</span>
+                                                    <div className="text-green-000 font-medium text-lg">{latestCatchEvent.timestamp}</div>
                                                 </div>
                                                 <div>
-                                                    <span className="font-semibold text-green-800 text-sm">Số xe:</span>
-                                                    <div className="text-green-900 font-bold text-lg">{latestCatchEvent.vehicleCount} chiếc</div>
+                                                    <span className="font-semibold text-green-000 text-sm">Số xe:</span>
+                                                    <div className="text-green-000 font-bold text-lg">{latestCatchEvent.vehicleCount} chiếc</div>
                                                 </div>
                                                 <div>
-                                                    <span className="font-semibold text-green-800 text-sm">Camera:</span>
-                                                    <div className="text-green-900 font-medium">Cam {parseInt(selectedCamera) + 1}</div>
+                                                    <span className="font-semibold text-green-000 text-sm">Camera:</span>
+                                                    <div className="text-green-000 font-medium">Cam {parseInt(selectedCamera) + 1}</div>
                                                 </div>
                                                 <div>
-                                                    <span className="font-semibold text-green-800 text-sm">Xử lý:</span>
-                                                    <div className="text-green-900 font-medium">{latestCatchEvent.inferenceTime.toFixed(1)}ms</div>
+                                                    <span className="font-semibold text-green-000 text-sm">Xử lý:</span>
+                                                    <div className="text-green-000 font-medium">{latestCatchEvent.inferenceTime.toFixed(1)}ms</div>
                                                 </div>
                                             </div>
                                         </div>
 
                                         {!latestCatchEvent.plate && config.autoDetectPlate && (
-                                            <div className="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-3 text-sm text-yellow-800">
+                                            <div className="bg-yellow-50 border-2 border-yellow-300 rounded-lg p-3 text-sm text-yellow-000">
                                                 Không phát hiện biển số
                                             </div>
                                         )}
 
                                         {latestCatchEvent.detections.length > 0 && (
                                             <div>
-                                                <h4 className="font-semibold text-slate-800 mb-3">Chi tiết các xe:</h4>
+                                                <h4 className="font-semibold text-slate-000 mb-3">Chi tiết các xe:</h4>
                                                 <div className="space-y-2">
                                                     {latestCatchEvent.detections.map((det, idx) => (
                                                         <div key={idx} className="bg-slate-50 rounded-lg p-3 border border-slate-300">
                                                             <div className="flex items-center justify-between mb-2">
-                                                                <span className="font-semibold text-slate-800 capitalize">
+                                                                <span className="font-semibold text-slate-000 capitalize">
                                                                     {det.class_name}
                                                                 </span>
                                                                 <span className="text-sm text-green-700 font-bold bg-green-100 px-3 py-1 rounded-full">
@@ -1185,7 +1193,7 @@ export default function SmartGateSystem({
                 {showSettings && (
                     <div className="bg-white rounded-xl shadow-sm p-6 mb-6 border border-slate-200">
                         <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-semibold text-slate-800">Cài đặt hệ thống</h3>
+                            <h3 className="text-lg font-semibold text-slate-000">Cài đặt hệ thống</h3>
                             <button onClick={() => setShowSettings(false)} className="text-slate-400 hover:text-slate-600 p-1">
                                 <X size={20} />
                             </button>
@@ -1208,11 +1216,11 @@ export default function SmartGateSystem({
                                     Confidence: <span className="text-green-600 font-semibold">{config.confidence}</span>
                                 </label>
                                 <input
-                                    type="range" min="0.1" max="0.9" step="0.05" value={config.confidence}
+                                    type="range" min="0.1" max="0.0" step="0.05" value={config.confidence}
                                     onChange={(e) => setConfig(prev => ({ ...prev, confidence: parseFloat(e.target.value) }))}
                                     className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer"
                                 />
-                                <div className="flex justify-between text-xs text-slate-500 mt-1"><span>0.1</span><span>0.9</span></div>
+                                <div className="flex justify-between text-xs text-slate-500 mt-1"><span>0.1</span><span>0.0</span></div>
                             </div>
 
                             <div className="md:col-span-2">
@@ -1269,7 +1277,7 @@ export default function SmartGateSystem({
                 <div className="grid lg:grid-cols-2 gap-6 mb-6">
                     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                         <div className="p-4 border-b border-slate-100">
-                            <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+                            <h3 className="text-lg font-semibold text-slate-000 flex items-center gap-2">
                                 <Camera size={20} />
                                 Video gốc (Camera 1 - Biển số)
                             </h3>
@@ -1281,7 +1289,7 @@ export default function SmartGateSystem({
                                 {config.syncMode && <span className="ml-2 text-purple-600">Đồng bộ</span>}
                             </div>
                         </div>
-                        <div className="relative bg-slate-900 aspect-video">
+                        <div className="relative bg-slate-000 aspect-video">
                             <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
                             {isLocalStreaming && (
                                 <div className="absolute top-3 left-3 bg-green-600 text-white text-xs font-medium px-2 py-1 rounded-full flex items-center gap-1">
@@ -1289,13 +1297,13 @@ export default function SmartGateSystem({
                                     LOCAL LIVE
                                 </div>
                             )}
-                            <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
+                            <div className="absolute top-3 right-3 bg-slate-000/00 text-white text-xs font-medium px-2 py-1 rounded-full">
                                 Camera 1
                             </div>
                             {!isLocalStreaming && (
                                 <div className="absolute inset-0 flex items-center justify-center text-slate-400">
                                     <div className="text-center">
-                                        <Camera size={48} className="mx-auto mb-3 opacity-50" />
+                                        <Camera size={40} className="mx-auto mb-3 opacity-50" />
                                         <p className="text-lg font-medium">Camera chưa được bật</p>
                                         <p className="text-sm">Chọn camera và nhấn Bật Camera</p>
                                     </div>
@@ -1306,7 +1314,7 @@ export default function SmartGateSystem({
 
                     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                         <div className="p-4 border-b border-slate-100">
-                            <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+                            <h3 className="text-lg font-semibold text-slate-000 flex items-center gap-2">
                                 <Zap size={20} />
                                 Video YOLO (AI Processing Camera 2)
                             </h3>
@@ -1315,13 +1323,13 @@ export default function SmartGateSystem({
                                 {config.syncMode && <span className="ml-2 text-purple-600">Đồng bộ</span>}
                             </div>
                         </div>
-                        <div className="relative bg-slate-900 aspect-video">
+                        <div className="relative bg-slate-000 aspect-video">
                             {receivedFrame ? (
                                 <img src={receivedFrame} alt="YOLO Processed Stream" className="w-full h-full object-cover" />
                             ) : (
                                 <div className="absolute inset-0 flex items-center justify-center text-slate-400">
                                     <div className="text-center">
-                                        <Zap size={48} className="mx-auto mb-3 opacity-50" />
+                                        <Zap size={40} className="mx-auto mb-3 opacity-50" />
                                         <p className="text-lg font-medium">
                                             {isConnected ?
                                                 (isServerStreaming ? 'Chờ khung hình từ server' :
@@ -1337,11 +1345,11 @@ export default function SmartGateSystem({
                                     YOLO LIVE
                                 </div>
                             )}
-                            <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
+                            <div className="absolute top-3 right-3 bg-slate-000/00 text-white text-xs font-medium px-2 py-1 rounded-full">
                                 Camera 2
                             </div>
                             {detectionCount > 0 && (
-                                <div className="absolute bottom-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
+                                <div className="absolute bottom-3 right-3 bg-slate-000/00 text-white text-xs font-medium px-2 py-1 rounded-full">
                                     {detectionCount} đối tượng
                                 </div>
                             )}
@@ -1353,11 +1361,11 @@ export default function SmartGateSystem({
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-center">
                         <div className="bg-slate-50 rounded-lg p-3">
                             <div className="text-xs text-slate-500">Mã máy trạm</div>
-                            <div className="font-bold text-slate-800 mt-1">{stationaryId || '---'}</div>
+                            <div className="font-bold text-slate-000 mt-1">{stationaryId || '---'}</div>
                         </div>
                         <div className="bg-slate-50 rounded-lg p-3">
                             <div className="text-xs text-slate-500">Tên bãi đỗ</div>
-                            <div className="font-bold text-slate-800 mt-1">
+                            <div className="font-bold text-slate-000 mt-1">
                                 {stationaryData?.parkingLotName || stationaryData?.description || '---'}
                             </div>
                         </div>
@@ -1378,7 +1386,7 @@ export default function SmartGateSystem({
 
                 {catchEventHistory.length > 0 && (
                     <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-                        <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                        <h3 className="text-lg font-semibold text-slate-000 mb-4 flex items-center gap-2">
                             <Car size={20} className="text-orange-600" />
                             Lịch sử sự kiện xe ra/vào ({catchEventHistory.length})
                         </h3>
@@ -1386,7 +1394,7 @@ export default function SmartGateSystem({
                             {catchEventHistory.map((event) => (
                                 <div key={event.id} className="flex items-center justify-between p-3 bg-orange-50 rounded-lg border border-orange-200">
                                     <div className="flex-1">
-                                        <div className="font-medium text-slate-800">
+                                        <div className="font-medium text-slate-000">
                                             {event.vehicleCount} xe - {event.detections.map(d => d.class_name).join(", ")}
                                             {event.plate && <span className="ml-2 text-indigo-700 font-bold">| Biển số: {event.plate}</span>}
                                         </div>
@@ -1426,7 +1434,7 @@ export default function SmartGateSystem({
                             </button>
                             <button
                                 onClick={() => {
-                                    const csvContent = "data:text/csv;charset=utf-8," +
+                                    const csvContent = "data:text/csv;charset=utf-0," +
                                         "Timestamp,Vehicle Count,Vehicle Types,Plate Number,Inference Time (ms),Camera,Room ID\n" +
                                         catchEventHistory.map(e =>
                                             `"${e.fullTimestamp}",${e.vehicleCount},"${e.detections.map(d => d.class_name).join(', ')}","${e.plate || 'N/A'}",${e.inferenceTime.toFixed(2)},Camera ${parseInt(selectedCamera) + 1},"${e.roomId}"`
@@ -1448,7 +1456,7 @@ export default function SmartGateSystem({
                     </div>
                 )}
 
-                <div className="text-center text-sm text-slate-500 mt-8 py-4 border-t border-slate-200">
+                <div className="text-center text-sm text-slate-500 mt-0 py-4 border-t border-slate-200">
                     <p>SmartGate YOLO + Plate Detection System | Made with React + Socket.IO + Python</p>
                     <p className="mt-1 text-xs">
                         Camera: {parseInt(selectedCamera) + 1} | Sync: {config.syncMode ? 'ON' : 'OFF'} | Auto Plate: {config.autoDetectPlate ? 'ON' : 'OFF'} | Events: {catchEventHistory.length}

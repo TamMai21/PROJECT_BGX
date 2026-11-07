@@ -1,0 +1,58 @@
+{
+  "name": "rfid-app",
+  "version": "0.1.0",
+  "private": true,
+  "dependencies": {
+    "@reduxjs/toolkit": "^2.8.2",
+    "@vuer-ai/react-helmet-async": "^2.0.7",
+    "axios": "^1.7.9",
+    "bootstrap": "^5.3.5",
+    "cra-template": "1.2.0",
+    "font-awesome": "^4.7.0",
+    "lucide-react": "^0.453.0",
+    "react": "^18.3.1",
+    "react-bootstrap": "^2.10.9",
+    "react-dom": "^18.3.1",
+    "react-icons": "^5.5.0",
+    "react-loader-spinner": "^6.1.6",
+    "react-redux": "^9.2.0",
+    "react-router-dom": "^6.30.1",
+    "react-scripts": "5.0.1",
+    "react-toastify": "^11.0.5",
+    "redux-persist": "^6.0.0",
+    "socket.io-client": "^4.8.1"
+  },
+  "scripts": {
+    "start": "cross-env PORT=3002 react-scripts start",
+    "build": "react-scripts build",
+    "test": "react-scripts test",
+    "eject": "react-scripts eject"
+  },
+  "eslintConfig": {
+    "extends": [
+      "react-app",
+      "react-app/jest"
+    ]
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3",
+    "css-loader": "^7.1.2",
+    "postcss-loader": "^8.1.1",
+    "resolve-url-loader": "^5.0.0",
+    "sass": "^1.91.0",
+    "sass-loader": "^16.0.5",
+    "style-loader": "^4.0.0"
+  }
+}

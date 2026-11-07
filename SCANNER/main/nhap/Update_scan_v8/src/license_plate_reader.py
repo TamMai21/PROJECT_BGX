@@ -1,0 +1,529 @@
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import asdict, dataclass
+from typing import List, Optional, Tuple
+
+import cv2
+import numpy as np
+
+try:
+    from rapidocr_onnxruntime import RapidOCR
+except Exception:
+    RapidOCR = None
+
+try:
+    from ultralytics import YOLO
+except Exception:
+    YOLO = None
+
+try:
+    from yolo_onnx import YoloOnnx
+except Exception:
+    YoloOnnx = None  # type: ignore
+
+
+@dataclass
+class Detection:
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+    confidence: float
+    cls_id: int = 3
+    cls_name: str = "Xe máy"
+
+
+@dataclass
+class PlatePrediction:
+    vehicle_box: Detection
+    plate_box: Detection
+    plate_number: str
+    ocr_confidence: float
+    method: str
+    vehicle_type: str = "Xe máy"
+
+
+class LicensePlateReader:
+    def __init__(
+        self,
+        vehicle_model_path: str = "yolov8n.pt",
+        plate_model_path: Optional[str] = None,
+        vehicle_conf: float = 0.35,
+        plate_conf: float = 0.25,
+        ocr_conf: float = 0.40,
+    ) -> None:
+        self.vehicle_model   = None
+        self.vehicle_onnx    = None   # YoloOnnx fallback
+        self.plate_model     = None
+
+        # ── 1. ultralytics YOLO (local dev, needs torch) ──────────────
+        if YOLO is not None:
+            try:
+                self.vehicle_model = YOLO(vehicle_model_path)
+            except Exception:
+                self.vehicle_model = None
+
+            if plate_model_path:
+                try:
+                    self.plate_model = YOLO(plate_model_path)
+                except Exception:
+                    self.plate_model = None
+
+        # ── 2. ONNX Runtime YOLOv8n (Render / no-torch) ───────────────
+        if self.vehicle_model is None and YoloOnnx is not None:
+            onnx_candidates = [
+                os.path.splitext(vehicle_model_path)[0] + ".onnx",
+                os.path.join(os.path.dirname(vehicle_model_path), "yolov8n.onnx"),
+            ]
+            for onnx_path in onnx_candidates:
+                if os.path.exists(onnx_path):
+                    try:
+                        self.vehicle_onnx = YoloOnnx(onnx_path)
+                        break
+                    except Exception:
+                        pass
+
+        # Load plate_model ONNX
+        self.plate_onnx = None
+        if self.plate_model is None and YoloOnnx is not None and plate_model_path:
+            onnx_candidates = [
+                os.path.splitext(plate_model_path)[0] + ".onnx",
+            ]
+            for onnx_path in onnx_candidates:
+                if os.path.exists(onnx_path):
+                    try:
+                        self.plate_onnx = YoloOnnx(onnx_path)
+                        break
+                    except Exception:
+                        pass
+
+        self.vehicle_conf = vehicle_conf
+        self.plate_conf   = plate_conf
+        self.ocr_conf     = ocr_conf
+        self.rapid_ocr    = None
+        self.ocr          = None
+
+        if RapidOCR is not None:
+            try:
+                self.rapid_ocr = RapidOCR()
+            except Exception:
+                self.rapid_ocr = None
+
+        if self.rapid_ocr is None:
+            try:
+                from paddleocr import PaddleOCR as _PaddleOCR
+                self.ocr = _PaddleOCR(use_angle_cls=False, lang="en", show_log=False)
+            except Exception:
+                self.ocr = None
+
+    def read_plates(self, image_path: str, save_visualization_to: Optional[str] = None) -> List[PlatePrediction]:
+        frame = cv2.imread(image_path)
+        if frame is None:
+            raise FileNotFoundError(f"Cannot open image: {image_path}")
+
+        predictions = self.read_plates_from_frame(frame)
+
+        if save_visualization_to:
+            vis = self.visualize_frame(frame.copy(), predictions)
+            os.makedirs(os.path.dirname(save_visualization_to), exist_ok=True)
+            cv2.imwrite(save_visualization_to, vis)
+
+        return predictions
+
+    def read_plates_from_frame(
+        self,
+        frame: np.ndarray,
+        fast_mode: bool = False,
+        enable_full_fallback: bool = True,
+        max_vehicles: int = 6,
+    ) -> List[PlatePrediction]:
+        if frame is None or frame.size == 0:
+            return []
+
+        # 1. Tìm vehicles (để khoanh vùng hiển thị)
+        vehicle_boxes = self._detect_vehicles(frame)
+        if max_vehicles > 0 and len(vehicle_boxes) > max_vehicles:
+            vehicle_boxes = sorted(
+                vehicle_boxes,
+                key=lambda b: (b.x2 - b.x1) * (b.y2 - b.y1),
+                reverse=True,
+            )[:max_vehicles]
+
+        # 2. Tìm biển số bằng model trực tiếp trên toàn ảnh
+        plate_candidates = self._detect_plate_regions(frame)
+
+        predictions: List[PlatePrediction] = []
+
+        # Nếu model không thấy biển, thử heuristic hoặc bright patch trong vùng xe (nếu có)
+        if not plate_candidates and vehicle_boxes:
+            for vehicle in vehicle_boxes:
+                vehicle_crop = frame[vehicle.y1 : vehicle.y2, vehicle.x1 : vehicle.x2]
+                if vehicle_crop.size == 0:
+                    continue
+                bright = self._find_bright_plate_region(vehicle_crop)
+                if bright:
+                    b_box, method = bright
+                    b_box.x1 += vehicle.x1
+                    b_box.y1 += vehicle.y1
+                    b_box.x2 += vehicle.x1
+                    b_box.y2 += vehicle.y1
+                    plate_candidates.append((b_box, method))
+                else:
+                    heuristics = self._heuristic_plate_regions(vehicle_crop)
+                    for c_box, method in heuristics:
+                        c_box.x1 += vehicle.x1
+                        c_box.y1 += vehicle.y1
+                        c_box.x2 += vehicle.x1
+                        c_box.y2 += vehicle.y1
+                        plate_candidates.append((c_box, method))
+
+        # Thử fallback vùng sáng trên TOÀN ẢNH nếu xe không có (ảnh chụp cận cảnh)
+        if not plate_candidates and enable_full_fallback:
+            bright = self._find_bright_plate_region(frame)
+            if bright is not None:
+                plate_candidates.append(bright)
+
+        for plate_box, method in plate_candidates:
+            # Gắn plate vào vehicle nếu có
+            parent_vehicle = None
+            cx = (plate_box.x1 + plate_box.x2) / 2
+            cy = (plate_box.y1 + plate_box.y2) / 2
+            for v in vehicle_boxes:
+                if v.x1 <= cx <= v.x2 and v.y1 <= cy <= v.y2:
+                    parent_vehicle = v
+                    break
+            
+            if parent_vehicle is None:
+                # Khung biển tự làm vehicle (khi chụp sát)
+                h, w = frame.shape[:2]
+                parent_vehicle = Detection(
+                    max(0, plate_box.x1 - 10), max(0, plate_box.y1 - 10),
+                    min(w, plate_box.x2 + 10), min(h, plate_box.y2 + 10), 0.20
+                )
+
+            crop = frame[plate_box.y1 : plate_box.y2, plate_box.x1 : plate_box.x2]
+            text, conf = self._ocr_digits(crop, fast_mode=fast_mode)
+            if not text:
+                continue
+
+            text_clean = text.upper()
+            if not self._is_valid_plate_number(text_clean):
+                continue
+            
+            v_type = parent_vehicle.cls_name if parent_vehicle else "Xe máy"
+            predictions.append(PlatePrediction(
+                vehicle_box=parent_vehicle,
+                plate_box=plate_box,
+                plate_number=text_clean,
+                ocr_confidence=conf,
+                method=method,
+                vehicle_type=v_type,
+            ))
+
+        # Nếu tạch toàn bộ, dùng OCR bóc text toàn ảnh phối hợp line (fallback đỉnh cao cho biển 2 dòng)
+        if not predictions and enable_full_fallback:
+            fallback_preds = self._full_image_ocr_fallback(frame, fast_mode)
+            predictions.extend(fallback_preds)
+
+        return predictions
+
+    def _full_image_ocr_fallback(self, frame: np.ndarray, fast_mode: bool) -> List[PlatePrediction]:
+        predictions = []
+        # Chạy OCR quét có bật Detection để tự mò biển số
+        # Chỉ chạy mảng grayscale để tăng tốc
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        gray_bgr = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+
+        lines = []
+        if self.rapid_ocr is not None:
+            try:
+                res, _ = self.rapid_ocr(gray_bgr)
+                if res:
+                    for item in res:
+                        lines.append({
+                            "box": item[0],
+                            "text": str(item[1]),
+                            "conf": float(item[2])
+                        })
+            except Exception:
+                pass
+        
+        # Nếu có nhiều text, gộp các line gần nhau theo trục Y để bắt biển 2 dòng vuông
+        # Biển số VN thường chia 2 dòng, vd: "29-G1" và "333.33"
+        # Logic gộp đơn giản: ghép tât cả chữ trong khung lại nếu text valid plate
+        if not lines:
+            return []
+
+        # 1. Thử ghép từ trên xuống dưới
+        combined_text = "".join([l["text"] for l in lines]).upper().replace(' ', '').replace('-', '').replace('.', '')
+        avg_conf = sum([l["conf"] for l in lines]) / len(lines) if lines else 0
+
+        if self._is_valid_plate_number(combined_text):
+            # Khung tổng (bao trọn)
+            all_xs = [pt[0] for l in lines for pt in l["box"]]
+            all_ys = [pt[1] for l in lines for pt in l["box"]]
+            b_box = Detection(int(min(all_xs)), int(min(all_ys)), int(max(all_xs)), int(max(all_ys)), 0.1)
+            h, w = frame.shape[:2]
+            v_box = Detection(max(0, b_box.x1 - 10), max(0, b_box.y1 - 10), min(w, b_box.x2 + 10), min(h, b_box.y2 + 10), 0.1)
+
+            predictions.append(PlatePrediction(
+                vehicle_box=v_box,
+                plate_box=b_box,
+                plate_number=combined_text,
+                ocr_confidence=avg_conf,
+                method="full_image_ocr_det",
+            ))
+
+        return predictions
+
+    def visualize_frame(self, frame: np.ndarray, predictions: List[PlatePrediction]) -> np.ndarray:
+        return self._draw_predictions(frame, predictions)
+
+    def save_json(self, predictions: List[PlatePrediction], output_path: str) -> None:
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
+        payload = [asdict(item) for item in predictions]
+        with open(output_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+
+    def _detect_vehicles(self, frame: np.ndarray) -> List[Detection]:
+        target_classes = {2, 3, 5, 7}
+        boxes: List[Detection] = []
+
+        if self.vehicle_model is not None:
+            result = self.vehicle_model.predict(frame, conf=self.vehicle_conf, verbose=False)[0]
+            if result.boxes is not None:
+                for box in result.boxes:
+                    cls_id = int(box.cls[0].item())
+                    if cls_id not in target_classes:
+                        continue
+                    conf = float(box.conf[0].item())
+                    x1, y1, x2, y2 = box.xyxy[0].cpu().numpy().astype(int).tolist()
+                    x1 = max(0, x1); y1 = max(0, y1)
+                    x2 = min(frame.shape[1], x2); y2 = min(frame.shape[0], y2)
+                    if x2 > x1 and y2 > y1:
+                        cls_name = "Ô tô" if cls_id in (2, 5, 7) else ("Xe máy" if cls_id == 3 else "Unknown")
+                        boxes.append(Detection(x1, y1, x2, y2, conf, cls_id, cls_name))
+            return boxes
+
+        if self.vehicle_onnx is not None:
+            results = self.vehicle_onnx.detect_objects(frame, conf_thresh=self.vehicle_conf)
+            for x1, y1, x2, y2, conf, cls_id in results:
+                if cls_id in target_classes:
+                    cls_name = "Ô tô" if cls_id in (2, 5, 7) else ("Xe máy" if cls_id == 3 else "Unknown")
+                    boxes.append(Detection(x1, y1, x2, y2, conf, int(cls_id), cls_name))
+            return boxes
+            
+        return boxes
+
+    def _detect_plate_regions(self, img_crop: np.ndarray) -> List[Tuple[Detection, str]]:
+        regions: List[Tuple[Detection, str]] = []
+        # Chạy model với img_crop (có thể là full frame)
+        if self.plate_model is not None:
+            result = self.plate_model.predict(img_crop, conf=self.plate_conf, verbose=False)[0]
+            if result.boxes is not None:
+                for box in result.boxes:
+                    conf = float(box.conf[0].item())
+                    x1, y1, x2, y2 = box.xyxy[0].cpu().numpy().astype(int).tolist()
+                    x1 = max(0, x1); y1 = max(0, y1)
+                    x2 = min(img_crop.shape[1], x2); y2 = min(img_crop.shape[0], y2)
+                    if x2 > x1 and y2 > y1:
+                        regions.append((Detection(x1, y1, x2, y2, conf), "plate_model"))
+            return regions
+            
+        if self.plate_onnx is not None:
+            results = self.plate_onnx.detect_objects(img_crop, conf_thresh=self.plate_conf)
+            for x1, y1, x2, y2, conf, cls_id in results:
+                regions.append((Detection(x1, y1, x2, y2, conf), "plate_model_onnx"))
+
+        return regions
+
+    def _heuristic_plate_regions(self, vehicle_crop: np.ndarray) -> List[Tuple[Detection, str]]:
+        h, w = vehicle_crop.shape[:2]
+        regions: List[Tuple[Detection, str]] = []
+        regions.append((
+            Detection(int(w * 0.1), int(h * 0.4), int(w * 0.9), int(h * 0.95), 0.20),
+            "heuristic_lower_half",
+        ))
+        regions.append((
+            Detection(int(w * 0.2), int(h * 0.5), int(w * 0.8), int(h * 0.9), 0.15),
+            "heuristic_center",
+        ))
+        return regions
+
+    def _find_bright_plate_region(self, img: np.ndarray) -> Optional[Tuple[Detection, str]]:
+        h, w = img.shape[:2]
+        if h < 40 or w < 40:
+            return None
+
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        gradX = cv2.Sobel(gray, ddepth=cv2.CV_32F, dx=1, dy=0, ksize=-1)
+        gradY = cv2.Sobel(gray, ddepth=cv2.CV_32F, dx=0, dy=1, ksize=-1)
+        gradient = cv2.subtract(gradX, gradY)
+        gradient = cv2.convertScaleAbs(gradient)
+
+        blurred = cv2.GaussianBlur(gradient, (5, 5), 0)
+        _, thresh = cv2.threshold(blurred, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+        
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (13, 5))
+        closed = cv2.morphologyEx(thresh, cv2.MORPH_CLOSE, kernel)
+
+        contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        best_rect: Optional[Tuple[int, int, int, int]] = None
+        best_score = -1.0
+
+        for contour in contours:
+            x, y, bw, bh = cv2.boundingRect(contour)
+            area = bw * bh
+            # Phóng to phạm vi tìm kiếm area (để hỗ trợ ảnh zoom cận biển)
+            if area < 0.005 * w * h or area > 0.90 * w * h:
+                continue
+
+            aspect = bw / max(1.0, float(bh))
+            if aspect < 0.8 or aspect > 6.0:  
+                continue
+
+            vertical_bonus = 1.0 
+            score = area / (w * h) * vertical_bonus
+
+            if score > best_score:
+                best_score = score
+                best_rect = (x, y, x + bw, y + bh)
+
+        if best_rect is None:
+            return None
+
+        x1, y1, x2, y2 = best_rect
+        pad_x = int((x2 - x1) * 0.1)
+        pad_y = int((y2 - y1) * 0.15)
+        x1 = max(0, x1 - pad_x)
+        y1 = max(0, y1 - pad_y)
+        x2 = min(w, x2 + pad_x)
+        y2 = min(h, y2 + pad_y)
+        return Detection(x1, y1, x2, y2, 0.35), "morphological_patch"
+
+    def _ocr_digits(self, crop: np.ndarray, fast_mode: bool = False) -> Tuple[str, float]:
+        if crop.size == 0:
+            return "", 0.0
+
+        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+        enhanced = cv2.equalizeHist(gray)
+        blurred = cv2.GaussianBlur(gray, (3, 3), 0)
+        binary = cv2.adaptiveThreshold(blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 5)
+
+        up_h = max(32, int(crop.shape[0] * 2.0))
+        up_w = max(32, int(crop.shape[1] * 2.0))
+
+        if fast_mode:
+            variants = [
+                cv2.resize(crop, (up_w, up_h), interpolation=cv2.INTER_CUBIC),
+                cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR),
+            ]
+        else:
+            variants = [
+                cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR),
+                cv2.cvtColor(enhanced, cv2.COLOR_GRAY2BGR),
+                cv2.cvtColor(binary, cv2.COLOR_GRAY2BGR),
+                cv2.resize(crop, (up_w, up_h), interpolation=cv2.INTER_CUBIC),
+            ]
+
+        candidates: List[Tuple[str, float]] = []
+        for variant in variants:
+            lines = []
+            if self.rapid_ocr is not None:
+                try:
+                    rapid_result, _ = self.rapid_ocr(variant)
+                except Exception:
+                    rapid_result = None
+
+                for text, conf in self._extract_rapid_candidates(rapid_result):
+                    if not text or conf < self.ocr_conf:
+                        continue
+                    lines.append((text, conf))
+
+            elif self.ocr is not None:
+                try:
+                    # Với crop sát, nếu det=False thì sẽ gộp chung vào 1 item, ta không cần phải gộp lại.
+                    # Nhưng với biển số 2 dòng, det=False có thể dính lại thành dãy lỗi hoặc bỏ sót dòng 2.
+                    # det=True tốn thời gian hơn 1 chút. Ta thử det=False vẫn hiệu quả nếu biển dài
+                    ocr_result = self.ocr.ocr(variant, det=False, rec=True, cls=False)
+                except Exception:
+                    continue
+
+                for text, conf in self._extract_ocr_candidates(ocr_result):
+                    if not text or conf < self.ocr_conf:
+                        continue
+                    lines.append((text, conf))
+
+            if lines:
+                # Ghi nhận tất cả dòng của variant này thành 1 biển số!
+                # Giúp nhận diện chính xác biển vuông có 2 line text
+                combined_text = "".join([l[0] for l in lines])
+                combined_text = combined_text.replace(' ', '').replace('-', '').replace('.', '').upper()
+                avg_conf = sum([l[1] for l in lines]) / len(lines)
+                candidates.append((combined_text, avg_conf))
+
+        if not candidates:
+            return "", 0.0
+
+        candidates.sort(key=lambda c: (c[1], len(c[0])), reverse=True)
+        return candidates[0][0], candidates[0][1]
+
+    def _is_valid_plate_number(self, text: str) -> bool:
+        # Hỗ trợ ký tự A-Z và số, có thể có khoảng trống trước đó
+        # Thường từ 4 đến 15 ký tự -> vd 29G133333 = 9 ký tự
+        text = text.replace(' ', '').replace('-', '').replace('.', '')
+        return bool(re.fullmatch(r"[A-Z0-9]{4,15}", text))
+
+    def _extract_ocr_candidates(self, ocr_result: object) -> List[Tuple[str, float]]:
+        parsed: List[Tuple[str, float]] = []
+        if not isinstance(ocr_result, list):
+            return parsed
+
+        def _try_pair(item: object) -> Optional[Tuple[str, float]]:
+            if isinstance(item, (list, tuple)) and len(item) >= 2:
+                left, right = item[0], item[1]
+                if isinstance(left, str) and isinstance(right, (int, float)):
+                    return left, float(right)
+            return None
+
+        for item in ocr_result:
+            pair = _try_pair(item)
+            if pair is not None:
+                parsed.append(pair)
+                continue
+
+            if isinstance(item, list):
+                for sub in item:
+                    pair = _try_pair(sub)
+                    if pair is not None:
+                        parsed.append(pair)
+
+        return parsed
+
+    def _extract_rapid_candidates(self, rapid_result: object) -> List[Tuple[str, float]]:
+        parsed: List[Tuple[str, float]] = []
+        if not isinstance(rapid_result, list):
+            return parsed
+
+        for item in rapid_result:
+            if not isinstance(item, list) or len(item) < 3:
+                continue
+            text = str(item[1])
+            score_raw = item[2]
+            if not isinstance(score_raw, (int, float)):
+                continue
+            parsed.append((text, float(score_raw)))
+
+        return parsed
+
+    def _draw_predictions(self, frame: np.ndarray, predictions: List[PlatePrediction]) -> np.ndarray:
+        for pred in predictions:
+            cv2.rectangle(frame, (pred.vehicle_box.x1, pred.vehicle_box.y1), (pred.vehicle_box.x2, pred.vehicle_box.y2), (0, 255, 255), 2)
+            cv2.rectangle(frame, (pred.plate_box.x1, pred.plate_box.y1), (pred.plate_box.x2, pred.plate_box.y2), (0, 255, 0), 2)
+            label = f"PLATE: {pred.plate_number} ({pred.ocr_confidence:.2f})"
+            cv2.putText(frame, label, (pred.plate_box.x1, max(20, pred.plate_box.y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2, cv2.LINE_AA)
+
+        return frame

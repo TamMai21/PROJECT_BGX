@@ -1,0 +1,9 @@
+node_modules
+venv
+__pycache__
+uploads
+src/config/uploads
+result
+test_image
+training
+*.ipynb
