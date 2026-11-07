@@ -8,7 +8,7 @@ const request = require("request");
 const moment = require("moment");
 const config = require("config");
 
-const getClientUrl = () => (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, "");
+  const getClientUrl = () => (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, "");
 
 const getVnpConfig = (key) => {
   const envKeys = {

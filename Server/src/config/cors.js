@@ -6,7 +6,7 @@ const configCors = (app) => {
     //     process.env.ADMIN_URL,
     //     process.env.MOBILE_URL,
     //     process.env.EMAILJS_URL,
-    //     'http://localhost:8386'
+    //     'http://localhost:9386'
     // ]
     const allowedOrigin = [
         process.env.SCANNER_URL,

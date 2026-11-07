@@ -89,25 +89,39 @@ const processImagesToJpg = async (req, res, next) => {
     for (const field of ['imageFront', 'imageBack']) {
         const file = req.files[field]?.[0];
         if (file) {
-            const baseName = path.basename(file.filename, path.extname(file.filename)); // giữ nguyên tên
-            const outputFilename = `${baseName}.jpg`;
-            const outputPath = path.join(req.uploadFolder.folderPath, outputFilename);
-
-            try {
-                await sharp(file.path)
-                    .jpeg({ quality: 90 })
-                    .toFile(outputPath);
-
+            const ext = path.extname(file.filename).toLowerCase();
+            if (ext === '.jpg' || ext === '.jpeg') {
                 processedImages[field] = {
                     originalPath: file.path,
                     originalFilename: file.filename,
-                    jpgPath: outputPath,
-                    jpgFilename: outputFilename,
+                    jpgPath: file.path,
+                    jpgFilename: file.filename,
                     folderName: req.uploadFolder.folderName
                 };
-            } catch (err) {
-                console.error(`Lỗi xử lý ảnh ${field}:`, err);
-                return next(err);
+            } else {
+                const baseName = path.basename(file.filename, ext);
+                const outputFilename = `${baseName}_converted.jpg`;
+                const outputPath = path.join(req.uploadFolder.folderPath, outputFilename);
+
+                try {
+                    await sharp(file.path)
+                        .jpeg({ quality: 90 })
+                        .toFile(outputPath);
+
+                    file.path = outputPath;
+                    file.filename = outputFilename;
+
+                    processedImages[field] = {
+                        originalPath: file.path,
+                        originalFilename: file.filename,
+                        jpgPath: outputPath,
+                        jpgFilename: outputFilename,
+                        folderName: req.uploadFolder.folderName
+                    };
+                } catch (err) {
+                    console.error(`Lỗi xử lý ảnh ${field}:`, err);
+                    return next(err);
+                }
             }
         }
     }

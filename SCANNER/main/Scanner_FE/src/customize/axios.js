@@ -3,7 +3,11 @@ import { toast } from "react-toastify";
 import { API_V2_MEDIA_TYPE, toApiResponse } from "../dto/apiResponse";
 
 const instance = axios.create({
-    baseURL: process.env.REACT_APP_MAIN_API_URL || "",
+    // Keep authentication requests on the Scanner origin. In production the
+    // Ingress forwards /api to the main server; the CRA development server
+    // uses the proxy declared in package.json. This lets the browser retain
+    // and resend the HttpOnly session cookie after a page reload.
+    baseURL: "",
     withCredentials: true,
     headers: { Accept: API_V2_MEDIA_TYPE },
 });

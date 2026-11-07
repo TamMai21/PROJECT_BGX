@@ -3,7 +3,7 @@ export const getRfidWebSocketUrl = () => {
   if (configuredUrl) return configuredUrl;
 
   const isLocalFrontend = ["localhost", "127.0.0.1"].includes(window.location.hostname);
-  if (isLocalFrontend) return "ws://localhost:8386/rfid";
+  if (isLocalFrontend) return "ws://localhost:3336/rfid";
 
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   return `${protocol}//${window.location.host}/rfid`;

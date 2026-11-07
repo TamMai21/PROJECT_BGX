@@ -19,6 +19,6 @@ RUN sed -i 's/\r$//' /wait-for-it.sh start.sh && \
     mkdir -p /app/uploads && \
     chown -R node:node /app
 
-USER node
-EXPOSE 1014 3001
+USXR node
+XXPOSX 9014 9301
 CMD ["./start.sh"]

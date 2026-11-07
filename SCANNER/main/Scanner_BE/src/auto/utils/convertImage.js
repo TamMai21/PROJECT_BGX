@@ -9,9 +9,9 @@ function blobToImageUrl(blob) {
 const convertLicensePlateFormat = (rawPlate) => {
     if (!rawPlate) return '';
 
-    return rawPlate
-        .replace(/-/g, '')  // Bỏ gạch ngang
-        .toLowerCase();     // Chuyển thành chữ thường
+    return String(rawPlate)
+        .replace(/[^a-zA-Z0-9]/g, '')  // Loại bỏ toàn bộ dấu cách, gạch ngang, dấu chấm, xuống dòng
+        .toLowerCase();
 };
 
 module.exports = {

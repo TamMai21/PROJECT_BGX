@@ -10,6 +10,7 @@ const nonSecurePath = [
   "/admin/package/cancel", "/api/admin/package/cancel", "/user/package/register", "/api/user/package/register",
   "/user/package/cancel", "/api/user/package/cancel",
   "/user/vehicles-by-usercode", "/api/user/vehicles-by-usercode",
+  "/user/findByLicensePlate", "/api/user/findByLicensePlate",
   "/user/infomation", "/api/user/infomation",
   "/user/deductEwallet", "/api/user/deductEwallet",
   "/employee/handleSaveInOutHistory", "/api/employee/handleSaveInOutHistory",

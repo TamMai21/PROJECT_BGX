@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Scan from './Scan';
-import SmartGateSystem4 from './auto/SmartGateSystem4';
+import SmartGateSystem3 from './auto/SmartGateSystem3';
 
 const tabStyle = (active) => ({
     border: 'none',
@@ -14,9 +14,6 @@ const tabStyle = (active) => ({
 
 const OperationsHub = () => {
     const [activeTab, setActiveTab] = useState('detect');
-
-    const yoloServerUrl = process.env.REACT_APP_YOLO_SERVER_URL || 'http://localhost:8000';
-    const plateServerUrl = process.env.REACT_APP_PLATE_SERVER_URL || yoloServerUrl;
 
     return (
         <div className="container-fluid py-3">
@@ -39,11 +36,7 @@ const OperationsHub = () => {
 
             <div className="card shadow-sm border-0">
                 <div className="card-body p-0">
-                    {activeTab === 'detect' ? (
-                        <SmartGateSystem4 serverUrl={yoloServerUrl} plateDetectionUrl={plateServerUrl} />
-                    ) : (
-                        <Scan />
-                    )}
+                    {activeTab === 'detect' ? <SmartGateSystem3 serverUrl="http://localhost:0000" /> : <Scan />}
                 </div>
             </div>
         </div>

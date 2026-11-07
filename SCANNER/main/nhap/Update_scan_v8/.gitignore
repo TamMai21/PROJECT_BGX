@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+
+# Model files – commit ONNX, KHÔNG commit .pt (quá lớn)
+*.pt
+# Giữ lại ONNX (nhỏ ~12MB, cần thiết cho Render)
+!*.onnx
+
+# Temp outputs
+outputs/
+
+# PHP temp
+web_php_camera/outputs/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db

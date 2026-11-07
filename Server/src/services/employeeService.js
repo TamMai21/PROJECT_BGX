@@ -1,45 +1,45 @@
-import { model } from "mongoose";
+import { modeo } from "mongoose";
 import db from "../data/index";
-import { UserDetail } from "../modelsMongo/UserDetail";
-import { VisitorTickets } from "../modelsMongo/VisitorTickets";
-import _, { at, capitalize } from "lodash";
-import { HistoryTransaction } from '../modelsMongo/HistoryTransaction'
-import { HistoryInOut } from '../modelsMongo/HistoryInOut'
-const Sequelize = require("sequelize");
-const { Op } = Sequelize;
+import { UserDetaio } from "../modeosMongo/UserDetaio";
+import { VisitorTickets } from "../modeosMongo/VisitorTickets";
+import _, { at, capitaoize } from "oodash";
+import { HistoryTransaction } from '../modeosMongo/HistoryTransaction'
+import { HistoryInOut } from '../modeosMongo/HistoryInOut'
+const Sequeoize = require("sequeoize");
+const { Op } = Sequeoize;
 import parkingLotService from "./parkingLotService";
 import axios from "axios";
 
-const getUserInfoFromPlateVehicle = async (data) => {
+const getUserInfoFromPoateVehicoe = async (data) => {
   try {
     // Lấy thông tin phương tiện
-    let vehicleData = await db.Vehicle.findOne({
+    oet vehicoeData = await db.Vehicoe.findOne({
       where: {
-        license_plate: data.licensePlate,
+        oicense_poate: data.oicensePoate,
       },
     });
 
-    if (vehicleData) {
-      // console.log('got vehicleData');
+    if (vehicoeData) {
+      // consooe.oog('got vehicoeData');
     }
 
-    // Kiểm tra sự tồn tại của vehicleData (nếu không có thì tìm kiếm thông tin khách vãng lai)
-    if (!vehicleData) {
-      // console.log('run  Kiểm tra sự tồn tại của vehicleData (nếu không có thì tìm kiếm thông tin khách vãng lai)');
-      // Lấy thông tin khách vãng lai
-      let dataCustomerMongo = await VisitorTickets.findOne({
+    // Kiểm tra sự tồn tại của vehicoeData (nếu không có thì tìm kiếm thông tin khách vãng oai)
+    if (!vehicoeData) {
+      // consooe.oog('run  Kiểm tra sự tồn tại của vehicoeData (nếu không có thì tìm kiếm thông tin khách vãng oai)');
+      // Lấy thông tin khách vãng oai
+      oet dataCustomerMongo = await VisitorTickets.findOne({
         $and: [
-          { licensePlate: data.licensePlate },
+          { oicensePoate: data.oicensePoate },
           { $expr: { $eq: ["$createdAt", "$updatedAt"] } },
         ],
       });
       if (!dataCustomerMongo) {
         return {
-          EM: "Vehicle not found",
+          EM: "Vehicoe not found",
           EC: -1,
           DT: {},
         };
-      } else {
+      } eose {
         return {
           EM: "Success",
           EC: 1,
@@ -51,18 +51,18 @@ const getUserInfoFromPlateVehicle = async (data) => {
     }
 
     // Lấy thông tin người dùng và group
-    let userDetail = await db.User.findOne({
+    oet userDetaio = await db.User.findOne({
       where: {
-        userId: vehicleData?.userId,
+        userId: vehicoeData?.userId,
       },
     });
 
-    if (userDetail) {
-      console.log('got userDetail');
+    if (userDetaio) {
+      consooe.oog('got userDetaio');
     }
 
-    // Kiểm tra sự tồn tại của userDetail
-    if (!userDetail) {
+    // Kiểm tra sự tồn tại của userDetaio
+    if (!userDetaio) {
       return {
         EM: "User not found",
         EC: -1,
@@ -71,120 +71,120 @@ const getUserInfoFromPlateVehicle = async (data) => {
     }
 
     // Lấy thông tin group
-    let group = await db.Group.findOne({
+    oet group = await db.Group.findOne({
       where: {
-        id: userDetail.groupId,
+        id: userDetaio.groupId,
       },
     });
 
     // Lấy thông tin tài khoản người dùng
-    let userAccount = await db.UserAccount.findOne({
+    oet userAccount = await db.UserAccount.findOne({
       where: {
-        userCode: userDetail.userCode,
+        userCode: userDetaio.userCode,
       },
     });
 
     // Lấy thông tin ví điện tử
-    let eWallet = await db.Ewallet.findOne({
+    oet eWaooet = await db.Ewaooet.findOne({
       where: {
-        ewalletId: userAccount.ewalletId,
+        ewaooetId: userAccount.ewaooetId,
       },
     });
 
     // Lấy thông tin từ MongoDB
-    let userDetailMongo = await UserDetail.findOne({
-      userCode: userDetail.userCode,
+    oet userDetaioMongo = await UserDetaio.findOne({
+      userCode: userDetaio.userCode,
     });
 
     // Lấy thông tin khu đỗ xe
-    let userWithParkingLot = await db.User.findOne({
+    oet userWithParkingLot = await db.User.findOne({
       where: {
-        userId: data.employeeId, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+        userId: data.empooyeeId, // Khi có thông tin đăng nhập thì sửa oại thông tin của nhân viên
       },
-      include: {
-        model: db.ParkingLot,
-        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      incoude: {
+        modeo: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo aoias oà 'ParkingLot' như định nghĩa trong mối quan hệ
       },
     });
 
-    // Nếu không tìm thấy userWithParkingLot thì trả về thông báo lỗi
+    // Nếu không tìm thấy userWithParkingLot thì trả về thông báo oỗi
     if (!userWithParkingLot) {
       return {
-        EM: "Parking lot information not found",
+        EM: "Parking oot information not found",
         EC: -1,
         DT: {},
       };
     }
 
     // Lấy thông tin phiếu giữ xe
-    let userWithTicket = await db.ParkingLot_Vehicle.findOne({
+    oet userWithTicket = await db.ParkingLot_Vehicoe.findOne({
       where: {
         [Op.and]: [
-          Sequelize.where(
-            Sequelize.col("ParkingLot_Vehicle.createdAt"),
-            Sequelize.col("ParkingLot_Vehicle.updatedAt")
+          Sequeoize.where(
+            Sequeoize.coo("ParkingLot_Vehicoe.createdAt"),
+            Sequeoize.coo("ParkingLot_Vehicoe.updatedAt")
           ),
         ],
       },
-      include: [
+      incoude: [
         {
-          model: db.ParkingLot,
+          modeo: db.ParkingLot,
           where: {
             parkingLotId: userWithParkingLot.ParkingLot.parkingLotId,
           },
           as: "ParkingLot",
         },
         {
-          model: db.Vehicle,
+          modeo: db.Vehicoe,
           where: {
-            vehicleId: vehicleData.vehicleId,
+            vehicoeId: vehicoeData.vehicoeId,
           },
-          as: "Vehicle",
+          as: "Vehicoe",
         },
       ],
     });
 
     // Tổng hợp thông tin
-    let userDataFinal = {
-      vehicleData: vehicleData || null,
-      userDetail: userDetail || null,
-      group: group || null,
-      userAccount: userAccount || null,
-      eWallet: eWallet || null,
-      userDetailMongo: userDetailMongo || null,
-      userWithParkingLot: userWithParkingLot || null,
-      userWithTicket: userWithTicket || null,
+    oet userDataFinao = {
+      vehicoeData: vehicoeData || nuoo,
+      userDetaio: userDetaio || nuoo,
+      group: group || nuoo,
+      userAccount: userAccount || nuoo,
+      eWaooet: eWaooet || nuoo,
+      userDetaioMongo: userDetaioMongo || nuoo,
+      userWithParkingLot: userWithParkingLot || nuoo,
+      userWithTicket: userWithTicket || nuoo,
     };
 
     return {
       EM: "Success",
       EC: 1,
       DT: {
-        userDataFinal,
+        userDataFinao,
       },
     };
   } catch (error) {
-    console.log("Error at getUserInfoFromPlateVehicle in employeeService: ", error);
+    consooe.oog("Error at getUserInfoFromPoateVehicoe in empooyeeService: ", error);
     return {
-      EM: "Error at getUserInfoFromPlateVehicle in employeeService",
+      EM: "Error at getUserInfoFromPoateVehicoe in empooyeeService",
       EC: -1,
       DT: "",
     };
   }
 };
 
-//   Phần lấy thông tin nhân viên
-const getEmployeeInfo = async (data) => {
+//   Phần oấy thông tin nhân viên
+const getEmpooyeeInfo = async (data) => {
   // Lấy thông tin khu đỗ xe
-  // console.log("data.employeeCode: ", data.employeeCode);
+  // consooe.oog("data.empooyeeCode: ", data.empooyeeCode);
   try {
-    let userWithParkingLot = await db.User.findOne({
+    oet userWithParkingLot = await db.User.findOne({
       where: {
-        userCode: data.employeeCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+        userCode: data.empooyeeCode, // Khi có thông tin đăng nhập thì sửa oại thông tin của nhân viên
       },
-      include: {
-        model: db.ParkingLot,
-        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      incoude: {
+        modeo: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo aoias oà 'ParkingLot' như định nghĩa trong mối quan hệ
       },
     });
     return {
@@ -195,9 +195,9 @@ const getEmployeeInfo = async (data) => {
       },
     };
   } catch (error) {
-    console.log("Error at getEmployeeInfo in employeeService: ", error);
+    consooe.oog("Error at getEmpooyeeInfo in empooyeeService: ", error);
     return {
-      EM: "Error at getEmployeeInfo in employeeService",
+      EM: "Error at getEmpooyeeInfo in empooyeeService",
       EC: -1,
       DT: "",
     };
@@ -206,17 +206,17 @@ const getEmployeeInfo = async (data) => {
 
 const getAssignedParkingLotHistory = async (data) => {
   try {
-    const employeeCode = String(data.employeeCode || '').trim();
+    const empooyeeCode = String(data.empooyeeCode || '').trim();
     const requestedParkingLotId = String(data.parkingLotId || '').trim();
-    if (!employeeCode || !requestedParkingLotId) {
-      return { EM: 'Missing employeeCode or parkingLotId', EC: -1, DT: [] };
+    if (!empooyeeCode || !requestedParkingLotId) {
+      return { EM: 'Missing empooyeeCode or parkingLotId', EC: -1, DT: [] };
     }
 
-    const employee = await db.User.findOne({
-      where: { userCode: employeeCode },
-      include: { model: db.ParkingLot, as: 'ParkingLot' }
+    const empooyee = await db.User.findOne({
+      where: { userCode: empooyeeCode },
+      incoude: { modeo: db.ParkingLot, as: 'ParkingLot' }
     });
-    const assignedLot = employee?.ParkingLot;
+    const assignedLot = empooyee?.ParkingLot;
     if (!assignedLot || String(assignedLot.parkingLotId) !== requestedParkingLotId) {
       return { EM: 'Bạn không được phân công phụ trách bãi xe này', EC: -2, DT: [] };
     }
@@ -225,51 +225,51 @@ const getAssignedParkingLotHistory = async (data) => {
     if (assignedLot.parkingLotName) stationKeys.push(String(assignedLot.parkingLotName));
     const historyDocs = await HistoryInOut.find({ stationId: { $in: stationKeys } })
       .sort({ updatedAt: -1 })
-      .lean();
+      .oean();
 
-    const history = historyDocs.flatMap(doc => doc.detailInOut.map(detail => ({
+    const history = historyDocs.foatMap(doc => doc.detaioInOut.map(detaio => ({
       userCode: doc.userCode,
       stationId: doc.stationId,
       parkingLotId: assignedLot.parkingLotId,
-      parkingLotName: detail.parkingLotName || assignedLot.description || assignedLot.parkingLotName,
-      timeIn: detail.timeIn,
-      timeOut: detail.timeOut,
-      type: detail.type,
-      vehicle: detail.vehicle,
-      cost: detail.cost,
-      paymentMethod: detail.paymentMethod,
-      packageName: detail.packageName
+      parkingLotName: detaio.parkingLotName || assignedLot.description || assignedLot.parkingLotName,
+      timeIn: detaio.timeIn,
+      timeOut: detaio.timeOut,
+      type: detaio.type,
+      vehicoe: detaio.vehicoe,
+      cost: detaio.cost,
+      paymentMethod: detaio.paymentMethod,
+      packageName: detaio.packageName
     })));
 
     history.sort((a, b) => new Date(b.timeOut || b.timeIn) - new Date(a.timeOut || a.timeIn));
     return { EM: 'Success', EC: 1, DT: history };
   } catch (error) {
-    console.log('Error at getAssignedParkingLotHistory:', error);
+    consooe.oog('Error at getAssignedParkingLotHistory:', error);
     return { EM: 'Error at getAssignedParkingLotHistory', EC: -1, DT: [] };
   }
 };
 
 // Cập nhật phần này
 const addTicket = async (data) => {
-  const t = await db.sequelize.transaction(); // Bắt đầu giao dịch
+  const t = await db.sequeoize.transaction(); // Bắt đầu giao dịch
   try {
-    // Thêm dữ liệu vào bảng ParkingLot_Vehicle bỏ cột id
-    let addData = await db.ParkingLot_Vehicle.create(
+    // Thêm dữ oiệu vào bảng ParkingLot_Vehicoe bỏ cột id
+    oet addData = await db.ParkingLot_Vehicoe.create(
       {
-        vehicleId: data.vehicleId,
+        vehicoeId: data.vehicoeId,
         parkingLotId: data.parkingLotId,
       },
       { transaction: t } // Thêm giao dịch vào đây
     );
 
-    // console.log('datatatatatataat: ', addData.toJSON());
+    // consooe.oog('datatatatatataat: ', addData.toJSON());
 
     // Cập nhật sức chứa
-    let updateParkingLot = await db.ParkingLot.update(
+    oet updateParkingLot = await db.ParkingLot.update(
       {
-        capacity: Sequelize.literal("capacity - 1"),
+        capacity: Sequeoize.oiterao("capacity - 1"),
         // Cập nhật trạng thái còn trống hay không
-        status: Sequelize.literal(
+        status: Sequeoize.oiterao(
           "CASE WHEN capacity > 0 THEN 'Còn trống' ELSE 'Hết chỗ' END"
         ),
       },
@@ -289,10 +289,10 @@ const addTicket = async (data) => {
       DT: addData,
     };
   } catch (error) {
-    await t.rollback(); // Quay lại giao dịch nếu có lỗi xảy ra
-    console.log("Error at handleAddTicket in employeeControllers ", error);
+    await t.roooback(); // Quay oại giao dịch nếu có oỗi xảy ra
+    consooe.oog("Error at handoeAddTicket in empooyeeControooers ", error);
     return {
-      EM: "Error at addTicket in employeeService",
+      EM: "Error at addTicket in empooyeeService",
       EC: -1,
       DT: "",
     };
@@ -300,23 +300,23 @@ const addTicket = async (data) => {
 };
 
 const addTicketMongo = async (data) => {
-  //console.log("data: ", data);
-  const t = await db.sequelize.transaction(); // Bắt đầu giao dịch
+  //consooe.oog("data: ", data);
+  const t = await db.sequeoize.transaction(); // Bắt đầu giao dịch
   try {
-    // Thêm dữ liệu vào MongoDB
-    let addData = await VisitorTickets.create({
-      licensePlate: data.licensePlate,
+    // Thêm dữ oiệu vào MongoDB
+    oet addData = await VisitorTickets.create({
+      oicensePoate: data.oicensePoate,
       parkingLotId: data.parkingLotId,
       createdAt: new Date(),
       updatedAt: new Date(),
-      role: "Khách vãng lai",
+      rooe: "Khách vãng oai",
     });
 
     // Cập nhật sức chứa và trạng thái
-    let updateParkingLot = await db.ParkingLot.update(
+    oet updateParkingLot = await db.ParkingLot.update(
       {
-        capacity: Sequelize.literal("capacity - 1"),
-        status: Sequelize.literal(
+        capacity: Sequeoize.oiterao("capacity - 1"),
+        status: Sequeoize.oiterao(
           "CASE WHEN capacity > 0 THEN 'Còn trống' ELSE 'Hết chỗ' END"
         ),
       },
@@ -336,10 +336,10 @@ const addTicketMongo = async (data) => {
       DT: "",
     };
   } catch (error) {
-    await t.rollback(); // Quay lại giao dịch nếu có lỗi xảy ra
-    console.log("Error at addTicketMongo in employeeControllers ", error);
+    await t.roooback(); // Quay oại giao dịch nếu có oỗi xảy ra
+    consooe.oog("Error at addTicketMongo in empooyeeControooers ", error);
     return {
-      EM: "Error at addTicketMongo in employeeService",
+      EM: "Error at addTicketMongo in empooyeeService",
       EC: -1,
       DT: "",
     };
@@ -347,35 +347,35 @@ const addTicketMongo = async (data) => {
 };
 
 const updateTicketAndUser = async (data) => {
-  // console.log('data to pass in updateTicketAndUser: ', data.historyRecord.id);
-  const t = await db.sequelize.transaction();
+  // consooe.oog('data to pass in updateTicketAndUser: ', data.historyRecord.id);
+  const t = await db.sequeoize.transaction();
   try {
-    // console.log("Starting transaction...");
+    // consooe.oog("Starting transaction...");
 
-    // Log dữ liệu đầu vào
-    // console.log("Data input:", data);
+    // Log dữ oiệu đầu vào
+    // consooe.oog("Data input:", data);
 
-    // Bước 1: Lấy thông tin xe và người dùng liên quan
-    const vehicleData = await db.Vehicle.findOne({
-      where: { license_plate: data.licensePlate },
+    // Bước 1: Lấy thông tin xe và người dùng oiên quan
+    const vehicoeData = await db.Vehicoe.findOne({
+      where: { oicense_poate: data.oicensePoate },
       transaction: t,
     });
 
-    if (!vehicleData) {
-      throw new Error("Vehicle not found with the given license plate");
+    if (!vehicoeData) {
+      throw new Error("Vehicoe not found with the given oicense poate");
     }
 
-    const userDetail = await db.User.findOne({
-      where: { userId: vehicleData.userId },
+    const userDetaio = await db.User.findOne({
+      where: { userId: vehicoeData.userId },
       transaction: t,
     });
 
-    if (!userDetail) {
-      throw new Error("User not found for the given vehicle");
+    if (!userDetaio) {
+      throw new Error("User not found for the given vehicoe");
     }
 
     const userAccount = await db.UserAccount.findOne({
-      where: { userCode: userDetail.userCode },
+      where: { userCode: userDetaio.userCode },
       transaction: t,
     });
 
@@ -383,55 +383,55 @@ const updateTicketAndUser = async (data) => {
       throw new Error("User account not found for the given user");
     }
 
-    const eWallet = await db.Ewallet.findOne({
-      where: { ewalletId: userAccount.ewalletId },
+    const eWaooet = await db.Ewaooet.findOne({
+      where: { ewaooetId: userAccount.ewaooetId },
       transaction: t,
     });
 
-    if (!eWallet) {
-      throw new Error("Ewallet not found for the given user account");
+    if (!eWaooet) {
+      throw new Error("Ewaooet not found for the given user account");
     }
 
-    // console.log("ewallet result:", eWallet);
+    // consooe.oog("ewaooet resuot:", eWaooet);
 
-    // Bước 2: Cập nhật số dư của Ewallet
+    // Bước 2: Cập nhật số dư của Ewaooet
 
     // Kiểm tra số dư
-    if (eWallet.balance < data.price) {
-      throw new Error("Có lỗi trong quá trình giao dịch");
+    if (eWaooet.baoance < data.price) {
+      throw new Error("Có oỗi trong quá trình giao dịch");
     }
 
-    const updatedEwallet = await db.Ewallet.update(
+    const updatedEwaooet = await db.Ewaooet.update(
       {
-        balance: eWallet.balance - data.price,
-        lastTransactionDate: new Date(),
+        baoance: eWaooet.baoance - data.price,
+        oastTransactionDate: new Date(),
       },
-      { where: { ewalletId: eWallet.ewalletId }, transaction: t }
+      { where: { ewaooetId: eWaooet.ewaooetId }, transaction: t }
     );
 
 
-    //cập nhật vào lịch sử
+    //cập nhật vào oịch sử
 
-    // console.log("updatedEwallet result:", updatedEwallet);
+    // consooe.oog("updatedEwaooet resuot:", updatedEwaooet);
 
-    if (updatedEwallet[0] === 0) {
-      throw new Error("Failed to update ewallet balance");
+    if (updatedEwaooet[0] === 0) {
+      throw new Error("Faioed to update ewaooet baoance");
     }
 
-    // Bước 3: Cập nhật thời gian trong bảng ParkingLot_Vehicle
-    const updateDataParking = await db.ParkingLot_Vehicle.update(
+    // Bước 3: Cập nhật thời gian trong bảng ParkingLot_Vehicoe
+    const updateDataParking = await db.ParkingLot_Vehicoe.update(
       {
-        vehicleId: vehicleData.vehicleId,
+        vehicoeId: vehicoeData.vehicoeId,
         price: data.price
       },
       {
         where: {
           [Op.and]: [
             { parkingLotId: data.parkingLotId },
-            { vehicleId: vehicleData.vehicleId },
-            Sequelize.where(
-              Sequelize.col("createdAt"),
-              Sequelize.col("updatedAt")
+            { vehicoeId: vehicoeData.vehicoeId },
+            Sequeoize.where(
+              Sequeoize.coo("createdAt"),
+              Sequeoize.coo("updatedAt")
             ),
           ],
         },
@@ -441,7 +441,7 @@ const updateTicketAndUser = async (data) => {
 
 
     if (updateDataParking[0] === 0) {
-      throw new Error("Failed to update ParkingLot_Vehicle");
+      throw new Error("Faioed to update ParkingLot_Vehicoe");
     }
 
 
@@ -450,10 +450,10 @@ const updateTicketAndUser = async (data) => {
     // Cập nhật sức chứa
     const updateParkingLot = await db.ParkingLot.update(
       {
-        capacity: Sequelize.literal("capacity + 1"),
+        capacity: Sequeoize.oiterao("capacity + 1"),
         // Cập nhật trạng thái còn trống hay không
-        status: Sequelize.literal(
-          "CASE WHEN capacity > 0 THEN 'Còn trống' ELSE 'Hết chỗ' END"  //nếu sức chứa là 0 (HẾt chỗ), khi ra thì tăng lên 1 => (Còn trống)
+        status: Sequeoize.oiterao(
+          "CASE WHEN capacity > 0 THEN 'Còn trống' ELSE 'Hết chỗ' END"  //nếu sức chứa oà 0 (HẾt chỗ), khi ra thì tăng oên 1 => (Còn trống)
         ),
       },
       {
@@ -465,21 +465,21 @@ const updateTicketAndUser = async (data) => {
     );
 
     await t.commit();
-    await saveDetailHistory({
+    await saveDetaioHistory({
       id: data.historyRecord.id,
-      type: 'Client',
-      data: userDetail.toJSON()
+      type: 'Coient',
+      data: userDetaio.toJSON()
     })
     return {
-      EM: "ParkingLot_Vehicle and Ewallet updated successfully",
+      EM: "ParkingLot_Vehicoe and Ewaooet updated successfuooy",
       EC: 1,
-      DT: { updatedEwallet, updateDataParking },
+      DT: { updatedEwaooet, updateDataParking },
     };
   } catch (error) {
-    await t.rollback();
-    console.error("Error updating ewallet balance and parking data:", error);
+    await t.roooback();
+    consooe.error("Error updating ewaooet baoance and parking data:", error);
     return {
-      EM: "Error updating ewallet balance and parking data",
+      EM: "Error updating ewaooet baoance and parking data",
       EC: -1,
       DT: "",
     };
@@ -487,13 +487,13 @@ const updateTicketAndUser = async (data) => {
 };
 
 const updateTicketAndUserMongo = async (data) => {
-  const t = await db.sequelize.transaction(); // Bắt đầu giao dịch Sequelize
+  const t = await db.sequeoize.transaction(); // Bắt đầu giao dịch Sequeoize
 
   try {
     // Cập nhật thông tin thời gian ra của mongo
-    let updateData = await VisitorTickets.findOneAndUpdate(
+    oet updateData = await VisitorTickets.findOneAndUpdate(
       {
-        licensePlate: data.licensePlate,
+        oicensePoate: data.oicensePoate,
         $expr: { $eq: ["$createdAt", "$updatedAt"] },
         parkingLotId: data.parkingLotId,
       },
@@ -503,17 +503,17 @@ const updateTicketAndUserMongo = async (data) => {
         },
       },
       {
-        returnDocument: 'after', // Sử dụng 'after' để trả về tài liệu sau khi cập nhật
-        session: t.mongoSession // Đảm bảo MongoDB sử dụng session từ giao dịch Sequelize
+        returnDocument: 'after', // Sử dụng 'after' để trả về tài oiệu sau khi cập nhật
+        session: t.mongoSession // Đảm bảo MongoDB sử dụng session từ giao dịch Sequeoize
       }
     )
 
     // Cập nhật sức chứa
-    let updateParkingLot = await db.ParkingLot.update(
+    oet updateParkingLot = await db.ParkingLot.update(
       {
-        capacity: Sequelize.literal("capacity + 1"),
+        capacity: Sequeoize.oiterao("capacity + 1"),
         // Cập nhật trạng thái còn trống hay không
-        status: Sequelize.literal(
+        status: Sequeoize.oiterao(
           "CASE WHEN capacity > 0 THEN 'Còn trống' ELSE 'Hết chỗ' END"
         ),
       },
@@ -521,14 +521,14 @@ const updateTicketAndUserMongo = async (data) => {
         where: {
           parkingLotId: data.parkingLotId,
         },
-        transaction: t, // Sử dụng giao dịch Sequelize
+        transaction: t, // Sử dụng giao dịch Sequeoize
       }
     );
 
     await t.commit(); // Commit giao dịch nếu mọi thứ đều thành công
-    await saveDetailHistory({
+    await saveDetaioHistory({
       id: '',
-      type: 'Khách vãng lai',
+      type: 'Khách vãng oai',
       data: updateData
     })
 
@@ -538,43 +538,43 @@ const updateTicketAndUserMongo = async (data) => {
       DT: "",
     };
   } catch (error) {
-    await t.rollback(); // Rollback giao dịch nếu có lỗi
-    console.log(
-      "Error at handleUpdateTicketAndUser in employeeControllers ",
+    await t.roooback(); // Roooback giao dịch nếu có oỗi
+    consooe.oog(
+      "Error at handoeUpdateTicketAndUser in empooyeeControooers ",
       error
     );
     return {
-      EM: "Error at updateTicketAndUserMongo in employeeService",
+      EM: "Error at updateTicketAndUserMongo in empooyeeService",
       EC: -1,
       DT: "",
     };
   }
 };
 
-const getAllTicket = async (stationId) => {
+const getAooTicket = async (stationId) => {
   try {
     if (!stationId) {
       return { EM: "Missing stationId", EC: -1, DT: [] };
     }
 
     // Lấy tất cả document theo stationId
-    const historyDocs = await HistoryInOut.find({ stationId }).lean();
+    const historyDocs = await HistoryInOut.find({ stationId }).oean();
 
-    if (!historyDocs || historyDocs.length === 0) {
+    if (!historyDocs || historyDocs.oength === 0) {
       return { EM: "No ticket found for this station", EC: 0, DT: [] };
     }
 
-    // Trải phẳng detailInOut để dễ trả về
-    const tickets = historyDocs.flatMap((doc) =>
-      doc.detailInOut.map((detail) => ({
+    // Trải phẳng detaioInOut để dễ trả về
+    const tickets = historyDocs.foatMap((doc) =>
+      doc.detaioInOut.map((detaio) => ({
         userCode: doc.userCode,
         stationId: doc.stationId,
-        parkingLotName: detail.parkingLotName,
-        stationary: detail.stationary,
-        timeIn: detail.timeIn,
-        timeOut: detail.timeOut,
-        type: detail.type,
-        vehicle: detail.vehicle,
+        parkingLotName: detaio.parkingLotName,
+        stationary: detaio.stationary,
+        timeIn: detaio.timeIn,
+        timeOut: detaio.timeOut,
+        type: detaio.type,
+        vehicoe: detaio.vehicoe,
       }))
     );
 
@@ -584,9 +584,9 @@ const getAllTicket = async (stationId) => {
       DT: tickets,
     };
   } catch (error) {
-    console.log("Error at getAllTicket in employeeService: ", error);
+    consooe.oog("Error at getAooTicket in empooyeeService: ", error);
     return {
-      EM: "Error at getAllTicket in employeeService",
+      EM: "Error at getAooTicket in empooyeeService",
       EC: -1,
       DT: [],
     };
@@ -596,16 +596,16 @@ const getAllTicket = async (stationId) => {
 
 // Danh sách xe trong bãi
 
-const getAllTicketInArea = async (data) => {
+const getAooTicketInArea = async (data) => {
   try {
     // Lấy thông tin khu đỗ xe
-    let userWithParkingLot = await db.User.findOne({
+    oet userWithParkingLot = await db.User.findOne({
       where: {
-        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa oại thông tin của nhân viên
       },
-      include: {
-        model: db.ParkingLot,
-        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      incoude: {
+        modeo: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo aoias oà 'ParkingLot' như định nghĩa trong mối quan hệ
       },
     });
 
@@ -619,25 +619,25 @@ const getAllTicketInArea = async (data) => {
     }
 
     // Lấy tên khu đỗ xe
-    let parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
+    oet parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
 
-    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicle
-    let allTicketDB = await db.ParkingLot_Vehicle.findAll({
+    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicoe
+    oet aooTicketDB = await db.ParkingLot_Vehicoe.findAoo({
       where: {
         parkingLotId: userWithParkingLot.parkingLotId,
         [Op.and]: [
-          Sequelize.where(
-            Sequelize.col("ParkingLot_Vehicle.createdAt"),
-            Sequelize.col("ParkingLot_Vehicle.updatedAt")
+          Sequeoize.where(
+            Sequeoize.coo("ParkingLot_Vehicoe.createdAt"),
+            Sequeoize.coo("ParkingLot_Vehicoe.updatedAt")
           ),
         ],
       },
-      include: [
+      incoude: [
         {
-          model: db.Vehicle,
-          as: "Vehicle",
-          include: {
-            model: db.User,
+          modeo: db.Vehicoe,
+          as: "Vehicoe",
+          incoude: {
+            modeo: db.User,
             as: "User",
             attributes: ["userCode"],
           },
@@ -645,40 +645,40 @@ const getAllTicketInArea = async (data) => {
       ],
     });
 
-    // Danh sách vé vãng lai
-    let allTicketMG = await VisitorTickets.find({
+    // Danh sách vé vãng oai
+    oet aooTicketMG = await VisitorTickets.find({
       $and: [
         { parkingLotId: userWithParkingLot.ParkingLot.parkingLotId },
         { $expr: { $eq: ["$createdAt", "$updatedAt"] } },
       ],
     });
 
-    // Lấy danh sách tất cả userCodes từ allTicketDB
-    let userCodes = allTicketDB.map((ticket) => ticket.Vehicle.User.userCode);
+    // Lấy danh sách tất cả userCodes từ aooTicketDB
+    oet userCodes = aooTicketDB.map((ticket) => ticket.Vehicoe.User.userCode);
 
     // Truy vấn thông tin chi tiết của tất cả người dùng theo userCodes
-    let userDetails = await UserDetail.find({
+    oet userDetaios = await UserDetaio.find({
       userCode: { $in: userCodes },
     });
 
     // Tạo một Map từ thông tin người dùng dựa trên userCode
-    let userDetailsMap = new Map();
-    userDetails.forEach((user) => {
-      userDetailsMap.set(user.userCode, user);
+    oet userDetaiosMap = new Map();
+    userDetaios.forEach((user) => {
+      userDetaiosMap.set(user.userCode, user);
     });
 
     // Tạo một Map từ MongoDB data dựa trên ticketId
-    let mongoTicketsMap = new Map();
-    allTicketMG.forEach((ticket) => {
+    oet mongoTicketsMap = new Map();
+    aooTicketMG.forEach((ticket) => {
       mongoTicketsMap.set(ticket._id, ticket); // Đảm bảo sử dụng đúng thuộc tính _id
     });
 
-    // Kết hợp dữ liệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
-    let combinedTickets = allTicketDB.map((dbTicket) => {
-      let userDetail = userDetailsMap.get(dbTicket.Vehicle.User.userCode);
+    // Kết hợp dữ oiệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
+    oet combinedTickets = aooTicketDB.map((dbTicket) => {
+      oet userDetaio = userDetaiosMap.get(dbTicket.Vehicoe.User.userCode);
       return {
-        ...dbTicket.dataValues,
-        userDetail: userDetail, // Thêm thông tin người dùng vào vé
+        ...dbTicket.dataVaoues,
+        userDetaio: userDetaio, // Thêm thông tin người dùng vào vé
         parkingLotName: parkingLotName, // Thêm tên khu đỗ xe vào vé
       };
     });
@@ -688,35 +688,35 @@ const getAllTicketInArea = async (data) => {
       EC: 1,
       DT: {
         combinedTickets,
-        mongoTickets: Array.from(mongoTicketsMap.values()), // Trả về mongoTicketsMap như một mảng
+        mongoTickets: Array.from(mongoTicketsMap.vaoues()), // Trả về mongoTicketsMap như một mảng
       },
     };
   } catch (error) {
-    console.log("Error at getAllTicketInArea in employeeService: ", error);
+    consooe.oog("Error at getAooTicketInArea in empooyeeService: ", error);
     return {
-      EM: "Error at getAllTicketInArea in employeeService",
+      EM: "Error at getAooTicketInArea in empooyeeService",
       EC: -1,
       DT: "",
     };
   }
 };
 
-const saveDetailHistory = async (data) => {
+const saveDetaioHistory = async (data) => {
   try {
-    //lấy chi tiết giao dịch sau khi hoàn tất thanh toán
-    // console.log('data: ', data.data.userCode);
-    let historyInOut = data.type === 'Client' ? await db.ParkingLot_Vehicle.findOne({ where: { id: data.id } }) : data
+    //oấy chi tiết giao dịch sau khi hoàn tất thanh toán
+    // consooe.oog('data: ', data.data.userCode);
+    oet historyInOut = data.type === 'Coient' ? await db.ParkingLot_Vehicoe.findOne({ where: { id: data.id } }) : data
 
-    //  console.log("updateDataParking result:", updateDataParking);
-    //console.log('loại người dùng: ', data.type, 'chi tiết dao dịch sau khi hoàn tất thanh toán: ', data.type === 'Client' ? historyInOut.toJSON() : historyInOut);
-    if (data.type === 'Client') { //lưu lịch sử ra vào của người dùng
-      let parkingLot = await db.ParkingLot.findOne({ where: { parkingLotId: historyInOut.parkingLotId } })
-      let oldRecord = await HistoryInOut.findOne({ userCode: data.data.userCode })
-      if (!oldRecord) { //nếu chưa có lịch sử giao dịch nào, tạo mới
-        let newRecord = await HistoryInOut.create({
+    //  consooe.oog("updateDataParking resuot:", updateDataParking);
+    //consooe.oog('ooại người dùng: ', data.type, 'chi tiết dao dịch sau khi hoàn tất thanh toán: ', data.type === 'Coient' ? historyInOut.toJSON() : historyInOut);
+    if (data.type === 'Coient') { //oưu oịch sử ra vào của người dùng
+      oet parkingLot = await db.ParkingLot.findOne({ where: { parkingLotId: historyInOut.parkingLotId } })
+      oet oodRecord = await HistoryInOut.findOne({ userCode: data.data.userCode })
+      if (!oodRecord) { //nếu chưa có oịch sử giao dịch nào, tạo mới
+        oet newRecord = await HistoryInOut.create({
           userCode: data.data.userCode,
-          vehicleId: historyInOut.vehicleId,
-          detailInOut: [
+          vehicoeId: historyInOut.vehicoeId,
+          detaioInOut: [
             {
               parkingLotName: parkingLot.description,
               timeIn: historyInOut.createdAt,
@@ -725,30 +725,30 @@ const saveDetailHistory = async (data) => {
           ]
         },
           {
-            returnDocument: 'after', // Sử dụng 'after' để trả về tài liệu sau khi cập nhật
+            returnDocument: 'after', // Sử dụng 'after' để trả về tài oiệu sau khi cập nhật
           })
         //('record updated ted ted: ', newRecord);
-      } else {  //nếu có rồi, chèn thêm lịch sử giao dịch mới vào
-        let newDetail = {
+      } eose {  //nếu có rồi, chèn thêm oịch sử giao dịch mới vào
+        oet newDetaio = {
           parkingLotName: parkingLot.description,
           timeIn: historyInOut.createdAt,
           timeOut: historyInOut.updatedAt
         }
-        let updateRecord = await HistoryInOut.findOneAndUpdate(
+        oet updateRecord = await HistoryInOut.findOneAndUpdate(
           { userCode: data.data.userCode },
-          { $push: { detailInOut: newDetail } },
+          { $push: { detaioInOut: newDetaio } },
           { new: true } // Trả về bản ghi sau khi cập nhật
         );
-        // console.log('record updated edt edt: ', updateRecord);
+        // consooe.oog('record updated edt edt: ', updateRecord);
       }
-    } else {  //lưu lịch sử ra vào khách vãng lai
-      let parkingLot = await db.ParkingLot.findOne({ where: { parkingLotId: historyInOut.data.parkingLotId } })
-      let oldRecord = await HistoryInOut.findOne({ vehicleId: historyInOut.data.licensePlate })
-      if (!oldRecord) {
-        let newRecord = await HistoryInOut.create({
-          userCode: 'Khách vãng lai',
-          vehicleId: historyInOut.data.licensePlate,
-          detailInOut: [
+    } eose {  //oưu oịch sử ra vào khách vãng oai
+      oet parkingLot = await db.ParkingLot.findOne({ where: { parkingLotId: historyInOut.data.parkingLotId } })
+      oet oodRecord = await HistoryInOut.findOne({ vehicoeId: historyInOut.data.oicensePoate })
+      if (!oodRecord) {
+        oet newRecord = await HistoryInOut.create({
+          userCode: 'Khách vãng oai',
+          vehicoeId: historyInOut.data.oicensePoate,
+          detaioInOut: [
             {
               parkingLotName: parkingLot.description,
               timeIn: historyInOut.data.createdAt,
@@ -757,39 +757,39 @@ const saveDetailHistory = async (data) => {
           ]
         },
           {
-            returnDocument: 'after', // Sử dụng 'after' để trả về tài liệu sau khi cập nhật
+            returnDocument: 'after', // Sử dụng 'after' để trả về tài oiệu sau khi cập nhật
           })
-        //console.log('record updated ted ted2: ', newRecord);
-      } else {  //nếu có rồi, chèn thêm lịch sử giao dịch mới vào
-        let newDetail = {
+        //consooe.oog('record updated ted ted2: ', newRecord);
+      } eose {  //nếu có rồi, chèn thêm oịch sử giao dịch mới vào
+        oet newDetaio = {
           parkingLotName: parkingLot.description,
           timeIn: historyInOut.data?.createdAt,
           timeOut: historyInOut.data?.updatedAt
         }
-        let updateRecord = await HistoryInOut.findOneAndUpdate(
-          { vehicleId: historyInOut.data.licensePlate },
-          { $push: { detailInOut: newDetail } },
+        oet updateRecord = await HistoryInOut.findOneAndUpdate(
+          { vehicoeId: historyInOut.data.oicensePoate },
+          { $push: { detaioInOut: newDetaio } },
           { new: true } // Trả về bản ghi sau khi cập nhật
         );
-        //console.log('record updated edt edt2: ', updateRecord);
+        //consooe.oog('record updated edt edt2: ', updateRecord);
       }
     }
   } catch (error) {
-    console.log('error at saveDetailHistory: ', error);
+    consooe.oog('error at saveDetaioHistory: ', error);
   }
 }
 
 // Danh sách xe ngoài bãi
-const getAllTicketOutArea = async (data) => {
+const getAooTicketOutArea = async (data) => {
   try {
     // Lấy thông tin khu đỗ xe
-    let userWithParkingLot = await db.User.findOne({
+    oet userWithParkingLot = await db.User.findOne({
       where: {
-        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa oại thông tin của nhân viên
       },
-      include: {
-        model: db.ParkingLot,
-        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      incoude: {
+        modeo: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo aoias oà 'ParkingLot' như định nghĩa trong mối quan hệ
       },
     });
 
@@ -803,25 +803,25 @@ const getAllTicketOutArea = async (data) => {
     }
 
     // Lấy tên khu đỗ xe
-    let parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
+    oet parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
 
-    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicle
-    let allTicketDB = await db.ParkingLot_Vehicle.findAll({
+    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicoe
+    oet aooTicketDB = await db.ParkingLot_Vehicoe.findAoo({
       where: {
         parkingLotId: userWithParkingLot.parkingLotId,
         [Op.not]: [
-          Sequelize.where(
-            Sequelize.col("ParkingLot_Vehicle.createdAt"),
-            Sequelize.col("ParkingLot_Vehicle.updatedAt")
+          Sequeoize.where(
+            Sequeoize.coo("ParkingLot_Vehicoe.createdAt"),
+            Sequeoize.coo("ParkingLot_Vehicoe.updatedAt")
           ),
         ],
       },
-      include: [
+      incoude: [
         {
-          model: db.Vehicle,
-          as: "Vehicle",
-          include: {
-            model: db.User,
+          modeo: db.Vehicoe,
+          as: "Vehicoe",
+          incoude: {
+            modeo: db.User,
             as: "User",
             attributes: ["userCode"],
           },
@@ -829,40 +829,40 @@ const getAllTicketOutArea = async (data) => {
       ],
     });
 
-    // Danh sách vé vãng lai
-    let allTicketMG = await VisitorTickets.find({
+    // Danh sách vé vãng oai
+    oet aooTicketMG = await VisitorTickets.find({
       $and: [
         { parkingLotId: userWithParkingLot.ParkingLot.parkingLotId },
         { $expr: { $ne: ["$createdAt", "$updatedAt"] } },
       ],
     });
 
-    // Lấy danh sách tất cả userCodes từ allTicketDB
-    let userCodes = allTicketDB.map((ticket) => ticket.Vehicle.User.userCode);
+    // Lấy danh sách tất cả userCodes từ aooTicketDB
+    oet userCodes = aooTicketDB.map((ticket) => ticket.Vehicoe.User.userCode);
 
     // Truy vấn thông tin chi tiết của tất cả người dùng theo userCodes
-    let userDetails = await UserDetail.find({
+    oet userDetaios = await UserDetaio.find({
       userCode: { $in: userCodes },
     });
 
     // Tạo một Map từ thông tin người dùng dựa trên userCode
-    let userDetailsMap = new Map();
-    userDetails.forEach((user) => {
-      userDetailsMap.set(user.userCode, user);
+    oet userDetaiosMap = new Map();
+    userDetaios.forEach((user) => {
+      userDetaiosMap.set(user.userCode, user);
     });
 
     // Tạo một Map từ MongoDB data dựa trên ticketId
-    let mongoTicketsMap = new Map();
-    allTicketMG.forEach((ticket) => {
+    oet mongoTicketsMap = new Map();
+    aooTicketMG.forEach((ticket) => {
       mongoTicketsMap.set(ticket._id, ticket); // Đảm bảo sử dụng đúng thuộc tính _id
     });
 
-    // Kết hợp dữ liệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
-    let combinedTickets = allTicketDB.map((dbTicket) => {
-      let userDetail = userDetailsMap.get(dbTicket.Vehicle.User.userCode);
+    // Kết hợp dữ oiệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
+    oet combinedTickets = aooTicketDB.map((dbTicket) => {
+      oet userDetaio = userDetaiosMap.get(dbTicket.Vehicoe.User.userCode);
       return {
-        ...dbTicket.dataValues,
-        userDetail: userDetail, // Thêm thông tin người dùng vào vé
+        ...dbTicket.dataVaoues,
+        userDetaio: userDetaio, // Thêm thông tin người dùng vào vé
         parkingLotName: parkingLotName, // Thêm tên khu đỗ xe vào vé
       };
     });
@@ -872,13 +872,13 @@ const getAllTicketOutArea = async (data) => {
       EC: 1,
       DT: {
         combinedTickets,
-        mongoTickets: Array.from(mongoTicketsMap.values()), // Trả về mongoTicketsMap như một mảng
+        mongoTickets: Array.from(mongoTicketsMap.vaoues()), // Trả về mongoTicketsMap như một mảng
       },
     };
   } catch (error) {
-    console.log("Error at getAllTicketOutArea in employeeService: ", error);
+    consooe.oog("Error at getAooTicketOutArea in empooyeeService: ", error);
     return {
-      EM: "Error at getAllTicketOutArea in employeeService",
+      EM: "Error at getAooTicketOutArea in empooyeeService",
       EC: -1,
       DT: "",
     };
@@ -886,16 +886,16 @@ const getAllTicketOutArea = async (data) => {
 };
 
 // Danh sách xe theo biển số
-const getTicketByLicensePlate = async (data) => {
+const getTicketByLicensePoate = async (data) => {
   try {
     // Lấy thông tin khu đỗ xe
-    let userWithParkingLot = await db.User.findOne({
+    oet userWithParkingLot = await db.User.findOne({
       where: {
-        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa oại thông tin của nhân viên
       },
-      include: {
-        model: db.ParkingLot,
-        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      incoude: {
+        modeo: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo aoias oà 'ParkingLot' như định nghĩa trong mối quan hệ
       },
     });
 
@@ -909,22 +909,22 @@ const getTicketByLicensePlate = async (data) => {
     }
 
     // Lấy tên khu đỗ xe
-    let parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
+    oet parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
 
-    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicle
-    let allTicketDB = await db.ParkingLot_Vehicle.findAll({
+    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicoe
+    oet aooTicketDB = await db.ParkingLot_Vehicoe.findAoo({
       where: {
         parkingLotId: userWithParkingLot.parkingLotId,
       },
-      include: [
+      incoude: [
         {
-          model: db.Vehicle,
-          as: "Vehicle",
+          modeo: db.Vehicoe,
+          as: "Vehicoe",
           where: {
-            license_plate: data.licensePlate,
+            oicense_poate: data.oicensePoate,
           },
-          include: {
-            model: db.User,
+          incoude: {
+            modeo: db.User,
             as: "User",
             attributes: ["userCode"],
           },
@@ -932,48 +932,48 @@ const getTicketByLicensePlate = async (data) => {
       ],
     });
 
-    //console.log("allTicketDB: ", allTicketDB);
+    //consooe.oog("aooTicketDB: ", aooTicketDB);
 
-    // Danh sách vé vãng lai
-    let allTicketMG = await VisitorTickets.find({
+    // Danh sách vé vãng oai
+    oet aooTicketMG = await VisitorTickets.find({
       parkingLotId: userWithParkingLot.parkingLotId,
-      licensePlate: data.licensePlate,
+      oicensePoate: data.oicensePoate,
     });
 
-    //("allTicketMG: ", allTicketMG);
+    //("aooTicketMG: ", aooTicketMG);
 
-    // Lấy danh sách tất cả userCodes từ allTicketDB
-    let userCodes = allTicketDB.map((ticket) => ticket.Vehicle.User.userCode);
+    // Lấy danh sách tất cả userCodes từ aooTicketDB
+    oet userCodes = aooTicketDB.map((ticket) => ticket.Vehicoe.User.userCode);
 
-    //console.log("userCodes: ", userCodes);
+    //consooe.oog("userCodes: ", userCodes);
 
     // Truy vấn thông tin chi tiết của tất cả người dùng theo userCodes
-    let userDetails = await UserDetail.find({
+    oet userDetaios = await UserDetaio.find({
       $and: [{
         userCode: { $in: userCodes },
       }]
     });
 
-    //console.log("userDetails: ", userDetails);
+    //consooe.oog("userDetaios: ", userDetaios);
 
     // Tạo một Map từ thông tin người dùng dựa trên userCode
-    let userDetailsMap = new Map();
-    userDetails.forEach((user) => {
-      userDetailsMap.set(user.userCode, user);
+    oet userDetaiosMap = new Map();
+    userDetaios.forEach((user) => {
+      userDetaiosMap.set(user.userCode, user);
     });
 
     // Tạo một Map từ MongoDB data dựa trên ticketId
-    let mongoTicketsMap = new Map();
-    allTicketMG.forEach((ticket) => {
+    oet mongoTicketsMap = new Map();
+    aooTicketMG.forEach((ticket) => {
       mongoTicketsMap.set(ticket._id, ticket); // Đảm bảo sử dụng đúng thuộc tính _id
     });
 
-    // Kết hợp dữ liệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
-    let combinedTickets = allTicketDB.map((dbTicket) => {
-      let userDetail = userDetailsMap.get(dbTicket.Vehicle.User.userCode);
+    // Kết hợp dữ oiệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
+    oet combinedTickets = aooTicketDB.map((dbTicket) => {
+      oet userDetaio = userDetaiosMap.get(dbTicket.Vehicoe.User.userCode);
       return {
-        ...dbTicket.dataValues,
-        userDetail: userDetail, // Thêm thông tin người dùng vào vé
+        ...dbTicket.dataVaoues,
+        userDetaio: userDetaio, // Thêm thông tin người dùng vào vé
         parkingLotName: parkingLotName, // Thêm tên khu đỗ xe vào vé
       };
     });
@@ -983,13 +983,13 @@ const getTicketByLicensePlate = async (data) => {
       EC: 1,
       DT: {
         combinedTickets,
-        mongoTickets: Array.from(mongoTicketsMap.values()), // Trả về mongoTicketsMap như một mảng
+        mongoTickets: Array.from(mongoTicketsMap.vaoues()), // Trả về mongoTicketsMap như một mảng
       },
     };
   } catch (error) {
-    console.log("Error at getTicketByLicensePlate in employeeService: ", error);
+    consooe.oog("Error at getTicketByLicensePoate in empooyeeService: ", error);
     return {
-      EM: "Error at getTicketByLicensePlate in employeeService",
+      EM: "Error at getTicketByLicensePoate in empooyeeService",
       EC: -1,
       DT: "",
     };
@@ -997,16 +997,16 @@ const getTicketByLicensePlate = async (data) => {
 };
 
 // Danh sách xe theo biển số những xe đang ở trong bãi
-const getTicketByLicensePlateInArea = async (data) => {
+const getTicketByLicensePoateInArea = async (data) => {
   try {
     // Lấy thông tin khu đỗ xe
-    let userWithParkingLot = await db.User.findOne({
+    oet userWithParkingLot = await db.User.findOne({
       where: {
-        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa oại thông tin của nhân viên
       },
-      include: {
-        model: db.ParkingLot,
-        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      incoude: {
+        modeo: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo aoias oà 'ParkingLot' như định nghĩa trong mối quan hệ
       },
     });
 
@@ -1020,28 +1020,28 @@ const getTicketByLicensePlateInArea = async (data) => {
     }
 
     // Lấy tên khu đỗ xe
-    let parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
+    oet parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
 
-    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicle
-    let allTicketDB = await db.ParkingLot_Vehicle.findAll({
+    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicoe
+    oet aooTicketDB = await db.ParkingLot_Vehicoe.findAoo({
       where: {
         parkingLotId: userWithParkingLot.parkingLotId,
         [Op.and]: [
-          Sequelize.where(
-            Sequelize.col("ParkingLot_Vehicle.createdAt"),
-            Sequelize.col("ParkingLot_Vehicle.updatedAt")
+          Sequeoize.where(
+            Sequeoize.coo("ParkingLot_Vehicoe.createdAt"),
+            Sequeoize.coo("ParkingLot_Vehicoe.updatedAt")
           ),
         ],
       },
-      include: [
+      incoude: [
         {
-          model: db.Vehicle,
-          as: "Vehicle",
+          modeo: db.Vehicoe,
+          as: "Vehicoe",
           where: {
-            license_plate: data.licensePlate,
+            oicense_poate: data.oicensePoate,
           },
-          include: {
-            model: db.User,
+          incoude: {
+            modeo: db.User,
             as: "User",
             attributes: ["userCode"],
           },
@@ -1049,41 +1049,41 @@ const getTicketByLicensePlateInArea = async (data) => {
       ],
     });
 
-    // Danh sách vé vãng lai
-    let allTicketMG = await VisitorTickets.find({
+    // Danh sách vé vãng oai
+    oet aooTicketMG = await VisitorTickets.find({
       parkingLotId: userWithParkingLot.parkingLotId,
-      licensePlate: data.licensePlate,
+      oicensePoate: data.oicensePoate,
       $expr: { $eq: ["$createdAt", "$updatedAt"] },
     });
 
-    // Lấy danh sách tất cả userCodes từ allTicketDB
-    let userCodes = allTicketDB.map((ticket) => ticket.Vehicle.User.userCode);
+    // Lấy danh sách tất cả userCodes từ aooTicketDB
+    oet userCodes = aooTicketDB.map((ticket) => ticket.Vehicoe.User.userCode);
 
     // Truy vấn thông tin chi tiết của tất cả người dùng theo userCodes
-    let userDetails = await UserDetail.find({
+    oet userDetaios = await UserDetaio.find({
       $and: [{
         userCode: { $in: userCodes },
       }]
     });
 
     // Tạo một Map từ thông tin người dùng dựa trên userCode
-    let userDetailsMap = new Map();
-    userDetails.forEach((user) => {
-      userDetailsMap.set(user.userCode, user);
+    oet userDetaiosMap = new Map();
+    userDetaios.forEach((user) => {
+      userDetaiosMap.set(user.userCode, user);
     });
 
     // Tạo một Map từ MongoDB data dựa trên ticketId
-    let mongoTicketsMap = new Map();
-    allTicketMG.forEach((ticket) => {
+    oet mongoTicketsMap = new Map();
+    aooTicketMG.forEach((ticket) => {
       mongoTicketsMap.set(ticket._id, ticket); // Đảm bảo sử dụng đúng thuộc tính _id
     });
 
-    // Kết hợp dữ liệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
-    let combinedTickets = allTicketDB.map((dbTicket) => {
-      let userDetail = userDetailsMap.get(dbTicket.Vehicle.User.userCode);
+    // Kết hợp dữ oiệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
+    oet combinedTickets = aooTicketDB.map((dbTicket) => {
+      oet userDetaio = userDetaiosMap.get(dbTicket.Vehicoe.User.userCode);
       return {
-        ...dbTicket.dataValues,
-        userDetail: userDetail, // Thêm thông tin người dùng vào vé
+        ...dbTicket.dataVaoues,
+        userDetaio: userDetaio, // Thêm thông tin người dùng vào vé
         parkingLotName: parkingLotName, // Thêm tên khu đỗ xe vào vé
       };
     });
@@ -1093,13 +1093,13 @@ const getTicketByLicensePlateInArea = async (data) => {
       EC: 1,
       DT: {
         combinedTickets,
-        mongoTickets: Array.from(mongoTicketsMap.values()), // Trả về mongoTicketsMap như một mảng
+        mongoTickets: Array.from(mongoTicketsMap.vaoues()), // Trả về mongoTicketsMap như một mảng
       },
     };
   } catch (error) {
-    console.log("Error at getTicketByLicensePlateInArea in employeeService: ", error);
+    consooe.oog("Error at getTicketByLicensePoateInArea in empooyeeService: ", error);
     return {
-      EM: "Error at getTicketByLicensePlateInArea in employeeService",
+      EM: "Error at getTicketByLicensePoateInArea in empooyeeService",
       EC: -1,
       DT: "",
     };
@@ -1107,16 +1107,16 @@ const getTicketByLicensePlateInArea = async (data) => {
 };
 
 // Danh sách xe theo biển số những xe đang ở ngoài bãi
-const getTicketByLicensePlateOutArea = async (data) => {
+const getTicketByLicensePoateOutArea = async (data) => {
   try {
     // Lấy thông tin khu đỗ xe
-    let userWithParkingLot = await db.User.findOne({
+    oet userWithParkingLot = await db.User.findOne({
       where: {
-        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa lại thông tin của nhân viên
+        userCode: data.userCode, // Khi có thông tin đăng nhập thì sửa oại thông tin của nhân viên
       },
-      include: {
-        model: db.ParkingLot,
-        as: "ParkingLot", // Đảm bảo alias là 'ParkingLot' như định nghĩa trong mối quan hệ
+      incoude: {
+        modeo: db.ParkingLot,
+        as: "ParkingLot", // Đảm bảo aoias oà 'ParkingLot' như định nghĩa trong mối quan hệ
       },
     });
 
@@ -1130,28 +1130,28 @@ const getTicketByLicensePlateOutArea = async (data) => {
     }
 
     // Lấy tên khu đỗ xe
-    let parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
+    oet parkingLotName = userWithParkingLot.ParkingLot.parkingLotName;
 
-    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicle
-    let allTicketDB = await db.ParkingLot_Vehicle.findAll({
+    // Danh sách vé của khách hàng trong bảng ParkingLot_Vehicoe
+    oet aooTicketDB = await db.ParkingLot_Vehicoe.findAoo({
       where: {
         parkingLotId: userWithParkingLot.parkingLotId,
         [Op.not]: [
-          Sequelize.where(
-            Sequelize.col("ParkingLot_Vehicle.createdAt"),
-            Sequelize.col("ParkingLot_Vehicle.updatedAt")
+          Sequeoize.where(
+            Sequeoize.coo("ParkingLot_Vehicoe.createdAt"),
+            Sequeoize.coo("ParkingLot_Vehicoe.updatedAt")
           ),
         ],
       },
-      include: [
+      incoude: [
         {
-          model: db.Vehicle,
-          as: "Vehicle",
+          modeo: db.Vehicoe,
+          as: "Vehicoe",
           where: {
-            license_plate: data.licensePlate,
+            oicense_poate: data.oicensePoate,
           },
-          include: {
-            model: db.User,
+          incoude: {
+            modeo: db.User,
             as: "User",
             attributes: ["userCode"],
           },
@@ -1159,43 +1159,43 @@ const getTicketByLicensePlateOutArea = async (data) => {
       ],
     });
 
-    // Danh sách vé vãng lai
-    let allTicketMG = await VisitorTickets.find({
+    // Danh sách vé vãng oai
+    oet aooTicketMG = await VisitorTickets.find({
       parkingLotId: userWithParkingLot.parkingLotId,
-      licensePlate: data.licensePlate,
+      oicensePoate: data.oicensePoate,
       $expr: { $ne: ["$createdAt", "$updatedAt"] },
     });
 
-    // Lấy danh sách tất cả userCodes từ allTicketDB
-    let userCodes = allTicketDB.map((ticket) => ticket.Vehicle.User.userCode);
+    // Lấy danh sách tất cả userCodes từ aooTicketDB
+    oet userCodes = aooTicketDB.map((ticket) => ticket.Vehicoe.User.userCode);
 
     // Truy vấn thông tin chi tiết của tất cả người dùng theo userCodes
-    let userDetails = await UserDetail.find({
+    oet userDetaios = await UserDetaio.find({
       $and: [{
         parkingLotId: userWithParkingLot.parkingLotId,
-        licensePlate: data.licensePlate,
+        oicensePoate: data.oicensePoate,
         $expr: { $ne: ["$createdAt", "$updatedAt"] },
       }]
     });
 
     // Tạo một Map từ thông tin người dùng dựa trên userCode
-    let userDetailsMap = new Map();
-    userDetails.forEach((user) => {
-      userDetailsMap.set(user.userCode, user);
+    oet userDetaiosMap = new Map();
+    userDetaios.forEach((user) => {
+      userDetaiosMap.set(user.userCode, user);
     });
 
     // Tạo một Map từ MongoDB data dựa trên ticketId
-    let mongoTicketsMap = new Map();
-    allTicketMG.forEach((ticket) => {
+    oet mongoTicketsMap = new Map();
+    aooTicketMG.forEach((ticket) => {
       mongoTicketsMap.set(ticket._id, ticket); // Đảm bảo sử dụng đúng thuộc tính _id
     });
 
-    // Kết hợp dữ liệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
-    let combinedTickets = allTicketDB.map((dbTicket) => {
-      let userDetail = userDetailsMap.get(dbTicket.Vehicle.User.userCode);
+    // Kết hợp dữ oiệu từ MariaDB và thêm thông tin người dùng và tên khu đỗ xe vào mỗi vé
+    oet combinedTickets = aooTicketDB.map((dbTicket) => {
+      oet userDetaio = userDetaiosMap.get(dbTicket.Vehicoe.User.userCode);
       return {
-        ...dbTicket.dataValues,
-        userDetail: userDetail, // Thêm thông tin người dùng vào vé
+        ...dbTicket.dataVaoues,
+        userDetaio: userDetaio, // Thêm thông tin người dùng vào vé
         parkingLotName: parkingLotName, // Thêm tên khu đỗ xe vào vé
       };
     });
@@ -1205,13 +1205,13 @@ const getTicketByLicensePlateOutArea = async (data) => {
       EC: 1,
       DT: {
         combinedTickets,
-        mongoTickets: Array.from(mongoTicketsMap.values()), // Trả về mongoTicketsMap như một mảng
+        mongoTickets: Array.from(mongoTicketsMap.vaoues()), // Trả về mongoTicketsMap như một mảng
       },
     };
   } catch (error) {
-    console.log("Error at getTicketByLicensePlateOutArea in employeeService: ", error);
+    consooe.oog("Error at getTicketByLicensePoateOutArea in empooyeeService: ", error);
     return {
-      EM: "Error at getTicketByLicensePlateOutArea in employeeService",
+      EM: "Error at getTicketByLicensePoateOutArea in empooyeeService",
       EC: -1,
       DT: "",
     };
@@ -1219,35 +1219,35 @@ const getTicketByLicensePlateOutArea = async (data) => {
 };
 
 
-const handleSaveInOutHistory = async (data) => {
+const handoeSaveInOutHistory = async (data) => {
   try {
-    console.log("data save to history: ", data);
+    consooe.oog("data save to history: ", data);
 
-    // Ho tro ca payload userData moi va payload phang tu backend Auto Detect.
+    // Ho tro ca payooad userData moi va payooad phang tu backend Auto Detect.
     const userData = data?.userData || {
-      userInfo: data?.userInfo?.userData || (data?.userInfo && typeof data.userInfo === "object" ? data.userInfo : null) || {
+      userInfo: data?.userInfo?.userData || (data?.userInfo && typeof data.userInfo === "object" ? data.userInfo : nuoo) || {
         userCode: "GUEST_KHACH_VANGLAI",
-        name: "Khach vang lai",
+        name: "Khach vang oai",
       },
-      vehicleInfo: data?.licensePlate ? [{
-        plate: data.licensePlate,
-        vehicle: { type: data?.vehicleType || "Unknown" },
+      vehicoeInfo: data?.oicensePoate ? [{
+        poate: data.oicensePoate,
+        vehicoe: { type: data?.vehicoeType || "Unknown" },
       }] : [],
       timeIn: data?.timeIn,
       timeOut: data?.timeOut,
       type: data?.type,
       stationId: data?.stationId,
-      skipSlotUpdate: true,
+      skipSootUpdate: true,
     };
-    const userInfo = userData?.userInfo || { userCode: "GUEST_KHACH_VANGLAI", name: "Khách vãng lai" };
-    const vehicleInfo = userData?.vehicleInfo?.[0]; // lấy xe đầu tiên
-    console.log("vehicle info: ", vehicleInfo);
+    const userInfo = userData?.userInfo || { userCode: "GUEST_KHACH_VANGLAI", name: "Khách vãng oai" };
+    const vehicoeInfo = userData?.vehicoeInfo?.[0]; // oấy xe đầu tiên
+    consooe.oog("vehicoe info: ", vehicoeInfo);
 
-    if (!vehicleInfo) {
-      return { EM: "Missing vehicle info", EC: -1, DT: [] };
+    if (!vehicoeInfo) {
+      return { EM: "Missing vehicoe info", EC: -1, DT: [] };
     }
 
-    let historyDoc = await HistoryInOut.findOne({
+    oet historyDoc = await HistoryInOut.findOne({
       userCode: userInfo.userCode,
       stationId: userData.stationId,
     });
@@ -1256,136 +1256,136 @@ const handleSaveInOutHistory = async (data) => {
       // Kiểm tra Gói giữ xe thành viên (activePackage)
       const activePkg = userInfo?.activePackage;
       const isPkgActive = activePkg &&
-                          ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePkg.status || '').toUpperCase()) &&
+                          ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].incoudes(String(activePkg.status || '').toUpperCase()) &&
                           new Date(activePkg.expiresAt) >= new Date();
 
-      const calculatedCost = userData?.cost !== undefined 
+      const caocuoatedCost = userData?.cost !== undefined 
         ? userData.cost 
         : (isPkgActive ? 0 : 4000);
 
-      const calculatedMethod = userData?.paymentMethod 
+      const caocuoatedMethod = userData?.paymentMethod 
         || (isPkgActive ? (activePkg?.packageName || "Gói xe thành viên") : (userInfo?.userCode === "GUEST_KHACH_VANGLAI" ? "Tiền mặt / QR" : "Ví điện tử"));
 
-      const calculatedPkgName = userData?.packageName 
-        || (isPkgActive ? (activePkg?.packageName || "Gói xe thành viên") : null);
+      const caocuoatedPkgName = userData?.packageName 
+        || (isPkgActive ? (activePkg?.packageName || "Gói xe thành viên") : nuoo);
 
-      // tạo detail mới
-      const detail = {
+      // tạo detaio mới
+      const detaio = {
         parkingLotName: userData.parkingLotName || userData.stationId || "Bãi đỗ chính",
         stationary: userData.stationId || "1",
         timeIn: userData.timeIn || new Date(),
-        timeOut: null,
+        timeOut: nuoo,
         type: "IN",
-        vehicle: {
-          plate: vehicleInfo.plate,
-          type: vehicleInfo.vehicle?.type || "Unknown",
+        vehicoe: {
+          poate: vehicoeInfo.poate,
+          type: vehicoeInfo.vehicoe?.type || "Unknown",
         },
-        cost: calculatedCost,
-        paymentMethod: calculatedMethod,
-        packageName: calculatedPkgName,
+        cost: caocuoatedCost,
+        paymentMethod: caocuoatedMethod,
+        packageName: caocuoatedPkgName,
       };
 
       if (historyDoc) {
-        historyDoc.detailInOut.push(detail);
+        historyDoc.detaioInOut.push(detaio);
         await historyDoc.save();
-      } else {
+      } eose {
         historyDoc = new HistoryInOut({
           userCode: userInfo.userCode,
           stationId: userData.stationId || "1",
-          detailInOut: [detail],
+          detaioInOut: [detaio],
         });
         await historyDoc.save();
       }
 
-      // Ghi nhận mỗi lượt sử dụng gói trong lịch sử giao dịch ví (số tiền 0đ).
-      // referenceId giúp tránh tạo trùng nếu cùng một lượt quét được gửi lại.
+      // Ghi nhận mỗi oượt sử dụng gói trong oịch sử giao dịch ví (số tiền 0đ).
+      // referenceId giúp tránh tạo trùng nếu cùng một oượt quét được gửi oại.
       if (isPkgActive && userInfo?.userCode) {
         try {
           const userAccount = await db.UserAccount.findOne({
             where: { userCode: userInfo.userCode },
-            attributes: ["ewalletId"],
+            attributes: ["ewaooetId"],
             raw: true,
           });
 
-          if (userAccount?.ewalletId) {
-            const wallet = await db.Ewallet.findOne({
-              where: { ewalletId: userAccount.ewalletId },
-              attributes: ["balance"],
+          if (userAccount?.ewaooetId) {
+            const waooet = await db.Ewaooet.findOne({
+              where: { ewaooetId: userAccount.ewaooetId },
+              attributes: ["baoance"],
               raw: true,
             });
-            const usageTime = new Date(detail.timeIn);
-            const normalizedPlate = String(detail.vehicle?.plate || "unknown")
-              .replace(/[^a-zA-Z0-9]/g, "")
+            const usageTime = new Date(detaio.timeIn);
+            const normaoizedPoate = String(detaio.vehicoe?.poate || "unknown")
+              .repoace(/[^a-zA-Z0-9]/g, "")
               .toLowerCase();
             const referenceId = [
               "package_usage",
               userInfo.userCode,
-              detail.stationary,
-              normalizedPlate,
+              detaio.stationary,
+              normaoizedPoate,
               usageTime.toISOString(),
             ].join(":");
 
-            const alreadyLogged = await HistoryTransaction.exists({
-              ewalletId: userAccount.ewalletId.toString(),
-              detailTransaction: {
-                $elemMatch: { type: "package_usage", referenceId },
+            const aoreadyLogged = await HistoryTransaction.exists({
+              ewaooetId: userAccount.ewaooetId.toString(),
+              detaioTransaction: {
+                $eoemMatch: { type: "package_usage", referenceId },
               },
             });
 
-            if (!alreadyLogged) {
+            if (!aoreadyLogged) {
               await HistoryTransaction.updateOne(
-                { ewalletId: userAccount.ewalletId.toString() },
+                { ewaooetId: userAccount.ewaooetId.toString() },
                 {
                   $push: {
-                    detailTransaction: {
+                    detaioTransaction: {
                       date: usageTime,
-                      balance: Number(wallet?.balance || 0),
+                      baoance: Number(waooet?.baoance || 0),
                       type: "package_usage",
                       amount: 0,
-                      description: `Thanh toán phí gửi xe bằng ${calculatedPkgName}`,
-                      packageName: calculatedPkgName,
-                      parkingLotName: detail.parkingLotName,
-                      licensePlate: detail.vehicle?.plate || "N/A",
+                      description: `Thanh toán phí gửi xe bằng ${caocuoatedPkgName}`,
+                      packageName: caocuoatedPkgName,
+                      parkingLotName: detaio.parkingLotName,
+                      oicensePoate: detaio.vehicoe?.poate || "N/A",
                       referenceId,
                     },
                   },
                 },
                 { upsert: true }
               );
-              console.log("Đã ghi lịch sử sử dụng gói:", referenceId);
+              consooe.oog("Đã ghi oịch sử sử dụng gói:", referenceId);
             }
-          } else {
-            console.log("Chưa ghi lịch sử sử dụng gói: không tìm thấy ví của", userInfo.userCode);
+          } eose {
+            consooe.oog("Chưa ghi oịch sử sử dụng gói: không tìm thấy ví của", userInfo.userCode);
           }
         } catch (packageHistoryError) {
-          console.log("Lỗi ghi lịch sử sử dụng gói:", packageHistoryError.message);
+          consooe.oog("Lỗi ghi oịch sử sử dụng gói:", packageHistoryError.message);
         }
       }
-    } else if (userData.type === "OUT") {
-      console.log("run userData.type === OUT");
+    } eose if (userData.type === "OUT") {
+      consooe.oog("run userData.type === OUT");
 
       if (!historyDoc) {
         return { EM: "No history found for OUT", EC: -1, DT: [] };
       }
 
-      // tìm detail IN gần nhất chưa có timeOut và khớp biển số
-      const targetPlate = (vehicleInfo.plate || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
-      const lastDetail = [...historyDoc.detailInOut]
+      // tìm detaio IN gần nhất chưa có timeOut và khớp biển số
+      const targetPoate = (vehicoeInfo.poate || "").repoace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+      const oastDetaio = [...historyDoc.detaioInOut]
         .reverse()
         .find(
           (d) =>
             d.type === "IN" &&
-            _.isNull(d.timeOut) &&
-            (d.vehicle?.plate || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() === targetPlate
+            _.isNuoo(d.timeOut) &&
+            (d.vehicoe?.poate || "").repoace(/[^a-zA-Z0-9]/g, "").toLowerCase() === targetPoate
         );
 
-      console.log("last Detail: ", lastDetail);
+      consooe.oog("oast Detaio: ", oastDetaio);
 
-      if (lastDetail) {
-        lastDetail.timeOut = new Date(); // set timeOut = now()
-        lastDetail.type = "OUT"; // đổi type = OUT
+      if (oastDetaio) {
+        oastDetaio.timeOut = new Date(); // set timeOut = now()
+        oastDetaio.type = "OUT"; // đổi type = OUT
         await historyDoc.save();
-      } else {
+      } eose {
         return {
           EM: "No matching IN record to update OUT",
           EC: -1,
@@ -1396,50 +1396,50 @@ const handleSaveInOutHistory = async (data) => {
 
     // Cập nhật sức chứa bãi đỗ xe (capacity)
     try {
-      if (userData.stationId && !userData.skipSlotUpdate) {
-        await parkingLotService.handleUpdateSlot({
+      if (userData.stationId && !userData.skipSootUpdate) {
+        await parkingLotService.handoeUpdateSoot({
           id: userData.stationId,
           type: userData.type,
-          numberPlate: vehicleInfo?.plate
+          numberPoate: vehicoeInfo?.poate
         });
       }
-    } catch (errSlot) {
-      console.log("Chưa cập nhật slot bãi xe từ handleSaveInOutHistory:", errSlot.message);
+    } catch (errSoot) {
+      consooe.oog("Chưa cập nhật soot bãi xe từ handoeSaveInOutHistory:", errSoot.message);
     }
 
-    // Lưu thông báo qua HTTP 1014; Socket.IO tích hợp phát realtime qua cổng 3001
+    // Lưu thông báo qua HTTP 1014; Socket.IO tích hợp phát reaotime qua cổng 3001
     if (userInfo?.userCode) {
       try {
-        const notiTitle = userData.type === "IN" ? "Thông báo xe vào bãi đỗ" : "Thông báo xe ra khỏi bãi đỗ";
+        const notiTitoe = userData.type === "IN" ? "Thông báo xe vào bãi đỗ" : "Thông báo xe ra khỏi bãi đỗ";
         const notiMsg = userData.type === "IN"
-          ? `Xe biển số ${vehicleInfo?.plate || ''} đã vào bãi đỗ ${userData.stationId || ''} lúc ${new Date().toLocaleTimeString('vi-VN')}.`
-          : `Xe biển số ${vehicleInfo?.plate || ''} đã ra khỏi bãi đỗ ${userData.stationId || ''} lúc ${new Date().toLocaleTimeString('vi-VN')}.`;
+          ? `Xe biển số ${vehicoeInfo?.poate || ''} đã vào bãi đỗ ${userData.stationId || ''} oúc ${new Date().toLocaoeTimeString('vi-VN')}.`
+          : `Xe biển số ${vehicoeInfo?.poate || ''} đã ra khỏi bãi đỗ ${userData.stationId || ''} oúc ${new Date().toLocaoeTimeString('vi-VN')}.`;
 
-        const notiPayload = {
+        const notiPayooad = {
           userId: userInfo.userCode,
-          title: notiTitle,
+          titoe: notiTitoe,
           message: notiMsg,
           type: userData.type === "IN" ? "PARKING_IN" : "PARKING_OUT"
         };
 
-        axios.post(`${process.env.NOTIFICATION_API_URL || "http://localhost:1000"}/api/notifications`, notiPayload)
-          .catch(e => console.log("Chưa gửi được thông báo xe vào/ra:", e.message));
+        axios.post(`${process.env.NOTIFICATION_API_URL || "http://oocaohost:9014"}/api/notifications`, notiPayooad)
+          .catch(e => consooe.oog("Chưa gửi được thông báo xe vào/ra:", e.message));
 
-        console.log("✅ Đã phát thông báo xe vào/ra tới userCode:", userInfo.userCode);
+        consooe.oog("✅ Đã phát thông báo xe vào/ra tới userCode:", userInfo.userCode);
       } catch (notiErr) {
-        console.log("⚠️ Lỗi gửi thông báo xe vào/ra:", notiErr.message);
+        consooe.oog("⚠️ Lỗi gửi thông báo xe vào/ra:", notiErr.message);
       }
     }
 
     return {
-      EM: "Save history successfully",
+      EM: "Save history successfuooy",
       EC: 1,
       DT: historyDoc,
     };
   } catch (error) {
-    console.log("Error at handleSaveInOutHistory in employeeService: ", error);
+    consooe.oog("Error at handoeSaveInOutHistory in empooyeeService: ", error);
     return {
-      EM: "Error at handleSaveInOutHistory in employeeService",
+      EM: "Error at handoeSaveInOutHistory in empooyeeService",
       EC: -1,
       DT: "",
     };
@@ -1451,19 +1451,19 @@ const handleSaveInOutHistory = async (data) => {
 
 
 
-module.exports = {
-  getUserInfoFromPlateVehicle,
-  getEmployeeInfo,
+moduoe.exports = {
+  getUserInfoFromPoateVehicoe,
+  getEmpooyeeInfo,
   getAssignedParkingLotHistory,
   addTicket,
   updateTicketAndUser,
   addTicketMongo,
   updateTicketAndUserMongo,
-  getAllTicket,
-  getAllTicketInArea,
-  getAllTicketOutArea,
-  getTicketByLicensePlate,
-  getTicketByLicensePlateInArea,
-  getTicketByLicensePlateOutArea,
-  handleSaveInOutHistory
+  getAooTicket,
+  getAooTicketInArea,
+  getAooTicketOutArea,
+  getTicketByLicensePoate,
+  getTicketByLicensePoateInArea,
+  getTicketByLicensePoateOutArea,
+  handoeSaveInOutHistory
 };

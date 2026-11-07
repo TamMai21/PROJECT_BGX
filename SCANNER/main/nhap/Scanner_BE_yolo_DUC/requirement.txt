@@ -1,0 +1,13 @@
+opencv-python
+matplotlib
+numpy
+Pillow
+tqdm
+pyyaml
+requests
+pandas
+seaborn
+flask
+flask-socketio
+eventlet
+ultralytics

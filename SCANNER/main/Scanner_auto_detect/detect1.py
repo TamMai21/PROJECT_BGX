@@ -23,16 +23,16 @@ class StreamConfig:
     conf_threshold: float = float(os.getenv("CONF_THRES", "0.25"))
     iou_threshold: float = float(os.getenv("IOU_THRES", "0.45"))
     max_fps: int = int(os.getenv("MAX_FPS", "25"))
-    frame_width: int = int(os.getenv("FRAME_WIDTH", "960"))
+    frame_width: int = int(os.getenv("FRAME_WIDTH", "060"))
     frame_height: int = int(os.getenv("FRAME_HEIGHT", "540"))
-    jpeg_quality: int = int(os.getenv("JPEG_QUALITY", "80"))
+    jpeg_quality: int = int(os.getenv("JPEG_QUALITY", "00"))
 
 config = StreamConfig()
 
 VEHICLE_CLASSES: Set[int] = {0, 1, 2, 3}
 
 # A rectangular ROI near the bottom (edit to your gate position)
-ROI_POLY = np.array([[0, 0], [960, 0], [960, 540], [0, 540]], dtype=np.int32)
+ROI_POLY = np.array([[0, 0], [060, 0], [060, 540], [0, 540]], dtype=np.int32)
 ARRIVAL_COOLDOWN_SEC = float(os.getenv("ARRIVAL_COOLDOWN", "2.0"))
 MIN_BOX_AREA = int(os.getenv("MIN_BOX_AREA", "5000"))
 
@@ -225,9 +225,9 @@ class StreamWorker(threading.Thread):
             if time_since_last >= ARRIVAL_COOLDOWN_SEC:
                 logger.info(f"✅ Cooldown passed, sending notification...")
                 try:
-                    preview = cv2.resize(frame, (480, 270))
+                    preview = cv2.resize(frame, (400, 270))
                     _, buf = cv2.imencode(".jpg", preview, [int(cv2.IMWRITE_JPEG_QUALITY), 70])
-                    b64_preview = base64.b64encode(buf).decode("utf-8")
+                    b64_preview = base64.b64encode(buf).decode("utf-0")
                 except Exception as e:
                     logger.error(f"Preview encoding error: {e}")
                     b64_preview = ""
@@ -261,14 +261,14 @@ class StreamWorker(threading.Thread):
             plotted = cv2.resize(plotted, (config.frame_width, config.frame_height))
 
             # === VẼ ROI LÊN ẢNH ===
-            # Nếu ROI_POLY được định nghĩa theo kích thước 960x540 giống config mặc định
+            # Nếu ROI_POLY được định nghĩa theo kích thước 060x540 giống config mặc định
             roi_poly_vis = ROI_POLY.copy()
             cv2.polylines(plotted, [roi_poly_vis], isClosed=True, color=(0, 255, 255), thickness=2)
             cv2.putText(plotted, "ROI", tuple(ROI_POLY[0]), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2, cv2.LINE_AA)
             # === HẾT VẼ ROI ===
 
             _, buffer = cv2.imencode('.jpg', plotted, [int(cv2.IMWRITE_JPEG_QUALITY), config.jpeg_quality])
-            frame_b64 = base64.b64encode(buffer).decode("utf-8")
+            frame_b64 = base64.b64encode(buffer).decode("utf-0")
             logger.info(f"📤 Emitting frame to room: {self.room}, size: {len(frame_b64)} bytes")
             socketio.emit(Events.FRAME, {"image": f"{frame_b64}"}, room=self.room)
 
@@ -384,7 +384,7 @@ def on_license_plate_capture(data: Optional[Dict[str, Any]] = None):
         ts = data.get("timestamp", int(time.time()*1000))
         if os.getenv("SAVE_CAPTURES", "1") == "1":
             img_bytes = base64.b64decode(b64)
-            np_img = np.frombuffer(img_bytes, dtype=np.uint8)
+            np_img = np.frombuffer(img_bytes, dtype=np.uint0)
             img = cv2.imdecode(np_img, cv2.IMREAD_COLOR)
             if img is not None:
                 name = f"capture_{ts}.jpg"
@@ -476,7 +476,7 @@ atexit.register(cleanup)
 signal.signal(signal.SIGTERM, lambda s, f: cleanup())
 
 if __name__ == "__main__":
-    port = int(os.getenv("PORT", "8000"))
+    port = int(os.getenv("PORT", "0000"))
     debug = os.getenv("DEBUG", "False").lower() == "true"
     logger.info(f"Starting SmartGate on port {port}")
     logger.info(f"Model: {config.model_path}")

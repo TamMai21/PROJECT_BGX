@@ -24,6 +24,25 @@ import function.helper as helper
 
 # Dùng engine nhận diện biển số mới từ Scanner_Detect_plate_v8, không còn phụ thuộc YOLOv5.
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+def _load_env_fallback(env_path: str):
+    if not os.path.exists(env_path):
+        return
+    try:
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip("'\"")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+    except Exception:
+        pass
+
+_load_env_fallback(os.path.join(_CURRENT_DIR, ".env"))
 _UPDATE_SCAN_DIR = os.path.abspath(os.path.join(_CURRENT_DIR, "..", "Scanner_Detect_plate_v8"))
 _UPDATE_SCAN_SRC = os.path.join(_UPDATE_SCAN_DIR, "src")
 if _UPDATE_SCAN_SRC not in sys.path:
@@ -46,7 +65,7 @@ def get_default_camera():
         if cap.isOpened():
             ret, frame = cap.read()
             cap.release()
-            
+
             if ret and frame is not None:
                 print(f"✅ Successfully using OBS Virtual Camera")
                 return obs_virtual_id
@@ -81,9 +100,11 @@ def get_default_camera():
 
 @dataclass
 class StreamConfig:
-    model_path: str = os.getenv("YOLO_MODEL", "yolov8n.pt")
+    # Dùng model cổng xe tùy chỉnh. Không đọc YOLO_MODEL để tránh
+    # biến môi trường cũ vô tình đổi lại model COCO yolov8n.
+    model_path: str = os.getenv("BIKE_FRONT_MODEL", os.path.join(_CURRENT_DIR, "best.pt"))
     default_source: str = os.getenv("VIDEO_SRC") or "browser"
-    conf_threshold: float = float(os.getenv("CONF_THRES", "0.4")) # 0.25 m ac dinh
+    conf_threshold: float = float(os.getenv("CONF_THRES", "0.45"))
     iou_threshold: float = float(os.getenv("IOU_THRES", "0.45"))
     max_fps: int = int(os.getenv("MAX_FPS", "25"))
     frame_width: int = int(os.getenv("FRAME_WIDTH", "960"))
@@ -92,11 +113,16 @@ class StreamConfig:
 
 config = StreamConfig()
 
-VEHICLE_CLASSES: Set[int] = {2, 3, 5, 7}
+# best.pt: 0=CarFront, 1=BikeFront, 2=CarBack, 3=BikeBack.
+# Mặc định nhận diện cả 4 loại xe hoặc cấu hình qua biến môi trường VEHICLE_CLASSES
+_vehicle_classes_env = os.getenv("VEHICLE_CLASSES", "0,1,2,3")
+VEHICLE_CLASSES: Set[int] = {int(c.strip()) for c in _vehicle_classes_env.split(",") if c.strip().isdigit()}
 
 ROI_POLY = np.array([[0, 0], [960, 0], [960, 540], [0, 540]], dtype=np.int32)
-ARRIVAL_COOLDOWN_SEC = float(os.getenv("ARRIVAL_COOLDOWN", "15.0"))
-MIN_BOX_AREA = int(os.getenv("MIN_BOX_AREA", "5000"))
+ARRIVAL_COOLDOWN_SEC = float(os.getenv("ARRIVAL_COOLDOWN", "5.0"))
+MIN_BOX_AREA = int(os.getenv("MIN_BOX_AREA", "1000"))
+MAX_BOX_AREA_RATIO = float(os.getenv("MAX_BOX_AREA_RATIO", "0.75"))
+REQUIRED_STABLE_FRAMES = int(os.getenv("REQUIRED_STABLE_FRAMES", "2"))
 
 class Events:
     FRAME = "frame"
@@ -144,6 +170,12 @@ def get_model() -> YOLO:
     if _model is None:
         logger.info(f"Loading YOLO model: {config.model_path}")
         _model = YOLO(config.model_path)
+        names = _model.names if isinstance(_model.names, dict) else dict(enumerate(_model.names))
+        if names.get(1) != "BikeFront":
+            raise RuntimeError(
+                f"Sai model YOLO: cần class 1=BikeFront, model hiện tại có nhãn {names}"
+            )
+        logger.info("BikeFront model ready: %s", names)
     return _model
 
 
@@ -224,6 +256,8 @@ class StreamWorker(threading.Thread):
         self._last_infer_time = 0.0
         self._is_inferring = False
         self._infer_lock = threading.Lock()
+        self._stable_detection_frames = 0
+        self.active_detections: List[Dict[str, Any]] = []
         logger.info(f"StreamWorker initialized with source type: {type(self.source).__name__}, value: {self.source}")
 
     def run(self):
@@ -287,7 +321,7 @@ class StreamWorker(threading.Thread):
                     logger.warning(f"Camera opened but not ready, retrying...")
             except Exception as e:
                 logger.error(f"Error opening camera: {e}")
-            
+
             time.sleep(1)
         
         raise RuntimeError(f"Failed to open video source: {self.source}")
@@ -300,6 +334,7 @@ class StreamWorker(threading.Thread):
                 frame_to_process,
                 conf=config.conf_threshold,
                 iou=config.iou_threshold,
+                imgsz=416,
                 verbose=False,
                 device=device_index(),
             )
@@ -307,8 +342,10 @@ class StreamWorker(threading.Thread):
 
             result = results[0]
             detections: List[Dict[str, Any]] = []
-            
-            if result.boxes is not None:
+
+            if result.boxes is not None and len(result.boxes) > 0:
+                frame_h, frame_w = frame_to_process.shape[:2]
+                max_box_area = frame_h * frame_w * MAX_BOX_AREA_RATIO
                 for box in result.boxes:
                     cls_id = int(box.cls[0])
                     conf = float(box.conf[0])
@@ -316,8 +353,29 @@ class StreamWorker(threading.Thread):
                     area = (x2 - x1) * (y2 - y1)
                     class_name = result.names[cls_id] if hasattr(result, "names") and cls_id in result.names else str(cls_id)
                     
-                    if cls_id not in VEHICLE_CLASSES or area < MIN_BOX_AREA or not point_in_roi(x1, y1, x2, y2):
+                    if cls_id not in VEHICLE_CLASSES:
+                        logger.debug("Bỏ qua: class %s (%d) không nằm trong VEHICLE_CLASSES", class_name, cls_id)
                         continue
+                    if area < MIN_BOX_AREA:
+                        logger.debug("Bỏ qua: area %d < MIN_BOX_AREA %d", area, MIN_BOX_AREA)
+                        continue
+                    if area > max_box_area:
+                        now = time.time()
+                        if now - getattr(self, '_last_huge_box_log', 0) > 3.0:
+                            self._last_huge_box_log = now
+                            logger.info("⚠️ Bỏ qua box trùm toàn bộ khung hình: %s area=%dpx > max=%dpx (Hãy lùi ảnh/xe ra xa camera)", class_name, area, int(max_box_area))
+                        continue
+                    if not point_in_roi(x1, y1, x2, y2):
+                        logger.debug("Bỏ qua: ngoài ROI")
+                        continue
+
+                    logger.info(
+                        "🎯 [%s] confidence=%.2f area=%dpx bbox=%s",
+                        class_name,
+                        conf,
+                        area,
+                        [x1, y1, x2, y2],
+                    )
                     
                     detections.append({
                         "class_id": cls_id,
@@ -326,6 +384,9 @@ class StreamWorker(threading.Thread):
                         "bbox": [x1, y1, x2, y2],
                         "area": area,
                     })
+
+            self.active_detections = detections
+            self._stable_detection_frames = self._stable_detection_frames + 1 if detections else 0
 
             # Emit detections
             socketio.emit(Events.DETECTIONS, {
@@ -339,10 +400,10 @@ class StreamWorker(threading.Thread):
             }, room=self.room)
 
             # VEHICLE ARRIVAL EVENT
-            # `detections` đã được lọc theo VEHICLE_CLASSES ở trên; dùng toàn bộ
-            # car/motorcycle/bus/truck để không bỏ mất sự kiện xe vào.
+            # `detections` chỉ còn BikeFront sau khi lọc class, confidence,
+            # diện tích và ROI.
             relevant_detections = detections
-            if relevant_detections:
+            if relevant_detections and self._stable_detection_frames >= REQUIRED_STABLE_FRAMES:
                 now = time.time()
                 if (now - self._last_arrival_ts) >= ARRIVAL_COOLDOWN_SEC:
                     try:
@@ -375,6 +436,7 @@ class StreamWorker(threading.Thread):
                         len(relevant_detections),
                     )
                     self._last_arrival_ts = now
+                    self._stable_detection_frames = 0
         except Exception as e:
             logger.error(f"Async Inference error: {e}")
         finally:
@@ -394,9 +456,32 @@ class StreamWorker(threading.Thread):
         # ========================================
         try:
             display_frame = cv2.resize(frame, (config.frame_width, config.frame_height))
+
+            # Vẽ bounding box trực tiếp lên stream live nếu có xe
+            if getattr(self, "active_detections", None):
+                scale_x = config.frame_width / max(1, frame.shape[1])
+                scale_y = config.frame_height / max(1, frame.shape[0])
+                for det in self.active_detections:
+                    bx1, by1, bx2, by2 = det["bbox"]
+                    sx1 = int(bx1 * scale_x)
+                    sy1 = int(by1 * scale_y)
+                    sx2 = int(bx2 * scale_x)
+                    sy2 = int(by2 * scale_y)
+                    lbl = f"{det['class_name']} {det['confidence']:.2f}"
+                    cv2.rectangle(display_frame, (sx1, sy1), (sx2, sy2), (0, 255, 0), 2)
+                    cv2.putText(
+                        display_frame,
+                        lbl,
+                        (sx1, max(22, sy1 - 8)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6,
+                        (0, 255, 0),
+                        2,
+                    )
+
             _, buffer = cv2.imencode('.jpg', display_frame, [int(cv2.IMWRITE_JPEG_QUALITY), config.jpeg_quality])
             frame_b64 = base64.b64encode(buffer).decode("utf-8")
-            
+
             socketio.emit(Events.FRAME, {
                 "image": frame_b64,
                 "camera_id": self.camera_id,

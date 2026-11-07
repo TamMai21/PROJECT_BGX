@@ -8,37 +8,44 @@ const { time } = require('console');
 const { type } = require('os');
 const normalizePlate = (str) => (str || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
 const DETACH_SERVICE_URL = process.env.DETACH_SERVICE_URL || 'http://localhost:5000';
-const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'http://localhost:1000';
-const SCANNER_ORIGIN = process.env.SCANNER_ORIGIN || 'http://localhost:8386';
+const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'https://smartpark.cellvany.id.vn';
+const SCANNER_ORIGIN = process.env.SCANNER_ORIGIN || 'https://smartpark.cellvany.id.vn';
 
 const recognizePlateDetachYolo = async (backImagePath) => {
     if (!backImagePath || !fs.existsSync(backImagePath)) return null;
-    try {
-        console.log('🔄 Đang nhận diện biển số bằng Scanner_Detect_plate_v8:', DETACH_SERVICE_URL);
-        const formData = new FormData();
-        formData.append('image', fs.createReadStream(backImagePath));
+    const urlsToTry = [
+        DETACH_SERVICE_URL ? `${DETACH_SERVICE_URL.replace(/\/$/, '')}/detect` : null,
+        'http://localhost:5000/detect',
+        'http://localhost:5000/detect'
+    ].filter((u, i, arr) => u && arr.indexOf(u) === i);
 
-        const url = `${DETACH_SERVICE_URL.replace(/\/$/, '')}/detect`;
-        const res = await axios.post(url, formData, {
-            headers: formData.getHeaders(),
-            timeout: 15000
-        });
-        const detectedPlate = res.data?.plate || res.data?.DT?.plate;
-        if (detectedPlate && detectedPlate !== 'unknown') {
-            const cleanedPlate = normalizePlate(detectedPlate);
-            const detectedVehicleType = res.data?.vehicle?.type || res.data?.DT?.vehicle?.type || 'Xe máy';
-            const confidence = res.data?.vehicle?.score || res.data?.DT?.vehicle?.score || 0.9;
-            console.log(`✅ Scanner_Detect_plate_v8 (${url}) nhận diện THÀNH CÔNG biển số:`, detectedPlate, `[${detectedVehicleType}] -> Chuẩn hóa:`, cleanedPlate);
-            return {
-                plate: cleanedPlate || detectedPlate,
-                rawPlate: detectedPlate,
-                confidence,
-                vehicle: { type: detectedVehicleType, score: confidence },
-                timestamp: new Date().toISOString()
-            };
+    for (const url of urlsToTry) {
+        try {
+            console.log('🔄 Đang nhận diện biển số bằng Scanner_Detect_plate_v8:', url);
+            const formData = new FormData();
+            formData.append('image', fs.createReadStream(backImagePath));
+
+            const res = await axios.post(url, formData, {
+                headers: formData.getHeaders(),
+                timeout: 15000
+            });
+            const detectedPlate = res.data?.plate || res.data?.DT?.plate;
+            if (detectedPlate && detectedPlate !== 'unknown') {
+                const cleanedPlate = normalizePlate(detectedPlate);
+                const detectedVehicleType = res.data?.vehicle?.type || res.data?.DT?.vehicle?.type || 'Xe máy';
+                const confidence = res.data?.vehicle?.score || res.data?.DT?.vehicle?.score || 0.9;
+                console.log(`✅ Scanner_Detect_plate_v8 (${url}) nhận diện THÀNH CÔNG biển số:`, detectedPlate, `[${detectedVehicleType}] -> Chuẩn hóa:`, cleanedPlate);
+                return {
+                    plate: cleanedPlate || detectedPlate,
+                    rawPlate: detectedPlate,
+                    confidence,
+                    vehicle: { type: detectedVehicleType, score: confidence },
+                    timestamp: new Date().toISOString()
+                };
+            }
+        } catch (err) {
+            // thử tiếp url khác
         }
-    } catch (err) {
-        console.log('⚠️ Lỗi Scanner_Detect_plate_v8:', err.message);
     }
     return null;
 };
@@ -122,9 +129,9 @@ const recognizePlate = async (req, res) => {
                 }
             });
             userInfo = resUser?.data?.DT;
-            console.log('✅ [LOG THÔNG TIN NGƯỜI DÙNG TỰ SERVER 1014]:', JSON.stringify(userInfo, null, 2));
+            console.log(`✅ [THÔNG TIN NGƯỜI DÙNG TỪ ${MAIN_SERVER_URL}]:`, JSON.stringify(userInfo, null, 2));
         } catch (err) {
-            console.log('Chưa lấy được thông tin người dùng từ Server 1014:', err.message);
+            console.log(`Chưa lấy được thông tin người dùng từ ${MAIN_SERVER_URL}:`, err.message);
         }
 
         /// luu vao redis
@@ -228,7 +235,7 @@ const recognizePlate = async (req, res) => {
 
                         console.log(`🔍 Xe của user ${rfidUserCode}: ${vehiclePlates.length} xe (${vehiclePlates.join(', ')}). Biển ${detectedPlateRaw} (${normalizedDetected}): ${isRegisteredVehicle ? 'THÀNH CÔNG → Xe đăng ký' : 'Không khớp → Khách vãng lai'}`);
                     } else {
-                        console.log(`⚠️ Thẻ RFID không liên kết với tài khoản nào trên Server 1014 ➔ Coi là KHÁCH VÃNG LAI`);
+                        console.log(`⚠️ Thẻ RFID không liên kết với tài khoản nào trên ${MAIN_SERVER_URL} ➔ Coi là KHÁCH VÃNG LAI`);
                         isRegisteredVehicle = false;
                     }
                 } catch (err) {
@@ -334,7 +341,7 @@ const recognizePlate = async (req, res) => {
                         }
                     });
                 } catch (err) {
-                    console.log('Chưa lưu lịch sử xe vào (Server 1014):', err.message);
+                    console.log(`Chưa lưu lịch sử xe vào (${MAIN_SERVER_URL}):`, err.message);
                 }
 
                 return res.status(200).json({
@@ -426,7 +433,7 @@ const recognizePlate = async (req, res) => {
                             }
                         });
                     } catch (err) {
-                        console.log('Chưa lưu lịch sử xe ra (Server 1014):', err.message);
+                        console.log(`Chưa lưu lịch sử xe ra (${MAIN_SERVER_URL}):`, err.message);
                     }
 
 
