@@ -60,7 +60,8 @@ function useVideoSocket(serverUrl, roomId, maxFps = 25) {
 
         loadSocketIO().then((io) => {
             if (disposed) return;
-            const s = io(serverUrl, {
+            const socketTarget = (!serverUrl || serverUrl.startsWith('/') || serverUrl.includes('/cellvany/')) ? undefined : serverUrl;
+            const s = io(socketTarget, {
                 transports: ['polling', 'websocket'],
                 timeout: 10000,
                 reconnection: true,
@@ -811,7 +812,7 @@ export default function SmartGateSystem({
             stopServerStream();
             stopLocalStream();
             try {
-                const targetServerUrl = serverUrl || 'http://localhost:8000';
+                const targetServerUrl = (!serverUrl || serverUrl.startsWith('/') || serverUrl.includes('/cellvany/')) ? '' : serverUrl;
                 fetch(`${targetServerUrl}/api/camera/release`, { method: 'POST', keepalive: true }).catch(() => { });
             } catch (e) { }
         };

@@ -27,7 +27,7 @@ function App() {
 
   return (
 
-    <BrowserRouter>
+    <BrowserRouter basename={process.env.PUBLIC_URL || ''}>
       {user && user.isLoading ?
         <div className='loading-container d-flex justify-content-center'>
           <Watch
