@@ -19,9 +19,13 @@ const TicketsTable = ({ data, startIndex = 0 }) => {
 
   const openEvidence = async (ticket) => {
     setSelectedTicket(ticket);
-    setEvidenceLoading(true);
     setEvidenceError("");
     setEvidence(null);
+    if (!ticket.ref) {
+      setEvidenceError("Lượt gửi xe này chưa có mã ref liên kết với session ảnh. Các lượt lịch sử cũ chưa được lưu ref sẽ không truy xuất được ảnh minh chứng.");
+      return;
+    }
+    setEvidenceLoading(true);
     try {
       const response = await getParkingEvidence(ticket.ref);
       if (response?.EC !== 1) throw new Error(response?.EM || "Chưa có minh chứng cho lượt gửi xe này.");
@@ -83,18 +87,16 @@ const TicketsTable = ({ data, startIndex = 0 }) => {
                   ) : <span className="fw-bold text-primary">{ticket.price}</span>}
                 </td>
                 <td className="pe-4 text-center">
-                  {ticket.ref ? (
-                    <Button
-                      size="sm"
-                      variant="outline-primary"
-                      className="rounded-circle"
-                      aria-label={`Xem chi tiết lượt xe ${ticket.licensePlate}`}
-                      title="Xem chi tiết và ảnh minh chứng"
-                      onClick={() => openEvidence(ticket)}
-                    >
-                      <i className="bi bi-eye-fill" aria-hidden="true"></i>
-                    </Button>
-                  ) : <span className="text-muted small" title="Lượt cũ chưa có mã phiên minh chứng">—</span>}
+                  <Button
+                    size="sm"
+                    variant="outline-primary"
+                    className="rounded-circle"
+                    aria-label={`Xem chi tiết lượt xe ${ticket.licensePlate}`}
+                    title={ticket.ref ? "Xem chi tiết và ảnh minh chứng" : "Lượt này chưa có mã session ảnh"}
+                    onClick={() => openEvidence(ticket)}
+                  >
+                    <i className="bi bi-eye-fill" aria-hidden="true"></i>
+                  </Button>
                 </td>
               </tr>
             );
@@ -109,17 +111,16 @@ const TicketsTable = ({ data, startIndex = 0 }) => {
         <Modal.Body>
           {evidenceLoading && <div className="text-center py-4"><Spinner animation="border" /><div className="mt-2">Đang tải ảnh minh chứng…</div></div>}
           {evidenceError && <Alert variant="warning" className="mb-0">{evidenceError}</Alert>}
-          {selectedTicket && !evidenceLoading && !evidenceError && <>
+          {selectedTicket && !evidenceLoading && <>
             <div className="row g-3 mb-4">
               <div className="col-sm-6"><span className="text-muted">Biển số:</span> <strong>{selectedTicket.licensePlate}</strong></div>
               <div className="col-sm-6"><span className="text-muted">Bãi đỗ:</span> <strong>{selectedTicket.parkingLot}</strong></div>
               <div className="col-sm-6"><span className="text-muted">Thời gian vào:</span> <strong>{selectedTicket.checkInTime}</strong></div>
               <div className="col-sm-6"><span className="text-muted">Thời gian ra:</span> <strong>{selectedTicket.checkOutTime}</strong></div>
               <div className="col-sm-6"><span className="text-muted">Chi phí:</span> <strong>{selectedTicket.price}</strong></div>
-              <div className="col-sm-6"><span className="text-muted">Trạng thái:</span> <strong>{evidence?.status || "Không rõ"}</strong></div>
             </div>
-            <div className="small text-muted mb-3">Mã phiên minh chứng: <code>{evidence?.ref || selectedTicket.ref}</code></div>
-            {imageSections.map(({ title, images }) => (
+            {selectedTicket.ref && <div className="small text-muted mb-3">Mã phiên minh chứng: <code>{evidence?.ref || selectedTicket.ref}</code></div>}
+            {evidence && imageSections.map(({ title, images }) => (
               <section key={title} className="mb-4">
                 <h6 className="fw-bold">Ảnh {title.toLowerCase()}</h6>
                 <div className="row g-3">

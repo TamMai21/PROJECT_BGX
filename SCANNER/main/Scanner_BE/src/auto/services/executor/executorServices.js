@@ -1,7 +1,6 @@
 const axios = require('axios');
 const fs = require('fs');
 const FormData = require('form-data');
-const redis = require('../../../config/connecRedis');
 
 
 // Plate Recognizer https://app.platerecognizer.com/start/?welcome
@@ -118,28 +117,4 @@ const savingFaceInfo = async (data) => {
 
 }
 
-const handleSaveData = async (data) => {
-    try {
-        // Tạo key duy nhất dựa trên timestamp và một random string
-        const timestamp = Date.now();
-        const randomString = Math.random().toString(36).substring(2, 8);
-        const redisKey = `plate_recognition:${timestamp}:${randomString}`;
-
-        // Chuyển đổi dữ liệu thành chuỗi JSON để lưu vào Redis
-        const jsonData = JSON.stringify(data);
-
-        // Lưu dữ liệu vào Redis mà không có thời gian hết hạn
-        await redis.set(redisKey, jsonData); // Sử dụng set thay vì setex
-
-        console.log(`✅ Data saved to Redis with key: ${redisKey}`);
-        return redisKey;
-    } catch (error) {
-        console.error('❌ Error saving data to Redis:', error);
-        throw error;
-    }
-};
-
-
-
-
-module.exports = { recognizePlateExecutor, savingFaceInfo, handleSaveData };
+module.exports = { recognizePlateExecutor, savingFaceInfo };
