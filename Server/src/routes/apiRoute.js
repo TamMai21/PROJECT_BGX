@@ -14,11 +14,18 @@ import {
 import { upload, dynamicUpload } from "../config/multerConfig";
 import employeeController from "../controller/employeeController";
 import chatController from "../controller/chatController";
+import scannerInternalController from "../controller/scannerInternalController";
+const scannerServiceAuth = require("../middleware/scannerServiceAuth");
 const { chatRateLimit, supportRateLimit } = require("../middleware/rateLimit");
 
 const router = express.Router();
 
 const initApiRoutes = (app) => {
+  // Scanner-to-server service endpoints authenticate with a dedicated shared key,
+  // so they intentionally do not use browser JWT or MongoDB role permissions.
+  router.post("/internal/scanner/parking-sessions/lookup", scannerServiceAuth, scannerInternalController.lookupParkingSession);
+  router.put("/internal/scanner/parking-sessions", scannerServiceAuth, scannerInternalController.upsertParkingSession);
+
   router.all("*", checkTokenUserJWT, checkUserPermission);
 
   //apiController
@@ -81,6 +88,7 @@ const initApiRoutes = (app) => {
   router.get("/user/getAllParkingLots", userController.getListParkingLots);
   router.get("/user/getAllTicketUser/", userController.getAllTicketUser);
   router.get("/user/parkingEvidence/:ref", userController.getParkingEvidence);
+  router.get("/admin/parkingEvidence/:ref", userController.getAdminParkingEvidence);
   router.put("/user/updateUserBalance", userController.updateEwalletUser); // cập nhật số dư ví
   router.put("/user/toggleEwalletSelf", userController.toggleEwalletSelf);
   router.post("/user/transferEwalletUser", userController.transferEwalletUser);

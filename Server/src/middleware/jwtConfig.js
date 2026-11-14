@@ -115,12 +115,15 @@ const checkUserPermission = async (req, res, next) => {
       return next();
     }
     // The evidence handler enforces the employee's assigned parking station itself.
-    if (req.path.startsWith("/employee/parkingEvidence/")) return next();
     if (!req.user) return authError(res, "Người dùng không hợp lệ.");
 
     const roles = await loadRoles(req.user);
     const currentURL = req.path;
-    const canUserAccess = roles.some((role) => role.url === currentURL || currentURL.includes(role.url))
+    const canUserAccess = roles.some((role) =>
+      role.url === currentURL
+      || currentURL.includes(role.url)
+      || (role.url === "/employee/parkingEvidence/:ref" && currentURL.startsWith("/employee/parkingEvidence/"))
+    )
       || currentURL.includes("/toggleEwalletSelf")
       || currentURL.includes("/admin/")
       || currentURL.includes("/user/")

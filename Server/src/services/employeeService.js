@@ -242,7 +242,8 @@ const getAssignedParkingLotHistory = async (data) => {
       vehicle: detail.vehicle,
       cost: detail.cost,
       paymentMethod: detail.paymentMethod,
-      packageName: detail.packageName
+      packageName: detail.packageName,
+      ref: detail.ref || null
     })));
 
     history.sort((a, b) => new Date(b.timeOut || b.timeIn) - new Date(a.timeOut || a.timeIn));
@@ -1667,6 +1668,13 @@ const getParkingEvidence = async ({ ref, userCode }) => {
   return loadParkingEvidenceRecord(history, ref);
 };
 
+const getAdminParkingEvidence = async ({ ref }) => {
+  if (!ref) return { EM: "Missing evidence reference", EC: -1, DT: null };
+  const history = await HistoryInOut.findOne({ "detailInOut.ref": ref })
+    .select("stationId userCode").lean();
+  return loadParkingEvidenceRecord(history, ref);
+};
+
 const getEmployeeParkingEvidence = async ({ ref, employeeCode }) => {
   if (!ref || !employeeCode) return { EM: "Missing evidence reference", EC: -1, DT: null };
   const employee = await db.User.findOne({
@@ -1707,5 +1715,6 @@ module.exports = {
   getTicketByLicensePlateOutArea,
   handleSaveInOutHistory,
   getParkingEvidence,
+  getAdminParkingEvidence,
   getEmployeeParkingEvidence,
 };

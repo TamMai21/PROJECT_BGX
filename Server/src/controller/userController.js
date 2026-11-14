@@ -186,6 +186,18 @@ const getParkingEvidence = async (req, res) => {
   }
 };
 
+const getAdminParkingEvidence = async (req, res) => {
+  try {
+    const isAdmin = req.user?.role === "Admin" || String(req.user?.groupId) === "1";
+    if (!isAdmin) return res.status(403).json({ EM: "Admin access required", EC: -2, DT: null });
+    const response = await require("../services/employeeService").getAdminParkingEvidence({ ref: req.params.ref });
+    return res.status(response.EC === 1 ? 200 : 404).json(response);
+  } catch (error) {
+    console.error("Unable to load admin parking evidence:", error.message);
+    return res.status(500).json({ EM: "Unable to load evidence", EC: -1, DT: null });
+  }
+};
+
 // Update số tiền cho user
 const updateEwalletUser = async (req, res) => {
   try {
@@ -436,6 +448,7 @@ module.exports = {
   getListParkingLots,
   getAllTicketUser,
   getParkingEvidence,
+  getAdminParkingEvidence,
   updateEwalletUser,
   transferEwalletUser,
   checkAccountExist,
