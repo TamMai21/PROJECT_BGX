@@ -2,7 +2,7 @@ import React from 'react';
 import SmartGateSystem3 from '../components/auto/SmartGateSystem3';
 
 const AutoGatePage = () => {
-    const yoloServerUrl = process.env.REACT_APP_YOLO_SERVER_URL || 'http://localhost:0000';
+    const yoloServerUrl = process.env.REACT_APP_YOLO_SERVER_URL || 'http://localhost:8000';
     const plateServerUrl = process.env.REACT_APP_PLATE_SERVER_URL || yoloServerUrl;
 
     return (

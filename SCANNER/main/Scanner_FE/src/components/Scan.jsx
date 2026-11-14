@@ -91,7 +91,8 @@ const Scan = () => {
       try {
         // Đảm bảo Python giải phóng camera trước khi Scan.jsx truy cập
         try {
-          const yoloUrl = process.env.REACT_APP_YOLO_SERVER_URL || 'http://localhost:8000';
+          const rawYoloUrl = process.env.REACT_APP_YOLO_SERVER_URL;
+          const yoloUrl = (!rawYoloUrl || rawYoloUrl.startsWith('/') || rawYoloUrl.includes('/cellvany/')) ? '' : rawYoloUrl;
           await fetch(`${yoloUrl}/api/camera/release`, { method: 'POST' });
           await new Promise(r => setTimeout(r, 200));
         } catch (e) {}

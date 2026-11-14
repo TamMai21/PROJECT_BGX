@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const instance = axios.create({
-    baseURL: process.env.REACT_APP_AUTO_API_URL || process.env.REACT_APP_SCANNER_API_URL || "http://localhost:3336/scanner-api",
+    baseURL: process.env.REACT_APP_AUTO_API_URL || process.env.REACT_APP_SCANNER_API_URL || "http://localhost:8386/scanner-api",
     withCredentials: true,
 });
 
