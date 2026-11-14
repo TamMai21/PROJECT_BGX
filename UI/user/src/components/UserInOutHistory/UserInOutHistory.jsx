@@ -108,6 +108,7 @@ const UserInOutHistory = (props) => {
 
         return {
             id: ticket.id || ticket._id,
+            ref: ticket.ref || detail?.ref || null,
             licensePlate: plate,
             parkingLot: ticket.parkingLotName || ticket.ParkingLot?.description || detail?.parkingLotName || "Bãi đỗ chính",
             checkInTime: inTime ? new Date(inTime).toLocaleString('vi-VN') : "-",
