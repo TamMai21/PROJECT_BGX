@@ -1,5 +1,6 @@
 const axios = require('axios');
 const fs = require('fs');
+const crypto = require('crypto');
 const FormData = require('form-data');
 const { recognizePlateExecutor, handleSaveData, recognizeFaceExecutor } = require("../services/executor/executorServices");
 const redis = require('../../config/connecRedis');
@@ -7,10 +8,17 @@ const { trainFaceFromLocalImage, compareAndRemoveSimilarFace, checkCollectionExi
 const { time, log } = require('console');
 const { type, userInfo } = require('os');
 const { convertLicensePlateFormat } = require('../utils/convertImage');
+const { uploadParkingImages } = require('./parkingImageStorage');
 const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'https://smartpark.cellvany.id.vn';
 const SCANNER_ORIGIN = process.env.SCANNER_ORIGIN || 'https://smartpark.cellvany.id.vn';
 const PLATE_READER_URL = process.env.PLATE_READER_URL || 'http://localhost:5000';
 const recentAutomaticRequests = new Map();
+
+const getStationVehicleRedisKey = (stationCode, licensePlate) =>
+    `bgx:station:${encodeURIComponent(String(stationCode || 'unknown'))}:vehicle:${encodeURIComponent(String(licensePlate || 'unknown'))}:active`;
+
+const getStationSessionRedisKey = (stationCode, sessionId) =>
+    `bgx:station:${encodeURIComponent(String(stationCode || 'unknown'))}:session:${encodeURIComponent(String(sessionId || 'unknown'))}`;
 
 const hasActiveParkingPackage = (userInfo) => {
     const activePackage = userInfo?.userData?.activePackage;
@@ -163,13 +171,40 @@ const recognizePlate2 = async (req, res) => {
         // ============================================
         // BƯỚC 3: XÁC ĐỊNH VÀO/RA QUA REDIS
         // ============================================
-        const dataInRedis = await redis.get(uid);
+        const stationVehicleKey = getStationVehicleRedisKey(stationCode, licensePlate);
+        let redisDataKey = stationVehicleKey;
+        let dataInRedis = await redis.get(stationVehicleKey);
+        if (!dataInRedis) {
+            // Đọc key cũ một lần để các lượt xe đang gửi không bị mất khi nâng cấp.
+            dataInRedis = await redis.get(uid);
+            if (dataInRedis) redisDataKey = uid;
+        }
 
-        if (dataInRedis) {
+        const existingSession = dataInRedis ? JSON.parse(dataInRedis) : null;
+        const isActiveSession = Boolean(
+            existingSession && !['COMPLETED', 'PROCESSED'].includes(String(existingSession.status || '').toUpperCase())
+        );
+        const sessionId = isActiveSession
+            ? (existingSession.sessionId || `${stationCode}-${licensePlate}-${Date.now()}`)
+            : crypto.randomUUID();
+        const sessionRedisKey = getStationSessionRedisKey(stationCode, sessionId);
+        const direction = isActiveSession ? 'out' : 'in';
+        const imageS3Paths = await uploadParkingImages({
+            files: {
+                imageFront: req.files?.imageFront?.[0],
+                imageBack: req.files?.imageBack?.[0]
+            },
+            stationCode,
+            licensePlate,
+            sessionId,
+            direction
+        });
+
+        if (isActiveSession) {
             // ========== RA (XE RA CỬA) ==========
             console.log('🔴 === XỬ LÝ XE RA ===');
             console.log('dataInRedis:', dataInRedis);
-            const recordData = JSON.parse(dataInRedis);
+            const recordData = existingSession;
             console.log(`📋 Thông tin xe VÀO lúc: ${recordData.timeIn}`);
 
             // Data chung để trả về frontend
@@ -234,9 +269,15 @@ const recognizePlate2 = async (req, res) => {
             // RA.5: Phi da duoc xu ly mot lan khi xe VAO. Xe RA khong tru tien.
             console.log('💰 Xe RA - Không trừ tiền (đã thanh toán khi xe vào)');
 
-            // RA.6: Xóa Redis
-            await redis.del(uid);
-            console.log(`🗑️ Đã xóa Redis key: ${uid}`);
+            // RA.6: Giữ bản ghi phiên và đánh dấu đã xử lý để tra soát.
+            recordData.status = 'COMPLETED';
+            recordData.processedAt = timeOut.toISOString();
+            recordData.timeOut = timeOut.toISOString();
+            recordData.outFrontImagePath = imageS3Paths.frontImagePath;
+            recordData.outBackImagePath = imageS3Paths.backImagePath;
+            await redis.set(redisDataKey, JSON.stringify(recordData), 'EX', 60 * 60 * 24 * 30);
+            await redis.set(sessionRedisKey, JSON.stringify(recordData), 'EX', 60 * 60 * 24 * 30);
+            console.log(`✅ Đánh dấu phiên đã hoàn tất trong Redis: ${redisDataKey}`);
 
             // RA.7: Face đã được xóa khỏi collection bởi compareAndRemoveSimilarFace
             console.log(`🗑️ Face đã được xóa khỏi collection "${collectionId}"`);
@@ -374,17 +415,21 @@ const recognizePlate2 = async (req, res) => {
             const vehicleData = {
                 licensePlate,
                 uid,
+                sessionId,
+                status: 'IN_PROGRESS',
                 userCode: userInfo ? userInfo?.userData?.userCode : "KHACH VANG LAI",
                 timeIn: timeInNow,
-                frontImagePath: data.frontImagePath,
-                backImagePath: data.backImagePath,
+                frontImagePath: imageS3Paths.frontImagePath,
+                backImagePath: imageS3Paths.backImagePath,
                 plateData: licensePlate,
                 stationCode,
                 collectionId
             };
 
-            await redis.set(uid, JSON.stringify(vehicleData)); // 2 giờ
-            console.log(`💾 Lưu Redis với key: ${uid} (TTL: 2 giờ)`);
+            redisDataKey = stationVehicleKey;
+            await redis.set(sessionRedisKey, JSON.stringify(vehicleData));
+            await redis.set(redisDataKey, JSON.stringify(vehicleData));
+            console.log(`💾 Lưu phiên vào Redis theo trạm: ${redisDataKey}`);
 
             // VÀO.4: Trừ tiền nếu có user
             let responseDeduct = { status: 200 };
@@ -416,7 +461,8 @@ const recognizePlate2 = async (req, res) => {
             vehicleData.paymentMethod = isPackageActive
                 ? (userInfo?.userData?.activePackage?.packageName || 'Gói hội viên')
                 : (userInfo ? 'Ví điện tử' : 'Tiền mặt / QR');
-            await redis.set(uid, JSON.stringify(vehicleData));
+            await redis.set(sessionRedisKey, JSON.stringify(vehicleData));
+            await redis.set(redisDataKey, JSON.stringify(vehicleData));
 
             // VÀO.5: Cập nhật số chỗ đỗ (giảm)
             console.log('📊 Cập nhật số chỗ đỗ (giảm)...');

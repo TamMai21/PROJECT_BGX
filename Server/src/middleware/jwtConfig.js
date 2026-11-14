@@ -114,6 +114,8 @@ const checkUserPermission = async (req, res, next) => {
     if (isNonSecurePath(req.path) || req.path === "/account" || req.path.startsWith("/admin/") || req.path.startsWith("/api/admin/")) {
       return next();
     }
+    // The evidence handler enforces the employee's assigned parking station itself.
+    if (req.path.startsWith("/employee/parkingEvidence/")) return next();
     if (!req.user) return authError(res, "Người dùng không hợp lệ.");
 
     const roles = await loadRoles(req.user);

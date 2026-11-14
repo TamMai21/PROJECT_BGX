@@ -1348,6 +1348,66 @@ export default function SmartGateSystem({
                     </div>
                 </div>
 
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 mb-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 className="text-lg font-semibold text-slate-800">Ảnh chụp khi nhận diện</h3>
+                            <p className="text-sm text-slate-500 mt-1">
+                                {latestCatchEvent
+                                    ? `Lần chụp gần nhất: ${latestCatchEvent.fullTimestamp || latestCatchEvent.timestamp}`
+                                    : 'Ảnh sẽ xuất hiện tại đây khi hệ thống trigger sự kiện xe.'}
+                            </p>
+                        </div>
+                        {latestCatchEvent?.plate && (
+                            <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 font-mono font-bold text-blue-800">
+                                {latestCatchEvent.plate}
+                            </span>
+                        )}
+                    </div>
+
+                    <div className="grid md:grid-cols-2 gap-4">
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                <Camera size={16} /> Ảnh camera biển số
+                            </div>
+                            <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-900">
+                                {latestCatchEvent?.imageFront ? (
+                                    <img
+                                        src={latestCatchEvent.imageFront}
+                                        alt="Ảnh chụp camera biển số"
+                                        className="h-full w-full object-contain"
+                                    />
+                                ) : (
+                                    <div className="px-4 text-center text-sm text-slate-400">
+                                        <Camera size={28} className="mx-auto mb-2 opacity-70" />
+                                        Chờ chụp ảnh biển số
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                <Zap size={16} /> Ảnh camera khuôn mặt
+                            </div>
+                            <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-900">
+                                {latestCatchEvent?.imageBack ? (
+                                    <img
+                                        src={latestCatchEvent.imageBack}
+                                        alt="Ảnh chụp camera khuôn mặt"
+                                        className="h-full w-full object-contain"
+                                    />
+                                ) : (
+                                    <div className="px-4 text-center text-sm text-slate-400">
+                                        <Webcam size={28} className="mx-auto mb-2 opacity-70" />
+                                        Chờ chụp ảnh khuôn mặt
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-6">
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-center">
                         <div className="bg-slate-50 rounded-lg p-3">

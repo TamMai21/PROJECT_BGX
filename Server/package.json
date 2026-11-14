@@ -10,7 +10,8 @@
     "db:migrate:mongo": "node scripts/import-new-mongodb.js",
     "db:validate:mongo": "node scripts/validate-mongodb-migration.js",
     "db:import:mongo": "node scripts/import-new-mongodb.js",
-    "db:migrate:legacy-sql": "node scripts/migrate-mariadb-to-mongodb.js"
+    "db:migrate:legacy-sql": "node scripts/migrate-mariadb-to-mongodb.js",
+    "storage:backfill-station-prefixes": "node scripts/backfill-station-evidence-prefixes.js"
   },
   "author": "",
   "license": "ISC",
