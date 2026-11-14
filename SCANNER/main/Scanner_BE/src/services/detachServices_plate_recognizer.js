@@ -1,8 +1,11 @@
 const axios = require('axios');
 const fs = require('fs');
 const FormData = require('form-data');
-const { recognizePlateExecutor, handleSaveData, recognizeFaceExecutor } = require("../services/executor/executorServices");
-const redis = require('../config/connecRedis');
+const { recognizePlateExecutor } = require("../services/executor/executorServices");
+const crypto = require('crypto');
+const { uploadParkingImages } = require('../auto/services/parkingImageStorage');
+const { lookupParkingSession, saveParkingSession } = require('./scannerParkingSessionApi');
+const { getLatestRfidData } = require('../config/sockerConfig');
 const { trainFaceFromLocalImage, compareAndRemoveSimilarFace } = require('./executor/recognizeFaceServices');
 const { time } = require('console');
 const { type } = require('os');
@@ -58,14 +61,10 @@ const recognizePlate = async (req, res) => {
         let responseRecognizeFace = {}  //kết quả nhận diện     (RA)
 
         // Cách 1: Lấy IP từ request
-        const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
-
-        // Cách 2: Lấy từ body nếu có clientId
-        // const clientId = req.body.clientId || 'default';
-
-        const key = `rfid:${clientIp}`;
-        const cardData = req.body.cardData ? JSON.parse(req.body.cardData) : null;
-        const rfidData = cardData ? JSON.stringify(cardData) : await redis.get(key);
+        const cardData = req.body.cardData
+            ? (typeof req.body.cardData === 'string' ? JSON.parse(req.body.cardData) : req.body.cardData)
+            : null;
+        const rfidData = cardData || getLatestRfidData(req);
 
         if (!rfidData) {
             return res.status(400).json({
@@ -75,7 +74,7 @@ const recognizePlate = async (req, res) => {
             });
         }
 
-        const { uid, mode } = JSON.parse(rfidData);
+        const { uid, mode } = rfidData;
 
         // Chuẩn bị dữ liệu từ request
         const data = {
@@ -134,31 +133,39 @@ const recognizePlate = async (req, res) => {
             console.log(`Chưa lấy được thông tin người dùng từ ${MAIN_SERVER_URL}:`, err.message);
         }
 
-        /// luu vao redis
-        const resultKey = `result:${uid}`;
+        // Load and store scan sessions in the main server Redis via the internal API.
+        const stationCode = String(req.body.stationCode || 'unknown');
         const resultData = {
             uid,
             mode,
+            flow: 'scan',
+            stationCode,
             frontImagePath: data.frontImagePath,
             backImagePath: data.backImagePath,
             timestamp: new Date().toISOString(),
             data: dataDetached
         };
 
-        const existingResult = await redis.get(resultKey);
-        console.log('redis result tìm: ', existingResult);
+        let existingResult = await lookupParkingSession({ flow: 'scan', stationCode, vehicleKey: uid });
+        if (existingResult) {
+            if (mode === 'IN' && ['COMPLETED', 'PROCESSED'].includes(String(existingResult.status || '').toUpperCase())) {
+                existingResult = null;
+            }
+        }
+        console.log('Server parking session found: ', existingResult);
 
         // data tra ve cho FE de load len UI
         const dataVehicleAndPeople = {
             vehicleInfo: dataDetached,
             userInfo: userInfo || "Khách vãng lai",
             timeIn: null,
-            timeOut: null
+            timeOut: null,
+            stationId: stationCode
         };
 
         // KIỂM TRA: Nếu quét không thành công / không có biển số -> KHÔNG LƯU REDIS, báo lỗi ra Toast
         if (!response || +response.EC !== 1 || !dataDetached || dataDetached.length === 0) {
-            console.log('❌ Quét / Nhận diện biển số THẤT BẠI. Không lưu vào Redis!');
+            console.log('❌ Quét / Nhận diện biển số THẤT BẠI. Không lưu session lên Server!');
             return res.status(200).json({
                 EM: response?.EM || "Không nhận diện được biển số xe. Vui lòng quét lại!",
                 EC: -1,
@@ -173,6 +180,19 @@ const recognizePlate = async (req, res) => {
         // IN
         if (data?.mode === "IN") {          // VÀO
             if (!existingResult) {   // xe VÀO Nếu chưa tồn tại mới lưu ( xe VÀO )
+                const sessionId = crypto.randomUUID();
+                const inEvidence = await uploadParkingImages({
+                    files: {
+                        imageFront: req.files?.imageFront?.[0],
+                        imageBack: req.files?.imageBack?.[0],
+                    },
+                    stationCode,
+                    licensePlate: dataDetached[0]?.plate || uid,
+                    sessionId,
+                    direction: 'in',
+                    flow: 'scan',
+                });
+                Object.assign(resultData, inEvidence, { sessionId, status: 'IN_PROGRESS' });
                 // Kiểm tra xem có phải xe ô tô không (từ AI hoặc từ nút Switch Cổng Ô tô trên UI)
                 const isCarSwitch = req.body.isCarMode === true || req.body.isCarMode === 'true';
                 const vehicleTypeStr = (dataDetached[0]?.vehicle?.type || '').toLowerCase();
@@ -192,8 +212,8 @@ const recognizePlate = async (req, res) => {
                     console.log('🚗 XE Ô TÔ: Bỏ qua train khuôn mặt AWS, chỉ lưu vết thẻ RFID + Biển số!');
                 }
 
-                // Lưu vào Redis trước (cần thiết cho flow xe RA sau này)
-                await redis.set(resultKey, JSON.stringify(resultData), 'EX', 300);
+                // Lưu session lên Server trước để flow xe RA có thể tra cứu.
+                await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: resultData });
 
                 // KIỂM TRA BIỂN SỐ CÓ TRONG DB KHÔNG → Xác định KHÁCH VÃNG LAI hay NGƯỜI DÙNG ĐĂNG KÝ
                 let isRegisteredVehicle = false;
@@ -248,7 +268,7 @@ const recognizePlate = async (req, res) => {
                     // KHÁCH VÃNG LAI: biển số không đăng ký dưới tài khoản này
                     console.log(`👤 KHÁCH VÃNG LAI - Biển số ${detectedPlateRaw} không thuộc xe đăng ký của user ${rfidUserCode} ➔ KHÔNG TRỪ TIỀN VÍ!`);
                     
-                    // Cập nhật lại Redis đánh dấu đây là lượt VÀO của Khách vãng lai (xoá userInfo khỏi Redis)
+                    // Cập nhật session trên Server và bỏ thông tin user của khách vãng lai.
                     const guestResultData = {
                         ...resultData,
                         isGuest: true,
@@ -257,7 +277,13 @@ const recognizePlate = async (req, res) => {
                             userInfo: null
                         }
                     };
-                    await redis.set(resultKey, JSON.stringify(guestResultData), 'EX', 300);
+                    dataVehicleAndPeople.timeIn = resultData.timestamp;
+                    dataVehicleAndPeople.type = 'IN';
+                    dataVehicleAndPeople.ref = sessionId;
+                    guestResultData.sessionId = sessionId;
+                    guestResultData.status = 'IN_PROGRESS';
+                    guestResultData.dataVehicleAndPeople = { ...dataVehicleAndPeople, userInfo: null };
+                    await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: guestResultData });
 
                     return res.status(200).json({
                         EM: "KHÁCH VÃNG LAI - Vui lòng thu tiền mặt / quét mã QR và BẤM NÚT CHO XE VÀO ở trạm!",
@@ -265,6 +291,8 @@ const recognizePlate = async (req, res) => {
                         DT: {
                             isGuest: true,
                             requireManualConfirm: true,
+                            sessionId,
+                            ref: sessionId,
                             detachedPlate: detectedPlateRaw,
                             dataUser: { ...dataVehicleAndPeople, userInfo: null }
                         }
@@ -307,6 +335,7 @@ const recognizePlate = async (req, res) => {
                 dataVehicleAndPeople.cost = isPkgActive ? 0 : 4000;
                 dataVehicleAndPeople.paymentMethod = isPkgActive ? (activePkg?.packageName || 'Gói xe thành viên') : 'Ví điện tử';
                 dataVehicleAndPeople.packageName = isPkgActive ? (activePkg?.packageName || 'Gói xe thành viên') : null;
+                dataVehicleAndPeople.ref = sessionId;
 
                 // Lấy tên bãi đỗ xe từ API theo stationCode/stationId
                 try {
@@ -370,9 +399,12 @@ const recognizePlate = async (req, res) => {
 
         } else if (data?.mode === "OUT") {  // RA
             console.log('chạy vào OUT');
-            if (existingResult !== null) {
+                if (existingResult !== null) {
                 // xe RA
-                const parsedData = JSON.parse(existingResult);
+                const parsedData = existingResult;
+                if (['COMPLETED', 'PROCESSED'].includes(String(parsedData.status || '').toUpperCase())) {
+                    return res.status(200).json({ EM: 'Phiên xe này đã được xử lý ra trước đó.', EC: -1, DT: { ref: parsedData.sessionId } });
+                }
 
                 // Kiểm tra loại xe (từ AI hoặc từ nút Switch Cổng Ô tô trên UI)
                 const isCarSwitch = req.body.isCarMode === true || req.body.isCarMode === 'true';
@@ -414,13 +446,33 @@ const recognizePlate = async (req, res) => {
 
                 if (normalizePlate(existedPlate) === normalizePlate(detachedPlate)) {   //khớp biển (bỏ qua dấu gạch -, chấm ., khoảng trắng)
                     // sau nay co the co them nhan dien khuon mat o trong day
+                    const completedSessionId = parsedData.sessionId || crypto.randomUUID();
+                    const outEvidence = await uploadParkingImages({
+                        files: {
+                            imageFront: req.files?.imageFront?.[0],
+                            imageBack: req.files?.imageBack?.[0],
+                        },
+                        stationCode,
+                        licensePlate: existedPlate,
+                        sessionId: completedSessionId,
+                        direction: 'out',
+                        flow: 'scan',
+                    });
+                    Object.assign(parsedData, {
+                        outFrontImagePath: outEvidence.frontImagePath,
+                        outBackImagePath: outEvidence.backImagePath,
+                        sessionId: completedSessionId,
+                        status: 'COMPLETED',
+                        processedAt: new Date().toISOString(),
+                    });
+                    dataVehicleAndPeople.ref = parsedData.sessionId;
+                    await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: parsedData });
+
                     let dataFace = {
                         faceBeforeURL: parsedData.frontImagePath,
                         faceNowURL: response?.DT?.frontImagePath
                     }
                     // let responseRecognizeFace = recognizeFaceExecutor(dataFace)
-                    // xóa db trong redis vì đã ra
-                    await redis.del(resultKey);
                     try {
                         await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
                             userData: dataVehicleAndPeople

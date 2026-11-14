@@ -423,20 +423,34 @@ export default function SmartGateSystem({
             const imageBackData = receivedFrameRef.current || null;
             console.log('imageBackData (YOLO Stream - Face Recognition):', imageBackData ? `✅ Có (${imageBackData.substring(0, 30)}...)` : '❌ Không có');
 
-            // Detect biển số (nếu bật)
+            // YOLO only suggests a possible vehicle. Confirm a valid plate from
+            // the independent plate camera before recording any arrival event.
+            if (!config.autoDetectPlate || !isLocalStreaming || !imageFront) {
+                console.info('Ignoring YOLO arrival: plate camera/detection is unavailable.');
+                return;
+            }
             let plateInfo = null;
-            if (config.autoDetectPlate && isLocalStreaming) {
-                console.log('Đang chụp ảnh và detect biển số...');
-                try {
-                    plateInfo = await captureAndDetectPlate();
-                } catch (plateError) {
-                    console.error('Detect biển số lỗi, vẫn tiếp tục ghi nhận sự kiện xe:', plateError);
-                    plateInfo = null;
-                }
+            try {
+                console.log('Verifying the plate before committing the vehicle event...');
+                plateInfo = await captureAndDetectPlate();
+            } catch (plateError) {
+                console.error('Plate verification failed; ignoring YOLO arrival:', plateError);
+            }
+
+            const normalizedPlate = String(plateInfo?.plate || '')
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, '');
+            const isValidPlate = normalizedPlate.length >= 6
+                && normalizedPlate.length <= 12
+                && !['UNKNOWN', 'UNKNOW'].includes(normalizedPlate)
+                && /^[0-9]{2}[A-Z0-9]{1,3}[0-9]{3,6}$/.test(normalizedPlate);
+            if (!isValidPlate) {
+                console.info('Ignoring YOLO arrival because no valid plate was read:', plateInfo?.plate || 'unknown');
+                return;
             }
 
             // Chặn xe đứng yên (trùng biển số trong 40 giây)
-            const detectedPlateClean = plateInfo?.plate ? String(plateInfo.plate).toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+            const detectedPlateClean = normalizedPlate;
             const nowTime = Date.now();
             if (detectedPlateClean && detectedPlateClean === lastProcessedPlateRef.current.plate && (nowTime - lastProcessedPlateRef.current.time) < 40000) {
                 console.log(`⚠️ Xe đang đứng yên tại cổng (biển số ${detectedPlateClean} vừa xử lý cách đây ${Math.round((nowTime - lastProcessedPlateRef.current.time) / 1000)}s), bỏ qua không tạo lượt mới.`);
@@ -451,7 +465,7 @@ export default function SmartGateSystem({
                 detections: eventData.detections || [],
                 inferenceTime: eventData.inference_ms || 0,
                 roomId: eventData.room_id || roomId,
-                plate: plateInfo?.plate || null,
+                plate: normalizedPlate,
                 plateImage: plateInfo?.image || null,
                 imageFront: imageFront,      // Ảnh từ camera local
                 imageBack: imageBackData,    // Ảnh từ YOLO processing
@@ -464,7 +478,7 @@ export default function SmartGateSystem({
             setCatchEventHistory(prev => [eventInfo, ...prev.slice(0, 9)]);
 
             const vehicleTypes = eventData.detections?.map(d => d.class_name).join(", ") || "xe không xác định";
-            const plateText = plateInfo?.plate ? `\nBiển số: ${plateInfo.plate}` : '\nBiển số: Không phát hiện';
+            const plateText = `\nBiển số: ${normalizedPlate}`;
 
             const alertMessage = `PHÁT HIỆN XE VÀO!\n\n` +
                 `Thời gian: ${eventInfo.fullTimestamp}\n` +
@@ -482,7 +496,7 @@ export default function SmartGateSystem({
                     timestamp: eventInfo.fullTimestamp,
                     vehicleCount: eventInfo.vehicleCount,
                     vehicleTypes: vehicleTypes,
-                    plateNumber: plateInfo?.plate || 'Không phát hiện',
+                    plateNumber: normalizedPlate,
                     inferenceTime: eventInfo.inferenceTime,
                     camera: parseInt(selectedCamera) + 1,
                     roomId: eventInfo.roomId,
@@ -503,28 +517,6 @@ export default function SmartGateSystem({
 
                 formData.append("data", JSON.stringify(captureData));
 
-                if (captureData.plateNumber === 'Không phát hiện' || captureData.plateNumber === 'unknown') {
-                    toast.error(`❌ Không phát hiện biển số`, { toastId: 'gate-event' });
-                    if (config.enableSound) playGateAlert('error');
-                    return;
-                }
-
-                // Kiểm tra định dạng biển số
-                const normalizedPlate = String(captureData.plateNumber)
-                    .toUpperCase()
-                    .replace(/[^A-Z0-9]/g, '');
-                const isValidPlate = Boolean(
-                    normalizedPlate &&
-                    normalizedPlate.length >= 6 &&
-                    normalizedPlate.length <= 12 &&
-                    !['UNKNOWN', 'UNKNOW'].includes(normalizedPlate) &&
-                    /^[0-9]{2}[A-Z0-9]{1,3}[0-9]{3,6}$/.test(normalizedPlate)
-                );
-                if (!isValidPlate) {
-                    toast.error(`❌ Biển số không hợp lệ: ${captureData.plateNumber}. Vui lòng quét lại.`, { toastId: 'gate-event' });
-                    if (config.enableSound) playGateAlert('error');
-                    return;
-                }
                 captureData.plateNumber = normalizedPlate;
                 formData.set("data", JSON.stringify(captureData));
 

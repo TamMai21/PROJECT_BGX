@@ -6,9 +6,6 @@ const app = express();
 const server = http.createServer(app);
 const PORT = Number(process.env.PORT || 8386);
 
-//connect redis
-require("./config/connecRedis");
-
 require("./config/configUpload");
 
 // Middlewares
@@ -37,5 +34,5 @@ const ALT_PORT = PORT === 8386 ? 9386 : 8386;
 try {
   http.createServer(app).listen(ALT_PORT, () => {
     console.log(`Scanner API is also accessible at http://localhost:${ALT_PORT}`);
-  }).on('error', () => {});
-} catch (e) {}
+  }).on('error', () => { });
+} catch (e) { }

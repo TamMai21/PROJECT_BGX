@@ -2,8 +2,9 @@ const axios = require('axios');
 const fs = require('fs');
 const crypto = require('crypto');
 const FormData = require('form-data');
-const { recognizePlateExecutor, handleSaveData, recognizeFaceExecutor } = require("../services/executor/executorServices");
-const redis = require('../../config/connecRedis');
+const { recognizePlateExecutor } = require("../services/executor/executorServices");
+const { lookupParkingSession: lookupServerParkingSession, saveParkingSession: saveServerParkingSession } = require('../../services/scannerParkingSessionApi');
+const { getLatestRfidData } = require('../../config/sockerConfig');
 const { trainFaceFromLocalImage, compareAndRemoveSimilarFace, checkCollectionExists, checkOrCreateCollection } = require('./executor/recognizeFaceServices');
 const { time, log } = require('console');
 const { type, userInfo } = require('os');
@@ -14,11 +15,15 @@ const SCANNER_ORIGIN = process.env.SCANNER_ORIGIN || 'https://smartpark.cellvany
 const PLATE_READER_URL = process.env.PLATE_READER_URL || 'http://localhost:5000';
 const recentAutomaticRequests = new Map();
 
-const getStationVehicleRedisKey = (stationCode, licensePlate) =>
-    `bgx:station:${encodeURIComponent(String(stationCode || 'unknown'))}:vehicle:${encodeURIComponent(String(licensePlate || 'unknown'))}:active`;
-
 const getStationSessionRedisKey = (stationCode, sessionId) =>
-    `bgx:station:${encodeURIComponent(String(stationCode || 'unknown'))}:session:${encodeURIComponent(String(sessionId || 'unknown'))}`;
+    `bgx:station:${encodeURIComponent(String(stationCode || 'unknown'))}:auto:session:${encodeURIComponent(String(sessionId || 'unknown'))}`;
+
+const lookupAutoParkingSession = async (stationCode, licensePlate) => {
+    return { record: await lookupServerParkingSession({ flow: 'auto', stationCode, vehicleKey: licensePlate }) };
+};
+const saveAutoParkingSession = async (stationCode, licensePlate, session) => {
+    return saveServerParkingSession({ flow: 'auto', stationCode, vehicleKey: licensePlate, session });
+};
 
 const hasActiveParkingPackage = (userInfo) => {
     const activePackage = userInfo?.userData?.activePackage;
@@ -51,23 +56,16 @@ const recognizePlate2 = async (req, res) => {
 
         const captureDataString = req.body.data;
         const dataFromFe = JSON.parse(captureDataString);
-
-        // Chan cung mot su kien Socket bi gui lap trong vai giay.
-        const preliminaryPlate = convertLicensePlateFormat(dataFromFe?.plateNumber);
-        const preliminaryKey = `${preliminaryPlate}-${dataFromFe?.stationaryId}`;
-        const previousRequestAt = recentAutomaticRequests.get(preliminaryKey) || 0;
-        if (Date.now() - previousRequestAt < 10000) {
-            console.log(`Duplicate automatic event ignored: ${preliminaryKey}`);
-            return res.status(200).json({
-                EM: 'Su kien trung lap da duoc bo qua',
-                EC: 2,
-                DT: { duplicate: true, licensePlate: preliminaryPlate }
+        if (!data.frontImagePath) {
+            return res.status(400).json({
+                EM: 'Missing plate-camera image for automatic event verification',
+                EC: -1,
+                DT: []
             });
         }
-        recentAutomaticRequests.set(preliminaryKey, Date.now());
 
         // recognize-plate luôn xác nhận biển số bằng Scanner_Detect_plate_v8 (port 5000) hoặc Scanner_auto_detect (port 8000).
-        let plateFromUpdateScan = preliminaryPlate;
+        let plateFromUpdateScan = '';
         try {
             const urlsToTry = [
                 PLATE_READER_URL ? `${PLATE_READER_URL.replace(/\/$/, '')}/detect` : null,
@@ -100,9 +98,6 @@ const recognizePlate2 = async (req, res) => {
             if (+plateResponse?.data?.EC === 1 && detectedPlateStr && !['unknown', 'unknow'].includes(detectedPlateStr)) {
                 plateFromUpdateScan = convertLicensePlateFormat(plateResponse.data.plate);
                 console.log(`Plate reader detected plate: ${plateFromUpdateScan}`);
-            } else if (preliminaryPlate && !['unknown', 'unknow'].includes(preliminaryPlate.toLowerCase())) {
-                console.log(`Plate reader không nhận được hoặc trả về unknown, dùng biển số đã nhận từ FE: ${preliminaryPlate}`);
-                plateFromUpdateScan = preliminaryPlate;
             } else {
                 return res.status(200).json({
                     EM: 'Không nhận diện được biển số',
@@ -111,16 +106,12 @@ const recognizePlate2 = async (req, res) => {
                 });
             }
         } catch (plateServiceError) {
-            console.error('Lỗi kết nối plate reader:', plateServiceError.message);
-            if (preliminaryPlate && !['unknown', 'unknow'].includes(preliminaryPlate.toLowerCase())) {
-                plateFromUpdateScan = preliminaryPlate;
-            } else {
-                return res.status(502).json({
-                    EM: 'Không kết nối được dịch vụ đọc biển số',
-                    EC: -1,
-                    DT: []
-                });
-            }
+            console.error('Plate reader connection failed:', plateServiceError.message);
+            return res.status(502).json({
+                EM: 'Unable to connect to plate reader',
+                EC: -1,
+                DT: []
+            });
         }
 
         // ============================================
@@ -144,6 +135,19 @@ const recognizePlate2 = async (req, res) => {
             });
         }
         const stationCode = dataFromFe?.stationaryId;
+        // Chỉ dedupe sau khi plate reader đã xác nhận ảnh; tránh một lần đọc lỗi
+        // hoặc khuôn mặt bị nhận nhầm chiếm khóa "unknown" của cả trạm.
+        const preliminaryKey = `${licensePlate}-${stationCode}`;
+        const previousRequestAt = recentAutomaticRequests.get(preliminaryKey) || 0;
+        if (Date.now() - previousRequestAt < 10000) {
+            console.log(`Duplicate automatic event ignored: ${preliminaryKey}`);
+            return res.status(200).json({
+                EM: 'Duplicate automatic event ignored',
+                EC: 2,
+                DT: { duplicate: true, licensePlate }
+            });
+        }
+        recentAutomaticRequests.set(preliminaryKey, Date.now());
 
         let uid = `${licensePlate}-${stationCode}`;
         let userInfo = null;
@@ -169,18 +173,9 @@ const recognizePlate2 = async (req, res) => {
         }
 
         // ============================================
-        // BƯỚC 3: XÁC ĐỊNH VÀO/RA QUA REDIS
+        // BƯỚC 3: XÁC ĐỊNH VÀO/RA QUA API SERVER (Redis trung tâm)
         // ============================================
-        const stationVehicleKey = getStationVehicleRedisKey(stationCode, licensePlate);
-        let redisDataKey = stationVehicleKey;
-        let dataInRedis = await redis.get(stationVehicleKey);
-        if (!dataInRedis) {
-            // Đọc key cũ một lần để các lượt xe đang gửi không bị mất khi nâng cấp.
-            dataInRedis = await redis.get(uid);
-            if (dataInRedis) redisDataKey = uid;
-        }
-
-        const existingSession = dataInRedis ? JSON.parse(dataInRedis) : null;
+        const { record: existingSession } = await lookupAutoParkingSession(stationCode, licensePlate);
         const isActiveSession = Boolean(
             existingSession && !['COMPLETED', 'PROCESSED'].includes(String(existingSession.status || '').toUpperCase())
         );
@@ -189,21 +184,25 @@ const recognizePlate2 = async (req, res) => {
             : crypto.randomUUID();
         const sessionRedisKey = getStationSessionRedisKey(stationCode, sessionId);
         const direction = isActiveSession ? 'out' : 'in';
-        const imageS3Paths = await uploadParkingImages({
-            files: {
-                imageFront: req.files?.imageFront?.[0],
-                imageBack: req.files?.imageBack?.[0]
-            },
-            stationCode,
-            licensePlate,
-            sessionId,
-            direction
-        });
+        let imageS3Paths = null;
+        if (!isActiveSession) {
+            imageS3Paths = await uploadParkingImages({
+                files: {
+                    imageFront: req.files?.imageFront?.[0],
+                    imageBack: req.files?.imageBack?.[0]
+                },
+                stationCode,
+                licensePlate,
+                sessionId,
+                direction: 'in',
+                flow: 'auto'
+            });
+        }
 
         if (isActiveSession) {
             // ========== RA (XE RA CỬA) ==========
             console.log('🔴 === XỬ LÝ XE RA ===');
-            console.log('dataInRedis:', dataInRedis);
+            console.log('existing server session:', existingSession);
             const recordData = existingSession;
             console.log(`📋 Thông tin xe VÀO lúc: ${recordData.timeIn}`);
 
@@ -258,6 +257,18 @@ const recognizePlate2 = async (req, res) => {
             }
             console.log('✅ Biển số khớp!');
 
+            imageS3Paths = await uploadParkingImages({
+                files: {
+                    imageFront: req.files?.imageFront?.[0],
+                    imageBack: req.files?.imageBack?.[0]
+                },
+                stationCode,
+                licensePlate,
+                sessionId,
+                direction: 'out',
+                flow: 'auto'
+            });
+
             // RA.4: Tính thời gian đỗ xe
             const timeIn = new Date(recordData.timeIn);
             const timeOut = new Date();
@@ -275,9 +286,8 @@ const recognizePlate2 = async (req, res) => {
             recordData.timeOut = timeOut.toISOString();
             recordData.outFrontImagePath = imageS3Paths.frontImagePath;
             recordData.outBackImagePath = imageS3Paths.backImagePath;
-            await redis.set(redisDataKey, JSON.stringify(recordData), 'EX', 60 * 60 * 24 * 30);
-            await redis.set(sessionRedisKey, JSON.stringify(recordData), 'EX', 60 * 60 * 24 * 30);
-            console.log(`✅ Đánh dấu phiên đã hoàn tất trong Redis: ${redisDataKey}`);
+            await saveAutoParkingSession(stationCode, licensePlate, recordData);
+            console.log(`✅ Đánh dấu phiên đã hoàn tất trên Redis của Server: ${sessionRedisKey}`);
 
             // RA.7: Face đã được xóa khỏi collection bởi compareAndRemoveSimilarFace
             console.log(`🗑️ Face đã được xóa khỏi collection "${collectionId}"`);
@@ -312,7 +322,8 @@ const recognizePlate2 = async (req, res) => {
                     stationId: stationCode,
                     userInfo: userInfo || "Khách vãng lai",
                     parkingDuration: `${hours} giờ`,
-                    parkingFee: parkingFee
+                    parkingFee: parkingFee,
+                    ref: recordData.sessionId
                 }, {
                     headers: commonHeaders
                 });
@@ -416,6 +427,7 @@ const recognizePlate2 = async (req, res) => {
                 licensePlate,
                 uid,
                 sessionId,
+                flow: 'auto',
                 status: 'IN_PROGRESS',
                 userCode: userInfo ? userInfo?.userData?.userCode : "KHACH VANG LAI",
                 timeIn: timeInNow,
@@ -426,10 +438,8 @@ const recognizePlate2 = async (req, res) => {
                 collectionId
             };
 
-            redisDataKey = stationVehicleKey;
-            await redis.set(sessionRedisKey, JSON.stringify(vehicleData));
-            await redis.set(redisDataKey, JSON.stringify(vehicleData));
-            console.log(`💾 Lưu phiên vào Redis theo trạm: ${redisDataKey}`);
+            await saveAutoParkingSession(stationCode, licensePlate, vehicleData);
+            console.log(`💾 Lưu phiên vào Redis của Server theo trạm: ${sessionRedisKey}`);
 
             // VÀO.4: Trừ tiền nếu có user
             let responseDeduct = { status: 200 };
@@ -461,8 +471,7 @@ const recognizePlate2 = async (req, res) => {
             vehicleData.paymentMethod = isPackageActive
                 ? (userInfo?.userData?.activePackage?.packageName || 'Gói hội viên')
                 : (userInfo ? 'Ví điện tử' : 'Tiền mặt / QR');
-            await redis.set(sessionRedisKey, JSON.stringify(vehicleData));
-            await redis.set(redisDataKey, JSON.stringify(vehicleData));
+            await saveAutoParkingSession(stationCode, licensePlate, vehicleData);
 
             // VÀO.5: Cập nhật số chỗ đỗ (giảm)
             console.log('📊 Cập nhật số chỗ đỗ (giảm)...');
@@ -492,7 +501,8 @@ const recognizePlate2 = async (req, res) => {
                     timeOut: null,
                     type: 'IN',
                     stationId: stationCode,
-                    userInfo: userInfo || "Khách vãng lai"
+                    userInfo: userInfo || "Khách vãng lai",
+                    ref: sessionId
                 }, {
                     headers: commonHeaders
                 });
@@ -546,7 +556,10 @@ const recognizePlate2 = async (req, res) => {
             });
         }
     } catch (error) {
-        console.error('❌ Error at recognizePlate2:', error);
+        console.error('❌ Error at recognizePlate2:', error.message, {
+            status: error.response?.status,
+            response: error.response?.data,
+        });
         return res.status(500).json({
             EM: 'Error at recognizePlate2',
             EC: -1,
@@ -563,13 +576,7 @@ const recognizePlate = async (req, res) => {
         let responseRecognizeFace = {}  //kết quả nhận diện     (RA)
 
         // Cách 1: Lấy IP từ request
-        const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress;
-
-        // Cách 2: Lấy từ body nếu có clientId
-        // const clientId = req.body.clientId || 'default';
-
-        const key = `rfid:${clientIp}`;
-        const rfidData = await redis.get(key);
+        const rfidData = getLatestRfidData(req);
 
         if (!rfidData) {
             return res.status(400).json({
@@ -579,7 +586,7 @@ const recognizePlate = async (req, res) => {
             });
         }
 
-        const { uid, mode } = JSON.parse(rfidData);
+        const { uid, mode } = rfidData;
 
         // Chuẩn bị dữ liệu từ request
         const data = {
@@ -629,19 +636,20 @@ const recognizePlate = async (req, res) => {
         //     });
         // }
 
-        /// luu vao redis
-        const resultKey = `result:${uid}`;
+        const stationCode = String(req.body.stationCode || 'unknown');
         const resultData = {    //data chuan bi de luu neu chua ton tai bien so trong reids
             uid,
             mode,
+            sessionId: crypto.randomUUID(),
+            status: 'IN_PROGRESS',
             frontImagePath: data.frontImagePath,
             backImagePath: data.backImagePath,
             timestamp: new Date().toISOString(),
             data: dataDetached
         };
 
-        const existingResult = await redis.get(resultKey);
-        console.log('redis result tìm: ', existingResult);
+        const existingResult = await lookupServerParkingSession({ flow: 'scan', stationCode, vehicleKey: uid });
+        console.log('Server parking session found: ', existingResult);
 
         // data tra ve cho FE de load len UI
         const dataVehicleAndPeople = {
@@ -669,7 +677,7 @@ const recognizePlate = async (req, res) => {
                         }
                     });
                 }
-                await redis.set(resultKey, JSON.stringify(resultData), 'EX', 300);  //lưu sau khi detach mặt
+                await saveServerParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: resultData });
                 // console.log('responseSaveFaceImage: ', responseSaveFaceImage);
 
                 // goi su kien tru tien o day
@@ -750,9 +758,9 @@ const recognizePlate = async (req, res) => {
 
         } else if (data?.mode === "OUT") {  // RA
             console.log('chạy vào OUT');
-            if (existingResult !== null) {
+            if (existingResult) {
                 // xe RA
-                const parsedData = JSON.parse(existingResult);
+                const parsedData = existingResult;
 
                 //test nhan dien mat
                 responseRecognizeFace = await compareAndRemoveSimilarFace(data.frontImagePath)
@@ -791,8 +799,9 @@ const recognizePlate = async (req, res) => {
                         faceNowURL: response?.DT?.frontImagePath
                     }
                     // let responseRecognizeFace = recognizeFaceExecutor(dataFace)
-                    // xóa db trong redis vì đã ra
-                    await redis.del(resultKey);
+                    parsedData.status = 'COMPLETED';
+                    parsedData.processedAt = new Date().toISOString();
+                    await saveServerParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: parsedData });
                     // LƯU LỊCH SỬ RA
                     try {
                         await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
@@ -904,4 +913,5 @@ const recognizePlate = async (req, res) => {
     }
 };
 
-module.exports = { recognizePlate, recognizePlate2 };
+// Keep the historical export name mapped to the current isolated Auto flow.
+module.exports = { recognizePlate: recognizePlate2, recognizePlate2 };

@@ -79,6 +79,7 @@ const ViewHistory = () => {
 
   const formattedTickets = ticketsToPaginate.map((ticket) => ({
     id: ticket.id || ticket._id,
+    ref: ticket.ref || null,
     rfidCard: ticket.rfidCard || ticket.userCode || "N/A",
     licensePlate:
       ticket.licensePlate ||

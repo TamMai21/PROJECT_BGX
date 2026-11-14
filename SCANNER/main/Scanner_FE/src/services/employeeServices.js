@@ -94,6 +94,15 @@ const getAllTicket = async (stationaryId) => {
     console.log("Error at getAllTicket in employeeServices: ", error);
   }
 };
+
+const getParkingEvidence = async (ref) => {
+  try {
+    return await axios.get(`/api/employee/parkingEvidence/${encodeURIComponent(ref)}`);
+  } catch (error) {
+    console.error("Unable to load parking evidence:", error);
+    throw error;
+  }
+};
 export const haandleGetParkingLotInfo = (id) => {
   try {
     return axios.get(`/api/parking-lot/${id}`);
@@ -171,6 +180,7 @@ export {
   addTicketMongo,
   addTicket,
   getAllTicket,
+  getParkingEvidence,
   getAllTicketInArea,
   getAllTicketOutArea,
   getTicketByLicensePlate,

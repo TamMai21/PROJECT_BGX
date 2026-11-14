@@ -104,7 +104,7 @@ class StreamConfig:
     # biến môi trường cũ vô tình đổi lại model COCO yolov8n.
     model_path: str = os.getenv("BIKE_FRONT_MODEL", os.path.join(_CURRENT_DIR, "best.pt"))
     default_source: str = os.getenv("VIDEO_SRC") or "browser"
-    conf_threshold: float = float(os.getenv("CONF_THRES", "0.45"))
+    conf_threshold: float = float(os.getenv("CONF_THRES", "0.65"))
     iou_threshold: float = float(os.getenv("IOU_THRES", "0.45"))
     max_fps: int = int(os.getenv("MAX_FPS", "25"))
     frame_width: int = int(os.getenv("FRAME_WIDTH", "960"))
@@ -120,9 +120,10 @@ VEHICLE_CLASSES: Set[int] = {int(c.strip()) for c in _vehicle_classes_env.split(
 
 ROI_POLY = np.array([[0, 0], [960, 0], [960, 540], [0, 540]], dtype=np.int32)
 ARRIVAL_COOLDOWN_SEC = float(os.getenv("ARRIVAL_COOLDOWN", "5.0"))
+ARRIVAL_MIN_CONFIDENCE = float(os.getenv("ARRIVAL_MIN_CONFIDENCE", "0.65"))
 MIN_BOX_AREA = int(os.getenv("MIN_BOX_AREA", "1000"))
 MAX_BOX_AREA_RATIO = float(os.getenv("MAX_BOX_AREA_RATIO", "0.98"))
-REQUIRED_STABLE_FRAMES = int(os.getenv("REQUIRED_STABLE_FRAMES", "1"))
+REQUIRED_STABLE_FRAMES = int(os.getenv("REQUIRED_STABLE_FRAMES", "3"))
 
 class Events:
     FRAME = "frame"
@@ -383,7 +384,11 @@ class StreamWorker(threading.Thread):
                     })
 
             self.active_detections = detections
-            self._stable_detection_frames = self._stable_detection_frames + 1 if detections else 0
+            event_detections = [
+                det for det in detections
+                if det["confidence"] >= ARRIVAL_MIN_CONFIDENCE
+            ]
+            self._stable_detection_frames = self._stable_detection_frames + 1 if event_detections else 0
 
             # Emit detections
             socketio.emit(Events.DETECTIONS, {
@@ -397,9 +402,9 @@ class StreamWorker(threading.Thread):
             }, room=self.room)
 
             # VEHICLE ARRIVAL EVENT
-            # `detections` chỉ còn BikeFront sau khi lọc class, confidence,
-            # diện tích và ROI.
-            relevant_detections = detections
+            # YOLO detections are candidates only. Require higher confidence
+            # and repeated frames before asking the frontend to verify the plate.
+            relevant_detections = event_detections
             if relevant_detections and self._stable_detection_frames >= REQUIRED_STABLE_FRAMES:
                 now = time.time()
                 if (now - self._last_arrival_ts) >= ARRIVAL_COOLDOWN_SEC:

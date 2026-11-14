@@ -502,10 +502,11 @@ const Scan = () => {
         userData: {
           userInfo: userDetached?.dataUser?.userInfo || userDetached?.userInfo || { userCode: "GUEST_KHACH_VANGLAI", name: "Khách vãng lai" },
           vehicleInfo: [{ plate: targetPlate, vehicle: { type: "Xe máy" } }],
-          timeIn: targetMode === "IN" ? new Date().toISOString() : (userDetached?.dataUser?.timeIn || new Date().toISOString()),
+          timeIn: targetMode === "IN" ? (userDetached?.dataUser?.timeIn || new Date().toISOString()) : (userDetached?.dataUser?.timeIn || new Date().toISOString()),
           timeOut: targetMode === "OUT" ? new Date().toISOString() : null,
           type: targetMode,
-          stationId: stationaryId || "T"
+          stationId: stationaryId || "T",
+          ref: userDetached?.ref || userDetached?.dataUser?.ref || userDetached?.sessionId || null
         }
       };
       let res = await handleSaveInOutHistory(payload);

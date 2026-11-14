@@ -10,18 +10,14 @@ echo.
 
 cd /d "%~dp0"
 
-echo [1/5] Kiem tra Redis (Port 6379)...
-powershell -NoProfile -Command "$conn = Test-NetConnection -ComputerName 127.0.0.1 -Port 6379 -InformationLevel Quiet -WarningAction SilentlyContinue; if (!$conn) { Write-Host 'Redis chua chay! Dang khoi dong container pks-redis...' -ForegroundColor Yellow; docker start pks-redis 2>$null } else { Write-Host 'Redis dang hoat dong tot tren port 6379.' -ForegroundColor Green }"
-echo.
-
-echo [2/5] Don dep cac port cu neu con chay (8386, 5000, 8000, 3002)...
+echo [1/3] Don dep cac port cu neu con chay (8386, 5000, 8000, 3002)...
 powershell -NoProfile -Command "3002, 8386, 8000, 5000 | ForEach-Object { $p = $_; Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue; Write-Host ('Da giai phong port ' + $p) -ForegroundColor Cyan } }"
 echo.
 
-echo [3/5] Dang khoi dong 4 dich vu Scanner trong cac cua so rieng biet...
+echo [2/3] Dang khoi dong 4 dich vu Scanner trong cac cua so rieng biet...
 echo.
 
-echo   - [1] Scanner_BE (Node.js API & RFID Arduino Listener - Port 8386)...
+echo   - [1] Scanner_BE (Node.js API va RFID Arduino Listener - Port 8386)...
 start "Scanner 1/4 - Backend (:8386)" cmd /k "title [SCANNER-BE :8386] && cd /d "%~dp0Scanner_BE" && npm start"
 
 ping 127.0.0.1 -n 3 >nul
@@ -41,7 +37,7 @@ start "Scanner 4/4 - Frontend UI (:3002)" cmd /k "title [SCANNER-FE :3002] && cd
 
 echo.
 echo =====================================================================
-echo    TAT CA DICH VU DA DUOC KHOI DONG THANH CONG!
+echo [3/3] Cac lenh khoi dong da duoc gui. Kiem tra tung cua so dich vu de xac nhan.
 echo =====================================================================
 echo   * Scanner Frontend : http://localhost:3002/
 echo   * Scanner Backend  : http://localhost:8386/scanner-api

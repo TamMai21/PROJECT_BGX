@@ -42,12 +42,14 @@ kubectl create namespace bgx --dry-run=client -o yaml | kubectl apply -f -
 
 MONGO_PASSWORD="$(openssl rand -hex 32)"
 JWT_SECRET="$(openssl rand -hex 48)"
+SCANNER_EVIDENCE_API_KEY="$(openssl rand -hex 48)"
 
 kubectl create secret generic bgx-runtime \
   --namespace bgx \
   --from-literal=MONGO_ROOT_USERNAME=root \
   --from-literal=MONGO_ROOT_PASSWORD="$MONGO_PASSWORD" \
   --from-literal=JWT_SECRET="$JWT_SECRET" \
+  --from-literal=SCANNER_EVIDENCE_API_KEY="$SCANNER_EVIDENCE_API_KEY" \
   --from-literal=JWT_EXPIRES_IN=1d \
   --dry-run=client -o yaml | kubectl apply -f -
 ```
@@ -62,6 +64,11 @@ bash deploy/scripts/bootstrap-bgx.sh
 Export optional mail or plate-recognition variables before running that script
 when those application features are required. Configure Cloudinary credentials
 without changing the other runtime Secret values by running:
+
+The runtime Secret also contains `SCANNER_EVIDENCE_API_KEY`. Scanner_BE must use
+the same value in its local `.env` when calling the internal parking-session API.
+That API authenticates with this shared key and is registered before the JWT and
+MongoDB role-permission middleware, so it does not need an `accessPolicies` entry.
 
 ```bash
 bash deploy/scripts/configure-cloudinary-bgx.sh
