@@ -1,17 +1,22 @@
-import React, { useContext, useEffect } from 'react';
-import { Route } from 'react-router-dom';
-import { AdminContext } from '../context/AdminContext';
-import { Navigate } from 'react-router-dom/dist';
-
-
+import React from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+import { useSelector } from 'react-redux';
 
 const PrivateRoute = ({ children }) => {
+    const admin = useSelector((state) => state.admin || state.user);
+    const location = useLocation();
 
-    // const { user } = useContext(UserContext)
-    const admin = useSelector(state => state.admin)
-    console.log('admin from useSelector at PrivateROute: ', admin);
+    // If redux is still loading the initial session from token
+    if (admin && admin.isLoading) {
+        return null;
+    }
 
-    return admin && admin.isAuthenticated ? children : <Navigate to="/login" replace />;
-}
+    if (!admin || !admin.isAuthenticated) {
+        const fullPath = location.pathname + location.search;
+        return <Navigate to={`/admin/login?redirect=${encodeURIComponent(fullPath)}`} replace />;
+    }
+
+    return children;
+};
 
 export default PrivateRoute;

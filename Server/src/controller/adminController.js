@@ -514,6 +514,16 @@ const updateRegisteredVehicle = async (req, res) => {
     }
 };
 
+const createRegisteredVehicle = async (req, res) => {
+    try {
+        const response = await adminUserServices.createRegisteredVehicle(req.body);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at createRegisteredVehicle at adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi đăng ký phương tiện', EC: -1, DT: null });
+    }
+};
+
 const updateEWalletStatus = async (req, res) => {
     try {
         let response = await adminUserServices.updateEWalletStatus(req.body);
@@ -521,6 +531,46 @@ const updateEWalletStatus = async (req, res) => {
     } catch (error) {
         console.log('Error at updateEWalletStatus at adminController: ', error);
         return res.status(500).json({ EM: 'Lỗi server khi cập nhật trạng thái ví', EC: -1, DT: null });
+    }
+};
+
+const createParkingLot = async (req, res) => {
+    try {
+        const response = await adminParkingLotServices.createParkingLot(req.body);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at createParkingLot in adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi tạo khu bãi xe', EC: -1, DT: null });
+    }
+};
+
+const updateParkingLot = async (req, res) => {
+    try {
+        const response = await adminParkingLotServices.updateParkingLot(req.body);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at updateParkingLot in adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi cập nhật khu bãi xe', EC: -1, DT: null });
+    }
+};
+
+const deleteParkingLot = async (req, res) => {
+    try {
+        const response = await adminParkingLotServices.deleteParkingLot(req.params.id);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at deleteParkingLot in adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi xóa khu bãi xe', EC: -1, DT: null });
+    }
+};
+
+const getParkingLotVehicles = async (req, res) => {
+    try {
+        const response = await adminParkingLotServices.getParkingLotVehicles(req.params.code);
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at getParkingLotVehicles in adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi lấy danh sách xe', EC: -1, DT: [] });
     }
 };
 
@@ -539,11 +589,16 @@ module.exports = {
     deleteUser,
     deleteListUsers,
     getListParkingLots,
+    createParkingLot,
+    updateParkingLot,
+    deleteParkingLot,
+    getParkingLotVehicles,
     getFaceImage,
     getRevenueStats,
     getListEWallets,
     adminRechargeEWallet,
     getListRegisteredVehicles,
+    createRegisteredVehicle,
     updateVehicleStatus,
     updateRegisteredVehicle,
     updateEWalletStatus

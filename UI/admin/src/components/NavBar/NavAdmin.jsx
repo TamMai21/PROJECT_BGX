@@ -8,7 +8,7 @@ const NavAdmin = () => {
     const navigate = useNavigate();
     const currentPath = location.pathname;
 
-    const isUserGroupActive = ['/admin/listUser', '/admin/listEmployee', '/admin/ewallet'].includes(currentPath);
+    const isUserGroupActive = ['/admin/listUser', '/admin/listEmployee', '/admin/ewallet', '/admin/access-policies'].includes(currentPath);
     const isParkingGroupActive = ['/admin/parkinglot', '/admin/vehicles'].includes(currentPath);
 
     return (
@@ -63,10 +63,20 @@ const NavAdmin = () => {
 
                             <Dropdown.Item
                                 onClick={() => navigate('/admin/ewallet')}
-                                className={`rounded-3 py-2 px-3 fw-medium d-flex align-items-center gap-2 ${currentPath === '/admin/ewallet' ? 'active bg-primary text-white' : ''}`}
+                                className={`rounded-3 py-2 px-3 fw-medium d-flex align-items-center gap-2 mb-1 ${currentPath === '/admin/ewallet' ? 'active bg-primary text-white' : ''}`}
                             >
                                 <i className="bi bi-wallet2 text-success"></i>
                                 <span>Ví điện tử người dùng</span>
+                            </Dropdown.Item>
+
+                            <Dropdown.Divider className="my-1" />
+
+                            <Dropdown.Item
+                                onClick={() => navigate('/admin/access-policies')}
+                                className={`rounded-3 py-2 px-3 fw-medium d-flex align-items-center gap-2 ${currentPath === '/admin/access-policies' ? 'active bg-primary text-white' : ''}`}
+                            >
+                                <i className="fa fa-shield text-primary"></i>
+                                <span>Phân quyền (Access Policies)</span>
                             </Dropdown.Item>
                         </Dropdown.Menu>
                     </Dropdown>

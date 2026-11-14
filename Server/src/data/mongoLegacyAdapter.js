@@ -43,7 +43,10 @@ function matches(row, where) {
     if (key === 'and') return (expected || []).every(condition => condition && condition.leftOperand ? true : matches(row, condition));
     if (key === 'not') return !(expected || []).every(condition => condition && condition.leftOperand ? true : matches(row, condition));
     if (key === 'userCode') {
-      return matchValue(row.userCode, expected) || matchValue(row.legacyUserAccountCode, expected);
+      return matchValue(row.userCode, expected) || matchValue(row.legacyUserAccountCode, expected) || matchValue(row.rawUserCode, expected) || matchValue(row.rfidCard, expected);
+    }
+    if (key === 'rfidCard') {
+      return matchValue(row.rfidCard, expected) || matchValue(row.rawUserCode, expected) || matchValue(row.userCode, expected);
     }
     return matchValue(row[key], expected);
   });
@@ -95,8 +98,19 @@ async function legacyAccount(account) {
     password: account.passwordHash, ewalletId: wallet.ewalletId, userId, Ewallet: wallet,
     createdAt: account.createdAt, updatedAt: account.updatedAt,
   }, { update: values => updateAccountByLegacy('UserAccount', { userCode: account.userCode }, values) });
+  const isHexRfid = (val) => typeof val === 'string' && /^[0-9A-Fa-f]{8}$/.test(val) && /[A-Fa-f]/.test(val);
+  const effectiveRfid = account.rfidCard || (isHexRfid(account.userCode) ? account.userCode : null);
+  const effectiveUserCode = (account.legacy?.userAccountCode && isHexRfid(account.userCode))
+    ? account.legacy.userAccountCode
+    : account.userCode;
+
   return {
-    userId, userCode: account.userCode, legacyUserAccountCode: account.legacy?.userAccountCode, rfidCard: account.rfidCard, groupId,
+    userId,
+    userCode: effectiveUserCode,
+    rawUserCode: account.userCode,
+    legacyUserAccountCode: account.legacy?.userAccountCode,
+    rfidCard: effectiveRfid,
+    groupId,
     parkingLotId: numberOrString(account.legacy?.parkingLotId || lot?.legacyParkingLotId),
     accountPassword: account.passwordHash,
     ewalletId: wallet.ewalletId,

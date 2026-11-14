@@ -25,6 +25,5 @@ const userDataSchema = new mongoose.Schema({
     }
 }, { collection: "userDetail" });
 
-const UserDetail = mongoose.model("userDetail", userDataSchema)
-
-module.exports = { UserDetail }
+export const UserDetail = mongoose.model("userDetail", userDataSchema);
+export default UserDetail;

@@ -10,23 +10,29 @@ import AdminRevenue from "../pages/AdminRevenue/AdminRevenue";
 import AdminEWallet from "../pages/AdminEWallet/AdminEWallet";
 import AdminVehicles from "../pages/AdminVehicles/AdminVehicles";
 import AdminMembershipManage from "../pages/AdminMembershipManage/AdminMembershipManage";
+import AdminAccessPolicies from "../pages/AdminAccessPolicies/AdminAccessPolicies";
 import NotFound from "../pages/NotFound/NotFound";
+import PrivateRoute from "./PrivateRoute";
 
 const AppRoute = () => {
     return (
         <Routes>
             <Route path="/" element={<AdminHomepage />} />
             <Route path="/admin/login" element={<Login />} />
-            <Route path="/admin/parkinglot" element={<AdminParkingLot />} />
-            <Route path="/admin/parking-lot" element={<AdminParkingLot />} />
-            <Route path="/admin/revenue" element={<AdminRevenue />} />
-            <Route path="/admin/ewallet" element={<AdminEWallet />} />
-            <Route path="/admin/vehicles" element={<AdminVehicles />} />
-            <Route path="/admin/membership-manage" element={<AdminMembershipManage />} />
-            <Route path="/admin/infomation" element={<AdminInfo />} />
-            <Route path="/admin/listUser" element={<ListClients />} />
-            <Route path="/admin/listEmployee" element={<ListEmployees />} />
-            <Route path="/admin/user-infomation" element={<AdminInfo />} />
+            <Route path="/login" element={<Login />} />
+
+            {/* Protected Admin Routes */}
+            <Route path="/admin/parkinglot" element={<PrivateRoute><AdminParkingLot /></PrivateRoute>} />
+            <Route path="/admin/parking-lot" element={<PrivateRoute><AdminParkingLot /></PrivateRoute>} />
+            <Route path="/admin/revenue" element={<PrivateRoute><AdminRevenue /></PrivateRoute>} />
+            <Route path="/admin/ewallet" element={<PrivateRoute><AdminEWallet /></PrivateRoute>} />
+            <Route path="/admin/vehicles" element={<PrivateRoute><AdminVehicles /></PrivateRoute>} />
+            <Route path="/admin/membership-manage" element={<PrivateRoute><AdminMembershipManage /></PrivateRoute>} />
+            <Route path="/admin/access-policies" element={<PrivateRoute><AdminAccessPolicies /></PrivateRoute>} />
+            <Route path="/admin/infomation" element={<PrivateRoute><AdminInfo /></PrivateRoute>} />
+            <Route path="/admin/listUser" element={<PrivateRoute><ListClients /></PrivateRoute>} />
+            <Route path="/admin/listEmployee" element={<PrivateRoute><ListEmployees /></PrivateRoute>} />
+            <Route path="/admin/user-infomation" element={<PrivateRoute><AdminInfo /></PrivateRoute>} />
             <Route path="*" element={<NotFound />} />
         </Routes>
     );
