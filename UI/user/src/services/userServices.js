@@ -86,6 +86,9 @@ const getAllTicketUser = (data) => {
     }
 }
 
+const getParkingEvidence = (ref) =>
+    axios.get(`/api/user/parkingEvidence/${encodeURIComponent(ref)}`);
+
 const updateUserBalance = (userEwalletId, amount) => {
     try {
         console.log('data EwalletId: ', userEwalletId);
@@ -234,6 +237,7 @@ export {
     findTicketInPeriodOfTime,
     getAllParkingLots,
     getAllTicketUser,
+    getParkingEvidence,
     updateUserBalance,
     transferMoney,
     checkAccountExist,

@@ -31,6 +31,8 @@ const getAssignedParkingLotHistory = async (employeeCode, parkingLotId) => {
   });
 };
 
+const getParkingEvidence = async (ref) => axios.get(`/api/employee/parkingEvidence/${encodeURIComponent(ref)}`);
+
 const updateTicketAndUserMongo = async (licensePlate, parkingLotId) => { //khách vãng lai đi ra
   try {
     const response = await axios.put(
@@ -157,6 +159,7 @@ const getTicketByLicensePlateOutArea = (userCode, licensePlate) => {
 export {
   getEmployee,
   getAssignedParkingLotHistory,
+  getParkingEvidence,
   updateTicketAndUserMongo,
   getDataUser,
   updateTicketAndUser,
