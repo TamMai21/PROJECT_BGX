@@ -80,6 +80,7 @@ const initApiRoutes = (app) => {
   router.put("/update-vehicle", vehicleController.updateVehicle);
   router.get("/user/getAllParkingLots", userController.getListParkingLots);
   router.get("/user/getAllTicketUser/", userController.getAllTicketUser);
+  router.get("/user/parkingEvidence/:ref", userController.getParkingEvidence);
   router.put("/user/updateUserBalance", userController.updateEwalletUser); // cập nhật số dư ví
   router.put("/user/toggleEwalletSelf", userController.toggleEwalletSelf);
   router.post("/user/transferEwalletUser", userController.transferEwalletUser);
@@ -124,6 +125,7 @@ const initApiRoutes = (app) => {
 
   // Lấy danh sách tất cả vé của khách hàng
   router.get("/employee/getAllTicket", employeeController.handleGetAllTicket);
+  router.get("/employee/parkingEvidence/:ref", employeeController.handleGetParkingEvidence);
 
   router.get(
     "/employee/getAllTicketInArea/",

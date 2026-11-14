@@ -448,6 +448,7 @@ const getAllTicketUser = async (data) => {
             cost: costVal,
             paymentMethod: methodVal,
             packageName: detail.packageName || null,
+            ref: detail.ref || null,
             price: isPkg ? `0 đ (${methodVal})` : `${costVal.toLocaleString('vi-VN')} đ`,
             detailInOut: [detail]
           });

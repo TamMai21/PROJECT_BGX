@@ -172,6 +172,20 @@ const getAllTicketUser = async (req, res) => {
   }
 };
 
+const getParkingEvidence = async (req, res) => {
+  try {
+    const userCode = req.user?.userCode || req.user?.sub;
+    const response = await require("../services/employeeService").getParkingEvidence({
+      ref: req.params.ref,
+      userCode,
+    });
+    return res.status(response.EC === 1 ? 200 : 404).json(response);
+  } catch (error) {
+    console.error("Unable to load parking evidence:", error.message);
+    return res.status(500).json({ EM: "Unable to load evidence", EC: -1, DT: null });
+  }
+};
+
 // Update số tiền cho user
 const updateEwalletUser = async (req, res) => {
   try {
@@ -421,6 +435,7 @@ module.exports = {
   findTicketInPeriodOfTime,
   getListParkingLots,
   getAllTicketUser,
+  getParkingEvidence,
   updateEwalletUser,
   transferEwalletUser,
   checkAccountExist,

@@ -5,6 +5,7 @@ const { MongoParkingLot } = require('../modelsMongo/MongoParkingLot');
 const { Vehicle: MongoVehicle } = require('../modelsMongo/Vehicle');
 const { ParkingSession } = require('../modelsMongo/ParkingSession');
 const { AccessPolicy } = require('../modelsMongo/AccessPolicy');
+const { createStationEvidencePrefixes } = require('../services/s3EvidenceService');
 
 const id = value => value == null ? null : String(value);
 const numberOrString = value => value == null ? value : (/^\d+$/.test(String(value)) ? Number(value) : value);
@@ -265,7 +266,15 @@ const ParkingLot = {
   async findAll(options = {}) { return (await MongoParkingLot.find({}).lean()).map(legacyLot).filter(row => matches(row, options.where)).map(row => decorate(row)); },
   async findOne(options = {}) { return (await this.findAll(options))[0] || null; },
   async findByPk(pk) { return this.findOne({ where: { parkingLotId: pk } }); },
-  async create(values) { const row = await MongoParkingLot.create({ code: values.parkingLotName, capacity: values.capacity, availableSlots: values.capacity, status: values.status || 'OPEN', description: values.description || '', legacyParkingLotId: id(values.parkingLotId) }); return decorate(legacyLot(row.toObject())); },
+  async create(values) {
+    const row = await MongoParkingLot.create({ code: values.parkingLotName, capacity: values.capacity, availableSlots: values.capacity, status: values.status || 'OPEN', description: values.description || '', legacyParkingLotId: id(values.parkingLotId) });
+    try {
+      await createStationEvidencePrefixes(row.code);
+    } catch (error) {
+      console.error(`S3 folder marker provisioning failed for station ${row.code}:`, error.message);
+    }
+    return decorate(legacyLot(row.toObject()));
+  },
   async update(values, options = {}) { const rows = await this.findAll(options); for (const row of rows) await MongoParkingLot.updateOne({ legacyParkingLotId: id(row.parkingLotId) }, { $set: { ...(values.capacity != null && { availableSlots: values.capacity }), ...(values.parkingLotName && { code: values.parkingLotName }), ...(values.status && { status: values.status }), ...(values.description != null && { description: values.description }) } }); return [rows.length]; },
   async destroy(options = {}) { const rows = await this.findAll(options); const result = await MongoParkingLot.deleteMany({ legacyParkingLotId: { $in: rows.map(row => id(row.parkingLotId)) } }); return result.deletedCount; },
 };

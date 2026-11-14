@@ -264,6 +264,19 @@ const handleSaveInOutHistory = async (req, res) => {
   }
 };
 
+const handleGetParkingEvidence = async (req, res) => {
+  try {
+    const response = await employeeService.getEmployeeParkingEvidence({
+      ref: req.params.ref,
+      employeeCode: req.user?.userCode || req.user?.sub,
+    });
+    return res.status(response.EC === 1 ? 200 : response.EC === -2 ? 403 : 404).json(response);
+  } catch (error) {
+    console.error("Unable to load station parking evidence:", error.message);
+    return res.status(500).json({ EM: "Unable to load evidence", EC: -1, DT: null });
+  }
+};
+
 module.exports = {
   handleGetInforManageVehicle,
   handleGetInforEmployee,
@@ -278,5 +291,6 @@ module.exports = {
   handleGetTicketByLicensePlate,
   handleGetTicketByLicensePlateInArea,
   handleGetTicketByLicensePlateOutArea,
-  handleSaveInOutHistory
+  handleSaveInOutHistory,
+  handleGetParkingEvidence
 };
