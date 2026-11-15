@@ -67,6 +67,7 @@
 
     .table-responsive {
         overflow: visible !important;
+        max-height: none !important;
     }
 
     .modern-table th, 

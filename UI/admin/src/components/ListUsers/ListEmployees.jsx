@@ -1,8 +1,7 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Form, Button, Row, Col, Image, OverlayTrigger, Tooltip } from 'react-bootstrap';
+import { Form, Button, Row, Col, Image, OverlayTrigger, Tooltip, Modal, Nav, Badge } from 'react-bootstrap';
 import { FaEdit, FaEye, FaEyeSlash, FaTrash, FaWrench, FaQuestionCircle, FaUsers, FaSearch, FaPlus, FaTimes, FaUserPlus, FaFileUpload, FaInfoCircle } from 'react-icons/fa';
-import { Modal } from 'react-bootstrap';
 import './Manage.scss'
 import parkingBackgroundCartoon from '../../resource/img/parkingBackground.jpg'
 import _ from 'lodash';
@@ -86,6 +85,7 @@ const ListEmployees = (props) => {
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
     const [showDetailModal, setShowDetailModal] = useState(false)
+    const [activeDetailTab, setActiveDetailTab] = useState('profile')
     const [showEditModal, setShowEditModal] = useState(false)
     const [confirmDelete, setShowConfirmdelete] = useState(false);
     const [isSaveDisabled, setIsSaveDisabled] = useState(true)
@@ -532,6 +532,7 @@ const ListEmployees = (props) => {
     const handleShowDetailModal = async (data) => {
         console.log('data to view detail: ', data);
         await fetchDataUser(data.userCode)
+        setActiveDetailTab('profile')
         setShowDetailModal(true)
     }
 
@@ -810,140 +811,337 @@ const ListEmployees = (props) => {
             </div>
 
             {/* Modal view info */}
-            <Modal
-                size='xl'
-                show={showDetailModal && dataDetail}
-                onHide={() => setShowDetailModal(false)}
-                centered
-                className="modern-user-detail-modal"
-            >
-                <Modal.Header closeButton className="bg-light">
-                    <Modal.Title className="fw-bold fs-6 text-dark d-flex align-items-center gap-2">
-                        <i className="bi bi-person-badge-fill text-primary fs-5"></i>
-                        Thông tin chi tiết nhân viên
-                    </Modal.Title>
-                </Modal.Header>
-                <Modal.Body className="p-4">
-                    <Row className="g-4">
-                        <Col lg={6}>
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-card-heading text-primary"></i> Mã nhân viên
-                                </Form.Label>
-                                <Form.Control type="text" className="fw-bold font-monospace bg-light" value={dataDetail.userCode || ''} readOnly />
-                            </Form.Group>
+            {(() => {
+                const assignedLotName = getParkingLotName(dataDetail?.parkingLotId);
+                const empAvatarSrc = dataDetail?.faceImage?.imageUrl || (typeof dataDetail?.faceImage === 'string' && dataDetail.faceImage.startsWith('http') ? dataDetail.faceImage : null);
 
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-person-fill text-primary"></i> Họ tên
-                                </Form.Label>
-                                <Form.Control type="text" className="fw-semibold bg-light" value={dataDetail.name || ''} readOnly />
-                            </Form.Group>
+                return (
+                    <Modal
+                        size='xl'
+                        show={showDetailModal && Boolean(dataDetail)}
+                        onHide={() => setShowDetailModal(false)}
+                        centered
+                        className="modern-user-detail-modal"
+                    >
+                        <Modal.Header closeButton>
+                            <Modal.Title className="fw-bold fs-6 text-dark d-flex align-items-center gap-2">
+                                <i className="bi bi-person-badge-fill text-primary fs-5"></i>
+                                Hồ sơ chi tiết nhân viên
+                            </Modal.Title>
+                        </Modal.Header>
+                        <Modal.Body>
+                            {/* Profile Header Summary Banner */}
+                            <div className="profile-header-banner">
+                                <div className="d-flex flex-column flex-md-row align-items-center gap-4">
+                                    <div className="detail-avatar-container">
+                                        {empAvatarSrc ? (
+                                            <img
+                                                src={empAvatarSrc}
+                                                alt="Avatar"
+                                                onError={(e) => { e.target.style.display = 'none'; e.target.nextSibling.style.display = 'flex'; }}
+                                            />
+                                        ) : null}
+                                        <div
+                                            className="avatar-fallback"
+                                            style={{ display: empAvatarSrc ? 'none' : 'flex' }}
+                                        >
+                                            {(dataDetail.name || dataDetail.userCode || 'N').charAt(0).toUpperCase()}
+                                        </div>
+                                    </div>
 
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-telephone-fill text-primary"></i> Số điện thoại
-                                </Form.Label>
-                                <Form.Control type="text" className="bg-light" value={dataDetail.phoneNumber || 'Chưa cập nhật'} readOnly />
-                            </Form.Group>
+                                    <div className="flex-grow-1 text-center text-md-start">
+                                        <div className="d-flex align-items-center gap-2 flex-wrap justify-content-center justify-content-md-start mb-1">
+                                            <h4 className="fw-bold mb-0 text-dark">{dataDetail.name || 'Nhân viên'}</h4>
+                                            <Badge bg="primary" className="px-2.5 py-1.5 rounded-pill">
+                                                <i className="bi bi-shield-check me-1"></i>
+                                                {dataDetail.role || 'Nhân viên bãi xe'}
+                                            </Badge>
+                                            <span className="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 rounded-pill">
+                                                <i className="bi bi-check-circle-fill me-1"></i>Đang công tác / Hoạt động
+                                            </span>
+                                            <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle px-2.5 py-1.5 rounded-pill">
+                                                <i className="bi bi-p-square-fill me-1"></i>{assignedLotName}
+                                            </span>
+                                        </div>
 
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-envelope-fill text-primary"></i> Email
-                                </Form.Label>
-                                <Form.Control type="text" className="bg-light" value={dataDetail.email || 'Chưa cập nhật'} readOnly />
-                            </Form.Group>
+                                        <p className="text-secondary small mb-3">
+                                            <i className="bi bi-envelope me-1"></i>{dataDetail.email || 'Chưa cập nhật email'} &nbsp;|&nbsp;
+                                            <i className="bi bi-telephone ms-1 me-1"></i>{dataDetail.phoneNumber || 'Chưa cập nhật SĐT'} &nbsp;|&nbsp;
+                                            <i className="bi bi-geo-alt ms-1 me-1"></i>{dataDetail.address || 'TP. Hồ Chí Minh'}
+                                        </p>
 
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-gender-ambiguous text-primary"></i> Giới tính
-                                </Form.Label>
-                                <Form.Control type="text" className="bg-light" value={dataDetail.gender === true || dataDetail.gender === 'Nam' ? 'Nam' : 'Nữ'} readOnly />
-                            </Form.Group>
-                        </Col>
+                                        {/* Identification Chips */}
+                                        <div className="d-flex align-items-center gap-3 flex-wrap justify-content-center justify-content-md-start">
+                                            <div className="identifier-chip user-chip" title="Mã số nhân viên">
+                                                <i className="bi bi-person-badge text-primary fs-4"></i>
+                                                <div>
+                                                    <div className="chip-label text-primary">Mã nhân viên (Staff ID)</div>
+                                                    <div className="chip-value text-dark">{dataDetail.userCode || 'NV...'}</div>
+                                                </div>
+                                            </div>
 
-                        <Col lg={6}>
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-calendar-event text-primary"></i> Ngày sinh
-                                </Form.Label>
-                                <Form.Control 
-                                    type="text" 
-                                    className="bg-light" 
-                                    value={
-                                        dataDetail.dateOfBirth
-                                            ? (() => {
-                                                try {
-                                                    const d = new Date(dataDetail.dateOfBirth);
-                                                    return isNaN(d.getTime()) ? dataDetail.dateOfBirth : d.toLocaleDateString('vi-VN');
-                                                } catch {
-                                                    return dataDetail.dateOfBirth;
-                                                }
-                                            })()
-                                            : 'Chưa cập nhật'
-                                    } 
-                                    readOnly 
-                                />
-                            </Form.Group>
+                                            <div className="identifier-chip rfid-chip" title="Mã thẻ RFID trực ca mở barie/soát vé">
+                                                <i className="bi bi-broadcast text-success fs-4"></i>
+                                                <div>
+                                                    <div className="chip-label text-success">Mã thẻ trực ca (RFID)</div>
+                                                    <div className="chip-value text-success">{dataDetail.rfidCard || 'Thẻ ca trực nội bộ'}</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
 
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-geo-alt-fill text-primary"></i> Địa chỉ
-                                </Form.Label>
-                                <Form.Control type="text" className="bg-light" value={dataDetail.address || 'TP. Hồ Chí Minh'} readOnly />
-                            </Form.Group>
-
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-p-square-fill text-primary"></i> Khu vực quản lý bãi xe
-                                </Form.Label>
-                                <Form.Control type="text" className="bg-light fw-bold text-primary" value={getParkingLotName(dataDetail.parkingLotId)} readOnly />
-                            </Form.Group>
-
-                            <Form.Group className="mb-3">
-                                <Form.Label className="small text-secondary fw-semibold d-flex align-items-center gap-2">
-                                    <i className="bi bi-image text-primary"></i> Ảnh đại diện
-                                </Form.Label>
-                                <div className="border rounded-3 p-3 bg-light text-center d-flex align-items-center justify-content-center" style={{ minHeight: "140px" }}>
-                                    <div className="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center fw-bold fs-3 shadow-sm" style={{ width: '64px', height: '64px' }}>
-                                        {(dataDetail.name || 'N').charAt(0).toUpperCase()}
+                                    {/* Assigned Lot Quick Glance */}
+                                    <div className="quick-stat-box d-none d-lg-flex flex-column justify-content-center">
+                                        <div className="d-flex align-items-center gap-2 text-muted small fw-semibold text-uppercase">
+                                            <i className="bi bi-p-circle-fill text-primary"></i> Khu bãi phụ trách
+                                        </div>
+                                        <div className="fs-6 fw-bold text-primary mt-1">
+                                            {assignedLotName}
+                                        </div>
+                                        <div className="text-secondary small">
+                                            Vai trò: <span className="text-dark fw-medium">Trực ca vận hành</span>
+                                        </div>
                                     </div>
                                 </div>
-                            </Form.Group>
-                        </Col>
-                    </Row>
-                </Modal.Body>
-                <Modal.Footer className="bg-light">
-                    <Button variant="secondary" className="rounded-2 px-3 fw-medium" onClick={() => setShowDetailModal(false)}>
-                        <i className="bi bi-x-lg me-1"></i> Đóng
-                    </Button>
-                    <Button
-                        variant="primary"
-                        className="rounded-2 px-4 fw-bold shadow-sm"
-                        onClick={() => {
-                            const target = dataDetail || {};
-                            setDataBeforeEdit(target);
-                            setUserDataEdit({
-                                userCode: target.userCode || '',
-                                name: target.name || target.userDetail?.name || '',
-                                phoneNumber: target.phoneNumber || target.userDetail?.phoneNumber || '',
-                                email: target.email || target.userDetail?.email || '',
-                                gender: target.gender === true || target.userDetail?.gender === true || target.gender === 'Nam' ? 'Nam' : 'Nữ',
-                                dateOfBirth: target.dateOfBirth || target.userDetail?.dateOfBirth ? convertMongoDateToInputDate(new Date(target.dateOfBirth || target.userDetail?.dateOfBirth)) : '',
-                                address: target.address || target.userDetail?.address || '',
-                                parkingLotId: target.parkingLotId || '',
-                                password: '',
-                                repassword: '',
-                            });
-                            setIsSaveEditDisabled(false);
-                            setShowEditModal(true);
-                            setShowDetailModal(false);
-                        }}
-                    >
-                        <i className="bi bi-pencil-square me-1"></i> Chỉnh sửa thông tin
-                    </Button>
-                </Modal.Footer>
-            </Modal>
+                            </div>
+
+                            {/* Navigation Tabs */}
+                            <Nav variant="pills" className="custom-detail-nav" activeKey={activeDetailTab} onSelect={(k) => setActiveDetailTab(k)}>
+                                <Nav.Item>
+                                    <Nav.Link eventKey="profile">
+                                        <i className="bi bi-person-lines-fill"></i> Thông tin cá nhân & Công việc
+                                    </Nav.Link>
+                                </Nav.Item>
+                                <Nav.Item>
+                                    <Nav.Link eventKey="station">
+                                        <i className="bi bi-building"></i> Khu vực bãi xe phụ trách
+                                    </Nav.Link>
+                                </Nav.Item>
+                                <Nav.Item>
+                                    <Nav.Link eventKey="responsibilities">
+                                        <i className="bi bi-shield-check"></i> Quyền hạn & Nghiệp vụ
+                                    </Nav.Link>
+                                </Nav.Item>
+                            </Nav>
+
+                            {/* TAB 1: Profile & Job Details */}
+                            {activeDetailTab === 'profile' && (
+                                <Row className="g-3">
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label text-primary">
+                                                <i className="bi bi-person-badge"></i> Mã nhân viên
+                                            </div>
+                                            <div className="info-value font-monospace text-primary">{dataDetail.userCode || 'N/A'}</div>
+                                        </div>
+                                    </Col>
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label text-success">
+                                                <i className="bi bi-broadcast"></i> Thẻ ca trực RFID
+                                            </div>
+                                            <div className="info-value font-monospace text-success">{dataDetail.rfidCard || 'Thẻ ca trực nội bộ'}</div>
+                                        </div>
+                                    </Col>
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label text-info">
+                                                <i className="bi bi-p-square"></i> Bãi xe phân công
+                                            </div>
+                                            <div className="info-value text-dark fw-bold">{assignedLotName}</div>
+                                        </div>
+                                    </Col>
+
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label">
+                                                <i className="bi bi-person"></i> Họ và tên
+                                            </div>
+                                            <div className="info-value">{dataDetail.name || 'Chưa cập nhật'}</div>
+                                        </div>
+                                    </Col>
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label">
+                                                <i className="bi bi-telephone"></i> Số điện thoại
+                                            </div>
+                                            <div className="info-value">{dataDetail.phoneNumber || 'Chưa cập nhật'}</div>
+                                        </div>
+                                    </Col>
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label">
+                                                <i className="bi bi-envelope"></i> Email liên hệ
+                                            </div>
+                                            <div className="info-value">{dataDetail.email || 'Chưa cập nhật'}</div>
+                                        </div>
+                                    </Col>
+
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label">
+                                                <i className="bi bi-gender-ambiguous"></i> Giới tính
+                                            </div>
+                                            <div className="info-value">{dataDetail.gender === true || dataDetail.gender === 'Nam' ? 'Nam' : 'Nữ'}</div>
+                                        </div>
+                                    </Col>
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label">
+                                                <i className="bi bi-calendar-event"></i> Ngày sinh
+                                            </div>
+                                            <div className="info-value">
+                                                {dataDetail.dateOfBirth ? (() => {
+                                                    try {
+                                                        const d = new Date(dataDetail.dateOfBirth);
+                                                        return isNaN(d.getTime()) ? dataDetail.dateOfBirth : d.toLocaleDateString('vi-VN');
+                                                    } catch {
+                                                        return dataDetail.dateOfBirth;
+                                                    }
+                                                })() : 'Chưa cập nhật'}
+                                            </div>
+                                        </div>
+                                    </Col>
+                                    <Col md={4}>
+                                        <div className="detail-info-card">
+                                            <div className="info-label">
+                                                <i className="bi bi-geo-alt"></i> Địa chỉ cư trú
+                                            </div>
+                                            <div className="info-value">{dataDetail.address || 'TP. Hồ Chí Minh'}</div>
+                                        </div>
+                                    </Col>
+                                </Row>
+                            )}
+
+                            {/* TAB 2: Assigned Parking Lot Details */}
+                            {activeDetailTab === 'station' && (
+                                <div className="p-4 bg-white rounded-3 border">
+                                    <div className="d-flex align-items-center gap-3 mb-4">
+                                        <div className="rounded-circle bg-primary bg-opacity-10 p-3 text-primary">
+                                            <i className="bi bi-building fs-3"></i>
+                                        </div>
+                                        <div>
+                                            <h5 className="fw-bold text-dark mb-1">{assignedLotName}</h5>
+                                            <p className="text-secondary small mb-0">Khu vực điều hành và giám sát bãi đỗ xe thông minh</p>
+                                        </div>
+                                    </div>
+
+                                    <Row className="g-3">
+                                        <Col md={6}>
+                                            <div className="detail-info-card">
+                                                <div className="info-label text-primary">
+                                                    <i className="bi bi-qr-code-scan"></i> Mã định danh khu bãi
+                                                </div>
+                                                <div className="info-value font-monospace">
+                                                    {dataDetail?.parkingLotId ? `LOT-00${dataDetail.parkingLotId}` : 'Chưa gán mã'}
+                                                </div>
+                                            </div>
+                                        </Col>
+                                        <Col md={6}>
+                                            <div className="detail-info-card">
+                                                <div className="info-label text-success">
+                                                    <i className="bi bi-check-circle"></i> Trạng thái hoạt động bãi xe
+                                                </div>
+                                                <div className="info-value text-success">
+                                                    Sẵn sàng đón xe / Vận hành bình thường
+                                                </div>
+                                            </div>
+                                        </Col>
+                                        <Col md={12}>
+                                            <div className="p-3 bg-light rounded-3 border">
+                                                <div className="small fw-semibold text-secondary text-uppercase mb-2">
+                                                    <i className="bi bi-card-checklist me-1"></i> Phạm vi phụ trách tại trạm
+                                                </div>
+                                                <ul className="mb-0 small text-secondary ps-3">
+                                                    <li>Quản lý đóng/mở barie và giám sát các luồng phương tiện ra vào cổng.</li>
+                                                    <li>Kiểm tra tính chính xác của hệ thống nhận dạng biển số xe và quẹt thẻ RFID.</li>
+                                                    <li>Tiếp nhận, xử lý sự cố kẹt thẻ hoặc phương tiện không khớp dữ liệu đối soát.</li>
+                                                </ul>
+                                            </div>
+                                        </Col>
+                                    </Row>
+                                </div>
+                            )}
+
+                            {/* TAB 3: Permissions and Responsibilities */}
+                            {activeDetailTab === 'responsibilities' && (
+                                <Row className="g-3">
+                                    <Col md={6}>
+                                        <div className="p-3 bg-white border rounded-3 h-100">
+                                            <div className="d-flex align-items-center gap-2 text-primary fw-bold mb-2">
+                                                <i className="bi bi-door-open fs-5"></i> Soát vé & Kiểm soát ra/vào cổng
+                                            </div>
+                                            <p className="text-secondary small mb-0">
+                                                Thực hiện đối soát phương tiện, kiểm tra biển số trùng khớp với thông tin đã đăng ký trên hệ thống trước khi mở rào chắn.
+                                            </p>
+                                        </div>
+                                    </Col>
+                                    <Col md={6}>
+                                        <div className="p-3 bg-white border rounded-3 h-100">
+                                            <div className="d-flex align-items-center gap-2 text-success fw-bold mb-2">
+                                                <i className="bi bi-broadcast fs-5"></i> Đối soát an ninh thẻ RFID
+                                            </div>
+                                            <p className="text-secondary small mb-0">
+                                                Cấp phát và thu hồi thẻ RFID đối với khách gửi xe vãng lai; xử lý các trường hợp thẻ lỗi hoặc mất thẻ theo quy trình.
+                                            </p>
+                                        </div>
+                                    </Col>
+                                    <Col md={6}>
+                                        <div className="p-3 bg-white border rounded-3 h-100">
+                                            <div className="d-flex align-items-center gap-2 text-warning-emphasis fw-bold mb-2">
+                                                <i className="bi bi-headset fs-5"></i> Hỗ trợ khách hàng & Sự cố
+                                            </div>
+                                            <p className="text-secondary small mb-0">
+                                                Tiếp nhận yêu cầu giải quyết sự cố cổng quét, hướng dẫn khách hàng đăng ký biển số hoặc liên kết thẻ thành viên.
+                                            </p>
+                                        </div>
+                                    </Col>
+                                    <Col md={6}>
+                                        <div className="p-3 bg-white border rounded-3 h-100">
+                                            <div className="d-flex align-items-center gap-2 text-info-emphasis fw-bold mb-2">
+                                                <i className="bi bi-speedometer2 fs-5"></i> Giám sát vị trí đỗ xe
+                                            </div>
+                                            <p className="text-secondary small mb-0">
+                                                Theo dõi số lượng chỗ trống thực tế trong khu vực phụ trách, điều phối luồng xe tránh gây ùn tắc giờ cao điểm.
+                                            </p>
+                                        </div>
+                                    </Col>
+                                </Row>
+                            )}
+                        </Modal.Body>
+                        <Modal.Footer>
+                            <Button variant="secondary" className="rounded-2 px-3 fw-medium" onClick={() => setShowDetailModal(false)}>
+                                <i className="bi bi-x-lg me-1"></i> Đóng
+                            </Button>
+                            <Button
+                                variant="primary"
+                                className="rounded-2 px-4 fw-bold shadow-sm"
+                                onClick={() => {
+                                    const target = dataDetail || {};
+                                    setDataBeforeEdit(target);
+                                    setUserDataEdit({
+                                        userCode: target.userCode || '',
+                                        name: target.name || target.userDetail?.name || '',
+                                        phoneNumber: target.phoneNumber || target.userDetail?.phoneNumber || '',
+                                        email: target.email || target.userDetail?.email || '',
+                                        gender: target.gender === true || target.userDetail?.gender === true || target.gender === 'Nam' ? 'Nam' : 'Nữ',
+                                        dateOfBirth: target.dateOfBirth || target.userDetail?.dateOfBirth ? convertMongoDateToInputDate(new Date(target.dateOfBirth || target.userDetail?.dateOfBirth)) : '',
+                                        address: target.address || target.userDetail?.address || '',
+                                        parkingLotId: target.parkingLotId || '',
+                                        password: '',
+                                        repassword: '',
+                                    });
+                                    setIsSaveEditDisabled(false);
+                                    setShowEditModal(true);
+                                    setShowDetailModal(false);
+                                }}
+                            >
+                                <i className="bi bi-pencil-square me-1"></i> Chỉnh sửa thông tin
+                            </Button>
+                        </Modal.Footer>
+                    </Modal>
+                );
+            })()}
 
             {/* Edit user info */}
             <Modal

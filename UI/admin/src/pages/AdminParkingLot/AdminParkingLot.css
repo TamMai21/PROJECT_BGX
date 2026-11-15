@@ -5,10 +5,40 @@
 
   .parking-lot-card {
     transition: all 0.2s ease;
+    border: 1px solid rgba(226, 232, 240, 0.8) !important;
+    position: relative;
 
     &:hover {
       transform: translateY(-3px);
       box-shadow: 0 12px 25px rgba(15, 23, 42, 0.08) !important;
+      border-color: rgba(13, 110, 253, 0.3) !important;
     }
+
+    .dropdown-menu {
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.15) !important;
+      z-index: 1060 !important;
+    }
+  }
+
+  .form-section-card {
+    background-color: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+    transition: all 0.2s ease;
+
+    &:hover {
+      background-color: #ffffff !important;
+      border-color: #cbd5e1 !important;
+    }
+  }
+
+  .shadow-xs {
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  }
+
+  .line-clamp-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 }

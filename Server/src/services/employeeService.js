@@ -1403,7 +1403,7 @@ const handleSaveInOutHistory = async (data) => {
       // Kiểm tra Gói giữ xe thành viên (activePackage)
       const activePkg = userInfo?.activePackage;
       const isPkgActive = activePkg &&
-                          ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePkg.status || '').toUpperCase()) &&
+                          ['ACTIVE', 'APPROVED'].includes(String(activePkg.status || '').toUpperCase()) &&
                           new Date(activePkg.expiresAt) >= new Date();
 
       const calculatedCost = userData?.cost !== undefined 
@@ -1535,7 +1535,7 @@ const handleSaveInOutHistory = async (data) => {
         lastDetail.timeOut = userData.timeOut ? new Date(userData.timeOut) : new Date();
         lastDetail.type = "OUT";
         const activePkg = userInfo?.activePackage;
-        const isPkgActive = activePkg && ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePkg.status || '').toUpperCase()) && new Date(activePkg.expiresAt) >= new Date();
+        const isPkgActive = activePkg && ['ACTIVE', 'APPROVED'].includes(String(activePkg.status || '').toUpperCase()) && new Date(activePkg.expiresAt) >= new Date();
         if (userData.cost !== undefined) {
           lastDetail.cost = userData.cost;
         } else {

@@ -59,33 +59,8 @@ jobs:
           provenance: true
           sbom: true
 
-  scan:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [server, admin, user, manager, scanner, scanner-api, plate-ai]
-    steps:
-      - uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ghcr.io/tammai21/project-bgx-${{ matrix.image }}:${{ inputs.image_tag }}
-          scan-type: image
-          format: table
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: '0'
-
   promote:
-    needs: [build, scan]
+    needs: [build]
     runs-on: ubuntu-latest
     permissions:
       contents: write

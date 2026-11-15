@@ -7,7 +7,7 @@ const legacyRoleSchema = new mongoose.Schema({
 }, { _id: false });
 
 const accessPolicySchema = new mongoose.Schema({
-  role: { type: String, required: true, unique: true, enum: ["Client", "Employee", "Admin"] },
+  role: { type: String, required: true, unique: true },
   description: { type: String, default: "" },
   permissions: { type: [String], default: [] },
   roles: { type: [legacyRoleSchema], default: [] },

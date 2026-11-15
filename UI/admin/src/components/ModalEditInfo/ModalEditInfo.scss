@@ -1,6 +1,47 @@
-.modal-edit-content-body{
-    .err{
-        color: red;
-        font-style: italic;
+.modal-edit-admin-profile {
+    .modal-content {
+        border: none !important;
+        border-radius: 1.25rem !important;
+        overflow: hidden;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15) !important;
+    }
+
+    .modal-header {
+        background: linear-gradient(135deg, #003366 0%, #0d6efd 100%) !important;
+        .btn-close {
+            filter: brightness(0) invert(1);
+            opacity: 0.85;
+            transition: opacity 0.2s ease;
+            &:hover {
+                opacity: 1;
+            }
+        }
+    }
+
+    .form-control {
+        border-radius: 0.5rem;
+        padding: 0.6rem 0.85rem;
+        font-size: 0.95rem;
+        &:focus {
+            border-color: #0d6efd;
+            box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.15);
+        }
+    }
+
+    .input-group-text {
+        border-radius: 0.5rem 0 0 0.5rem;
+        background-color: #f8fafc;
+    }
+
+    .input-group .form-control {
+        border-radius: 0 0.5rem 0.5rem 0;
+    }
+
+    .input-group .btn {
+        border-radius: 0 0.5rem 0.5rem 0;
+        &:hover {
+            background-color: #e2e8f0;
+            color: #0f172a;
+        }
     }
 }

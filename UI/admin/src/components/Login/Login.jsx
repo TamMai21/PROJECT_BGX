@@ -43,9 +43,11 @@ const Login = (props) => {
 
             const authState = toAuthState(response, 'admin');
             if (authState) {
-                toast.success(response.message || response.message || 'Đăng nhập thành công!');
+                toast.success(response.message || 'Đăng nhập thành công!');
                 dispatch(login(authState));
-                navigate('/');
+                const params = new URLSearchParams(window.location.search);
+                const redirectUrl = params.get('redirect') || '/';
+                navigate(redirectUrl);
             } else {
                 toast.error(response?.error?.message || response?.message || 'Đăng nhập thất bại. Vui lòng kiểm tra lại thông tin.');
             }
@@ -59,7 +61,9 @@ const Login = (props) => {
 
     useEffect(() => {
         if (admin && admin.isAuthenticated) {
-            navigate('/');
+            const params = new URLSearchParams(window.location.search);
+            const redirectUrl = params.get('redirect') || '/';
+            navigate(redirectUrl);
         }
     }, [admin, navigate]);
 

@@ -13,18 +13,11 @@ import { fetchUserAccount } from "./redux/slice/userSlice";
 
 function App() {
   const admin = useSelector(state => state.admin)
-  useEffect(() => {
-    let session = sessionStorage.getItem('account')
-    if (session) {
-      setAccount(JSON.parse(session))
-    }
-  }, [])
   const dispatch = useDispatch()
-
 
   useEffect(() => {
     dispatch(fetchUserAccount())
-  }, [])
+  }, [dispatch])
   return (
     <BrowserRouter>
       {admin && admin.isLoading ? (

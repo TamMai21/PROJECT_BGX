@@ -439,6 +439,16 @@ const cancelUserPackage = async (req, res) => {
   }
 };
 
+const extendUserPackage = async (req, res) => {
+  try {
+    let response = await userServices.extendUserPackage(req.body);
+    return res.status(200).json(response);
+  } catch (error) {
+    console.log("Error at extendUserPackage in userController: ", error);
+    return res.status(500).json({ EM: error.message, EC: -1, DT: null });
+  }
+};
+
 module.exports = {
   getUserInfomation,
   updateUserInfo,
@@ -462,4 +472,5 @@ module.exports = {
   getTransactionHistory,
   registerUserPackage,
   cancelUserPackage,
+  extendUserPackage,
 };

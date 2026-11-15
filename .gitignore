@@ -103,3 +103,6 @@ build/
 /Server/uploads/**
 /SCANNER/main/Scanner_BE/src/config/uploads/**
 /SCANNER/main/Scanner_auto_detect/result/**
+
+# Bỏ folder tai-lieu
+/tai-lieu/

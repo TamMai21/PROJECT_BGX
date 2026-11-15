@@ -21,6 +21,7 @@ const nonSecurePath = [
   "/parking-lot", "/api/parking-lot",
   "/admin/listparkinglot", "/api/admin/listparkinglot",
   "/admin/listUser", "/api/admin/listUser",
+  "/admin/access-policies", "/api/admin/access-policies",
 ];
 
 const isNonSecurePath = (reqPath) => nonSecurePath.some((path) => {
