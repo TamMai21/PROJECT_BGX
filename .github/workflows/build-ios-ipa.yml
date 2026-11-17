@@ -58,11 +58,12 @@ jobs:
           WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
           SCHEME=$(xcodebuild -workspace "$WORKSPACE" -list -json | python3 -c "import sys, json; data=json.load(sys.stdin); schemes=(data.get('workspace') or data.get('project', {})).get('schemes', []); app_schemes=[s for s in schemes if not s.startswith('Pods')]; print(app_schemes[0] if app_schemes else schemes[0])")
           echo "Building workspace: $WORKSPACE with scheme: $SCHEME"
+          mkdir -p "$GITHUB_WORKSPACE/UI/mobile/build"
           xcodebuild -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath ../build/app.xcarchive \
+            -archivePath "$GITHUB_WORKSPACE/UI/mobile/build/app.xcarchive" \
             archive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -70,8 +71,15 @@ jobs:
 
       - name: Package to IPA
         run: |
+          APP_PATH=$(find "$GITHUB_WORKSPACE/UI/mobile" -name "*.app" -type d | grep -v "Pods" | grep -v "Index" | grep -v "Intermediates" | head -n 1)
+          echo "Found app at: $APP_PATH"
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: Could not find any .app file. Searching all directories:"
+            find "$GITHUB_WORKSPACE/UI/mobile" -maxdepth 4 -ls
+            exit 1
+          fi
           mkdir -p Payload
-          cp -r build/app.xcarchive/Products/Applications/*.app Payload/
+          cp -r "$APP_PATH" Payload/
           zip -r -q IUH_Parking_iOS.ipa Payload
           rm -rf Payload
 
