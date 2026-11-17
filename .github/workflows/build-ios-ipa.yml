@@ -15,6 +15,12 @@ jobs:
   build-ios:
     name: Build iOS IPA
     runs-on: macos-latest
+    env:
+      API_URL: https://smartpark.cellvany.id.vn
+      NOTIFICATION_URL: https://smartpark.cellvany.id.vn
+      PAYMENT_URL: https://smartpark.cellvany.id.vn
+      VNPAY_URL: https://smartpark.cellvany.id.vn
+      OCR_URL: https://smartpark.cellvany.id.vn
     defaults:
       run:
         working-directory: UI/mobile
@@ -35,10 +41,15 @@ jobs:
 
       - name: Prepare environment file
         run: |
-          if [ -f .env.example ]; then
-            cp .env.example .env
-          fi
+          cat << 'EOF' > .env
+          API_URL=https://smartpark.cellvany.id.vn
+          NOTIFICATION_URL=https://smartpark.cellvany.id.vn
+          PAYMENT_URL=https://smartpark.cellvany.id.vn
+          VNPAY_URL=https://smartpark.cellvany.id.vn
+          OCR_URL=https://smartpark.cellvany.id.vn
+          EOF
           node scripts/write-dotenv.cjs || true
+          cat .env
 
       - name: Generate iOS native project (Expo Prebuild)
         run: npx --yes expo prebuild --platform ios --no-install
@@ -56,14 +67,30 @@ jobs:
         working-directory: UI/mobile/ios
         run: |
           WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
-          SCHEME=$(xcodebuild -workspace "$WORKSPACE" -list -json | python3 -c "import sys, json; data=json.load(sys.stdin); schemes=(data.get('workspace') or data.get('project', {})).get('schemes', []); app_schemes=[s for s in schemes if not s.startswith('Pods')]; print(app_schemes[0] if app_schemes else schemes[0])")
-          echo "Building workspace: $WORKSPACE with scheme: $SCHEME"
-          mkdir -p "$GITHUB_WORKSPACE/UI/mobile/build"
+          SCHEME=$(xcodebuild -workspace "$WORKSPACE" -list -json | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin)
+          ws = data.get('workspace') or data.get('project') or {}
+          name = ws.get('name', '')
+          schemes = ws.get('schemes', [])
+          if name in schemes:
+              print(name)
+              sys.exit(0)
+          for s in schemes:
+              if s.lower().replace(' ', '') == name.lower().replace(' ', ''):
+                  print(s)
+                  sys.exit(0)
+          apps = [s for s in schemes if not (s.startswith('Pods') or s.startswith('Expo') or s.startswith('React') or s == 'Expo')]
+          print(apps[0] if apps else schemes[0])
+          ")
+          echo "Selected scheme: $SCHEME from workspace: $WORKSPACE"
+          mkdir -p "$RUNNER_TEMP/build"
           xcodebuild -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
+            -destination 'generic/platform=iOS' \
             -sdk iphoneos \
-            -derivedDataPath "$GITHUB_WORKSPACE/UI/mobile/build" \
+            -derivedDataPath "$RUNNER_TEMP/build" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -71,15 +98,14 @@ jobs:
 
       - name: Package to IPA
         run: |
-          APP_PATH=$(find "$GITHUB_WORKSPACE/UI/mobile/build/Build/Products/Release-iphoneos" -name "*.app" -type d | head -n 1)
+          APP_PATH=$(find "$RUNNER_TEMP/build" -name "*.app" -type d | grep -v "Pods" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH=$(find "$GITHUB_WORKSPACE/UI/mobile" -name "*.app" -type d | grep -v "Pods" | head -n 1)
+          fi
           echo "Found app at: $APP_PATH"
           if [ -z "$APP_PATH" ]; then
-            echo "Searching all built products:"
-            find "$GITHUB_WORKSPACE/UI/mobile/build" -name "*.app" -type d
-            APP_PATH=$(find "$GITHUB_WORKSPACE/UI/mobile/build" -name "*.app" -type d | grep -v "Pods" | head -n 1)
-          fi
-          if [ -z "$APP_PATH" ]; then
-            echo "ERROR: Could not find any .app file"
+            echo "ERROR: Could not find any .app file. Searching all directories:"
+            find "$RUNNER_TEMP/build" -maxdepth 4 || true
             exit 1
           fi
           mkdir -p Payload

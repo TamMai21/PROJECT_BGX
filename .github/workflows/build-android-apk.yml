@@ -15,6 +15,12 @@ jobs:
   build-apk:
     name: Build Android APK
     runs-on: ubuntu-latest
+    env:
+      API_URL: https://smartpark.cellvany.id.vn
+      NOTIFICATION_URL: https://smartpark.cellvany.id.vn
+      PAYMENT_URL: https://smartpark.cellvany.id.vn
+      VNPAY_URL: https://smartpark.cellvany.id.vn
+      OCR_URL: https://smartpark.cellvany.id.vn
     defaults:
       run:
         working-directory: UI/mobile
@@ -53,10 +59,15 @@ jobs:
 
       - name: Prepare environment file
         run: |
-          if [ -f .env.example ]; then
-            cp .env.example .env
-          fi
+          cat << 'EOF' > .env
+          API_URL=https://smartpark.cellvany.id.vn
+          NOTIFICATION_URL=https://smartpark.cellvany.id.vn
+          PAYMENT_URL=https://smartpark.cellvany.id.vn
+          VNPAY_URL=https://smartpark.cellvany.id.vn
+          OCR_URL=https://smartpark.cellvany.id.vn
+          EOF
           node scripts/write-dotenv.cjs || true
+          cat .env
 
       - name: Generate Android native project (Expo Prebuild)
         run: npx --yes expo prebuild --platform android --no-install
