@@ -3,7 +3,7 @@ name: Build iOS IPA
 on:
   workflow_dispatch: # Cho phép bấm nút tự chạy thủ công trên GitHub
   push:
-    branches: [ prod, main, master ]
+    branches: [ '**' ]
     paths:
       - 'UI/mobile/**'
       - '.github/workflows/build-ios-ipa.yml'
