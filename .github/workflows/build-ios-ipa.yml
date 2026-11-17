@@ -62,20 +62,24 @@ jobs:
           xcodebuild -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
             -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$GITHUB_WORKSPACE/UI/mobile/build/app.xcarchive" \
-            archive \
+            -sdk iphoneos \
+            -derivedDataPath "$GITHUB_WORKSPACE/UI/mobile/build" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            build
 
       - name: Package to IPA
         run: |
-          APP_PATH=$(find "$GITHUB_WORKSPACE/UI/mobile" -name "*.app" -type d | grep -v "Pods" | grep -v "Index" | grep -v "Intermediates" | head -n 1)
+          APP_PATH=$(find "$GITHUB_WORKSPACE/UI/mobile/build/Build/Products/Release-iphoneos" -name "*.app" -type d | head -n 1)
           echo "Found app at: $APP_PATH"
           if [ -z "$APP_PATH" ]; then
-            echo "ERROR: Could not find any .app file. Searching all directories:"
-            find "$GITHUB_WORKSPACE/UI/mobile" -maxdepth 4 -ls
+            echo "Searching all built products:"
+            find "$GITHUB_WORKSPACE/UI/mobile/build" -name "*.app" -type d
+            APP_PATH=$(find "$GITHUB_WORKSPACE/UI/mobile/build" -name "*.app" -type d | grep -v "Pods" | head -n 1)
+          fi
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: Could not find any .app file"
             exit 1
           fi
           mkdir -p Payload
