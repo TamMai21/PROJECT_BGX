@@ -43,6 +43,11 @@ jobs:
       - name: Generate iOS native project (Expo Prebuild)
         run: npx --yes expo prebuild --platform ios --no-install
 
+      - name: Configure CocoaPods modular headers
+        working-directory: UI/mobile/ios
+        run: |
+          ruby -e "content = File.read('Podfile'); File.write('Podfile', \"use_modular_headers!\n\n\" + content)"
+
       - name: Install CocoaPods
         working-directory: UI/mobile/ios
         run: pod install
