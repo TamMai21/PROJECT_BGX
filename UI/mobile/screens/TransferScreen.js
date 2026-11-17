@@ -151,16 +151,6 @@ const TransferScreen = ({ navigation }) => {
       if (res?.ok) {
         Toast.show({ type: 'success', text1: "Chuyển tiền thành công!" });
 
-        const notifications = [
-          { userId: recipientId, title: "Bạn đã nhận được tiền!", message: `Nhận ${parsedAmount}đ từ ${senderId}`, type: "transfer" },
-          { userId: senderId, title: "Chuyển tiền thành công", message: `Chuyển ${parsedAmount}đ đến ${recipientId}`, type: "transfer" },
-        ];
-
-        const NOTIFY_API = '/api/notifications';
-        await Promise.all(notifications.map(noti =>
-          api.post(NOTIFY_API, noti).catch(e => console.log('Lỗi gửi thông báo chuyển tiền:', e?.message))
-        ));
-
         setShowModal(false);
         navigation.navigate('TransferSuccess', {
           amount: parsedAmount,
