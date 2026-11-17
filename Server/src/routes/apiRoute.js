@@ -131,6 +131,14 @@ const initApiRoutes = (app) => {
     "/employee/handleSaveInOutHistory/",
     employeeController.handleSaveInOutHistory
   );
+  router.post(
+    "/employee/findActiveParkingByPlate",
+    employeeController.handleFindActiveParkingByPlate
+  );
+  router.get(
+    "/employee/findActiveParkingByPlate",
+    employeeController.handleFindActiveParkingByPlate
+  );
 
   // Lấy danh sách tất cả vé của khách hàng
   router.get("/employee/getAllTicket", employeeController.handleGetAllTicket);

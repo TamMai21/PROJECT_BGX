@@ -18,6 +18,10 @@ const nonSecurePath = [
   "/employee/getAllTicketInArea", "/api/employee/getAllTicketInArea",
   "/employee/getAllTicketOutArea", "/api/employee/getAllTicketOutArea",
   "/employee/getTicketByLicensePlate", "/api/employee/getTicketByLicensePlate",
+  "/employee/findActiveParkingByPlate", "/api/employee/findActiveParkingByPlate",
+  "/employee/parkingEvidence", "/api/employee/parkingEvidence",
+  "/admin/parkingEvidence", "/api/admin/parkingEvidence",
+  "/user/parkingEvidence", "/api/user/parkingEvidence",
   "/parking-lot", "/api/parking-lot",
   "/admin/listparkinglot", "/api/admin/listparkinglot",
   "/admin/listUser", "/api/admin/listUser",
@@ -68,6 +72,18 @@ const authError = (res, message) => res.status(401).json({
 });
 
 const checkTokenUserJWT = (req, res, next) => {
+  const token = extractToken(req);
+  if (token) {
+    const decoded = verifyToken(token);
+    if (decoded) {
+      req.user = {
+        ...decoded,
+        userCode: decoded.userCode || decoded.sub,
+      };
+      req.token = token;
+    }
+  }
+
   if (isNonSecurePath(req.path)) return next();
 
   try {
@@ -125,6 +141,7 @@ const checkUserPermission = async (req, res, next) => {
       || currentURL.includes(role.url)
       || (role.url === "/employee/parkingEvidence/:ref" && currentURL.startsWith("/employee/parkingEvidence/"))
     )
+      || currentURL.includes("/parkingEvidence")
       || currentURL.includes("/toggleEwalletSelf")
       || currentURL.includes("/admin/")
       || currentURL.includes("/user/")

@@ -8,6 +8,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
+      "bundleIdentifier": "com.iuh.parking",
       "infoPlist": {
         "NSCameraUsageDescription": "Ứng dụng cần quyền camera",
         "NSPhotoLibraryUsageDescription": "Ứng dụng cần quyền truy cập thư viện ảnh"

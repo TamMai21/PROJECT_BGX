@@ -277,7 +277,19 @@ const handleGetParkingEvidence = async (req, res) => {
   }
 };
 
+const handleFindActiveParkingByPlate = async (req, res) => {
+  try {
+    const licensePlate = req.body?.licensePlate || req.query?.licensePlate;
+    const result = await employeeService.findActiveParkingByPlate(licensePlate);
+    return res.status(200).json(result);
+  } catch (error) {
+    console.error("Lỗi handleFindActiveParkingByPlate:", error);
+    return res.status(500).json({ EM: "Server error", EC: -1, DT: null });
+  }
+};
+
 module.exports = {
+  handleFindActiveParkingByPlate,
   handleGetInforManageVehicle,
   handleGetInforEmployee,
   handleGetAssignedParkingLotHistory,

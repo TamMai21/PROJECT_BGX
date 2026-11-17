@@ -20,6 +20,7 @@ const SYSTEM_ENDPOINT_CATALOG = [
   { url: "/user/checkPassword", category: "User", description: "Kiểm tra mật khẩu hiện tại" },
   { url: "/user/findTicketInPeriodOfTime", category: "User", description: "Tra cứu lịch sử vé xe theo khoảng thời gian" },
   { url: "/user/getAllTicketUser/", category: "User", description: "Xem toàn bộ lịch sử vé gửi xe cá nhân" },
+  { url: "/user/parkingEvidence/:ref", category: "User", description: "Xem ảnh minh chứng đối soát xe cá nhân trên AWS S3" },
 
   // 3. Phương tiện & Nhận diện
   { url: "/register-vehicle", category: "Vehicle", description: "Đăng ký phương tiện cá nhân mới" },
@@ -67,6 +68,7 @@ const SYSTEM_ENDPOINT_CATALOG = [
   { url: "/employee/getTicketByLicensePlate/", category: "Employee", description: "Tìm kiếm vé xe nhanh theo biển số" },
   { url: "/employee/getTicketByLicensePlateInArea/", category: "Employee", description: "Tìm xe đang đỗ trong bãi theo biển số" },
   { url: "/employee/getTicketByLicensePlateOutArea/", category: "Employee", description: "Tìm xe đã rời bãi theo biển số" },
+  { url: "/employee/parkingEvidence/:ref", category: "Employee", description: "Xem ảnh minh chứng đối soát xe vào/ra trên AWS S3" },
 
   // 8. Quản trị hệ thống (Admin)
   { url: "/admin/infomation", category: "Admin", description: "Xem hồ sơ quản trị viên" },

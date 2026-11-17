@@ -37,6 +37,7 @@ export default function UploadVehicleImages({ data, setData }) {
         const next = {
           ...prev,
           [field]: a.uri,
+          [`${field}File`]: { uri: a.uri, name: `${field}.jpg`, type: 'image/jpeg' },
           [`${field}Base64`]: dataUrl,
         };
 

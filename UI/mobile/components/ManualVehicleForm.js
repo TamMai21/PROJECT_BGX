@@ -48,7 +48,13 @@ export default function ManualVehicleForm({ data, setData }) {
       formData.append('front_image', data.frontImageFile);
       formData.append('back_image', data.backImageFile);
       formData.append('plate_image', data.plateImageFile);
-      formData.append('userCode', user?.userData?.userData?.userCode || '');
+      const userCode =
+        user?.userData?.userData?.userCode ||
+        user?.userData?.userCode ||
+        user?.account?.userCode ||
+        user?.userCode ||
+        '';
+      formData.append('userCode', userCode);
       formData.append('ownerName', data.ownerName || '');
       formData.append('address', data.address || '');
       formData.append('engineNumber', data.engineNumber || '');

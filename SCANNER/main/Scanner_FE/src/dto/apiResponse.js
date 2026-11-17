@@ -2,8 +2,13 @@ export const API_V2_MEDIA_TYPE = 'application/vnd.bgx.v2+json';
 
 export const toApiResponse = (payload, status = 200) => {
   const body = payload && typeof payload === 'object' ? payload : { data: payload };
-  const error = body.error || null;
-  const isEcSuccess = body.EC === undefined || Number(body.EC) === 1;
+  const rawError = body.error || null;
+  const ec = body.EC !== undefined ? Number(body.EC) : undefined;
+  const hasValidData = Boolean(body.DT || body.data);
+  const isBusinessError = Boolean(rawError) && !(rawError?.message && /thành công|successfully/i.test(rawError.message));
+  const isEcSuccess = ec === undefined || ec === 1 || (ec === 0 && (hasValidData || /thành công|successfully/i.test(body.EM || body.message || '')));
+
+  const error = isBusinessError ? rawError : (isEcSuccess ? null : (rawError || { code: 'BUSINESS_ERROR', message: body.EM || body.message || '' }));
 
   return {
     ...body,

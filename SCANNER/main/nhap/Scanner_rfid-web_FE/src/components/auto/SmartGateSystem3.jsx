@@ -463,7 +463,7 @@ export default function SmartGateSystem({
             }
             else if (+response.EC === 2) {
                 toast.success(`${captureData.plateNumber} - ${response.EM} `)
-                toast.warning('Khách vãng lai. Hãy kiểm tra và thu phí thủ công - 5000VND.')
+                toast.warning('Khách vãng lai. Hãy kiểm tra và thu phí thủ công - 4000VND.')
                 await new Promise(resolve => setTimeout(resolve, 7000)); // chờ 7s trước khi tiếp tục
                 toast.info('Mời xe tiếp theo')
                 return;
