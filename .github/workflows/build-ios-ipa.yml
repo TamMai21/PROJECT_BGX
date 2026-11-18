@@ -57,10 +57,28 @@ jobs:
       - name: Configure CocoaPods modular headers and deployment target
         working-directory: UI/mobile/ios
         run: |
-          ruby -e "
-            content = File.read('Podfile')
-            content = content.gsub(/platform :ios, ['\"].*?['\"]/, \"platform :ios, '15.1'\")
-            File.write('Podfile', \"use_modular_headers!\nplatform :ios, '15.1'\n\n\" + content)
+          python3 -c "
+          import re
+          with open('Podfile', 'r') as f:
+              content = f.read()
+          content = re.sub(r'^\s*platform\s*:ios\s*,.*$', \"platform :ios, '15.1'\", content, flags=re.MULTILINE)
+          content = 'use_modular_headers!\n\n' + content
+          with open('Podfile', 'w') as f:
+              f.write(content)
+          "
+          python3 -c "
+          import json, os
+          props_file = 'Podfile.properties.json'
+          data = {}
+          if os.path.exists(props_file):
+              try:
+                  with open(props_file, 'r') as f:
+                      data = json.load(f)
+              except Exception:
+                  pass
+          data['ios.deploymentTarget'] = '15.1'
+          with open(props_file, 'w') as f:
+              json.dump(data, f, indent=2)
           "
 
       - name: Install CocoaPods
