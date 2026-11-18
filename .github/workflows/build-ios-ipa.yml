@@ -54,10 +54,14 @@ jobs:
       - name: Generate iOS native project (Expo Prebuild)
         run: npx --yes expo prebuild --platform ios --no-install
 
-      - name: Configure CocoaPods modular headers
+      - name: Configure CocoaPods modular headers and deployment target
         working-directory: UI/mobile/ios
         run: |
-          ruby -e "content = File.read('Podfile'); File.write('Podfile', \"use_modular_headers!\n\n\" + content)"
+          ruby -e "
+            content = File.read('Podfile')
+            content = content.gsub(/platform :ios, ['\"].*?['\"]/, \"platform :ios, '15.1'\")
+            File.write('Podfile', \"use_modular_headers!\nplatform :ios, '15.1'\n\n\" + content)
+          "
 
       - name: Install CocoaPods
         working-directory: UI/mobile/ios
@@ -91,6 +95,7 @@ jobs:
             -destination 'generic/platform=iOS' \
             -sdk iphoneos \
             -derivedDataPath "$RUNNER_TEMP/build" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.1 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -108,6 +113,14 @@ jobs:
             find "$RUNNER_TEMP/build" -maxdepth 4 || true
             exit 1
           fi
+
+          # Đảm bảo MinimumOSVersion tương thích iOS 15.1 trở lên (hỗ trợ iOS 15.8.8)
+          if [ -f "$APP_PATH/Info.plist" ]; then
+            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 15.1" "$APP_PATH/Info.plist" || \
+            /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 15.1" "$APP_PATH/Info.plist" || true
+            echo "Set MinimumOSVersion to 15.1 in Info.plist"
+          fi
+
           mkdir -p Payload
           cp -r "$APP_PATH" Payload/
           zip -r -q IUH_Parking_iOS.ipa Payload
