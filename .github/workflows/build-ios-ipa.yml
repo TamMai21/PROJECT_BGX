@@ -54,32 +54,10 @@ jobs:
       - name: Generate iOS native project (Expo Prebuild)
         run: npx --yes expo prebuild --platform ios --no-install
 
-      - name: Configure CocoaPods modular headers and deployment target
+      - name: Configure CocoaPods modular headers
         working-directory: UI/mobile/ios
         run: |
-          python3 -c "
-          import re
-          with open('Podfile', 'r') as f:
-              content = f.read()
-          content = re.sub(r'^\s*platform\s*:ios\s*,.*$', \"platform :ios, '15.1'\", content, flags=re.MULTILINE)
-          content = 'use_modular_headers!\n\n' + content
-          with open('Podfile', 'w') as f:
-              f.write(content)
-          "
-          python3 -c "
-          import json, os
-          props_file = 'Podfile.properties.json'
-          data = {}
-          if os.path.exists(props_file):
-              try:
-                  with open(props_file, 'r') as f:
-                      data = json.load(f)
-              except Exception:
-                  pass
-          data['ios.deploymentTarget'] = '15.1'
-          with open(props_file, 'w') as f:
-              json.dump(data, f, indent=2)
-          "
+          ruby -e "content = File.read('Podfile'); File.write('Podfile', \"use_modular_headers!\n\n\" + content)"
 
       - name: Install CocoaPods
         working-directory: UI/mobile/ios
@@ -113,7 +91,6 @@ jobs:
             -destination 'generic/platform=iOS' \
             -sdk iphoneos \
             -derivedDataPath "$RUNNER_TEMP/build" \
-            IPHONEOS_DEPLOYMENT_TARGET=15.1 \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -130,13 +107,6 @@ jobs:
             echo "ERROR: Could not find any .app file. Searching all directories:"
             find "$RUNNER_TEMP/build" -maxdepth 4 || true
             exit 1
-          fi
-
-          # Đảm bảo MinimumOSVersion tương thích iOS 15.1 trở lên (hỗ trợ iOS 15.8.8)
-          if [ -f "$APP_PATH/Info.plist" ]; then
-            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 15.1" "$APP_PATH/Info.plist" || \
-            /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 15.1" "$APP_PATH/Info.plist" || true
-            echo "Set MinimumOSVersion to 15.1 in Info.plist"
           fi
 
           mkdir -p Payload

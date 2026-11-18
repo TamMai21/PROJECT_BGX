@@ -7,7 +7,7 @@
     "icon": "./assets/favicon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "deploymentTarget": "15.1",
+      "deploymentTarget": "16.4",
       "supportsTablet": true,
       "bundleIdentifier": "com.iuh.parking",
       "infoPlist": {
