@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Button } from "react-bootstrap";
 import "./ViewHistory.css";
@@ -108,11 +108,14 @@ const UserInOutHistory = (props) => {
 
         return {
             id: ticket.id || ticket._id,
+            ref: ticket.ref || detail?.ref || null,
             licensePlate: plate,
             parkingLot: ticket.parkingLotName || ticket.ParkingLot?.description || detail?.parkingLotName || "Bãi đỗ chính",
             checkInTime: inTime ? new Date(inTime).toLocaleString('vi-VN') : "-",
             checkOutTime: outTime ? new Date(outTime).toLocaleString('vi-VN') : "Đang trong bãi",
-            price: ticket.price ? `${typeof ticket.price === 'number' ? ticket.price.toLocaleString('vi-VN') : ticket.price} đ` : "Miễn phí"
+            price: ticket.price ? `${typeof ticket.price === 'number' ? ticket.price.toLocaleString('vi-VN') : ticket.price} đ` : "Miễn phí",
+            isManual: Boolean(ticket.isManual || detail?.isManual || ticket.entryMethod === "MANUAL" || detail?.entryMethod === "MANUAL" || String(ticket.ref || detail?.ref || "").startsWith("MANUAL_")),
+            entryMethod: ticket.entryMethod || detail?.entryMethod || "RFID",
         };
     });
 

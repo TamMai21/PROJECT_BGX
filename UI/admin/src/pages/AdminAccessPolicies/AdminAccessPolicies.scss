@@ -1,0 +1,172 @@
+.admin-access-policies-page {
+    background-color: #f8fafc;
+    min-height: calc(100vh - 70px);
+
+    .kpi-card {
+        background: #ffffff;
+        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+        padding: 1.1rem 1.35rem;
+        display: flex;
+        align-items: center;
+        gap: 1.1rem;
+
+        .kpi-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+        }
+
+        .kpi-value {
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: #0f172a;
+            line-height: 1.2;
+        }
+
+        .kpi-label {
+            font-size: 0.8rem;
+            color: #64748b;
+            font-weight: 500;
+        }
+    }
+
+    .role-nav-card {
+        background: #ffffff;
+        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+        overflow: hidden;
+
+        .role-nav-header {
+            padding: 0.9rem 1.15rem;
+            background: #ffffff;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .role-list {
+            padding: 0.5rem;
+        }
+
+        .role-item {
+            padding: 0.75rem 0.9rem;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            margin-bottom: 0.35rem;
+            border: 1px solid transparent;
+
+            &:hover {
+                background-color: #f1f5f9;
+            }
+
+            &.active {
+                background-color: #eff6ff;
+                border-color: #bfdbfe;
+
+                .role-name {
+                    color: #1d4ed8;
+                    font-weight: 700;
+                }
+            }
+
+            .role-name {
+                font-weight: 600;
+                font-size: 0.925rem;
+                color: #1e293b;
+            }
+
+            .role-desc {
+                font-size: 0.775rem;
+                color: #64748b;
+                margin-top: 2px;
+            }
+
+            .role-perm-count {
+                font-size: 0.75rem;
+                font-weight: 600;
+                padding: 2px 8px;
+                border-radius: 9999px;
+            }
+        }
+    }
+
+    .policy-detail-card {
+        background: #ffffff;
+        border-radius: 14px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+        overflow: hidden;
+
+        .policy-detail-header {
+            padding: 1rem 1.25rem;
+            background: #ffffff;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+        .policy-table {
+            margin-bottom: 0;
+
+            thead th {
+                background-color: #f8fafc;
+                color: #475569;
+                font-size: 0.775rem;
+                font-weight: 600;
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+                border-bottom: 1px solid #e2e8f0;
+                padding: 0.65rem 0.85rem;
+            }
+
+            tbody td {
+                padding: 0.55rem 0.85rem;
+                vertical-align: middle;
+                border-bottom: 1px solid #f1f5f9;
+                font-size: 0.875rem;
+            }
+
+            tbody tr:hover td {
+                background-color: #f8fafc;
+            }
+
+            .endpoint-url {
+                font-family: monospace;
+                background-color: #f1f5f9;
+                padding: 2px 7px;
+                border-radius: 5px;
+                border: 1px solid #e2e8f0;
+                color: #0f172a;
+                font-weight: 600;
+                font-size: 0.825rem;
+            }
+        }
+
+        .pagination-footer {
+            padding: 0.75rem 1.25rem;
+            background-color: #ffffff;
+            border-top: 1px solid #f1f5f9;
+        }
+    }
+
+    .category-badge {
+        font-size: 0.725rem;
+        font-weight: 600;
+        padding: 2px 7px;
+        border-radius: 5px;
+
+        &.cat-Auth { background-color: #fef3c7; color: #b45309; }
+        &.cat-User { background-color: #e0e7ff; color: #4338ca; }
+        &.cat-Vehicle { background-color: #dbeafe; color: #1d4ed8; }
+        &.cat-Parking { background-color: #dcfce7; color: #15803d; }
+        &.cat-Wallet { background-color: #f3e8ff; color: #7e22ce; }
+        &.cat-Package { background-color: #ffedd5; color: #c2410c; }
+        &.cat-Employee { background-color: #ccfbf1; color: #0f766e; }
+        &.cat-Admin { background-color: #fee2e2; color: #b91c1c; }
+        &.cat-Support { background-color: #e2e8f0; color: #334155; }
+    }
+}

@@ -398,7 +398,9 @@ const handleRefreshAccount = async (data) => {
             : await UserDetail.findOne({ 'userCode': user.userCode.toString() });
 
         if (!userDataDetail) {
-            userDataDetail = (await UserDetail.findOne({ 'userCode': user.userCode.toString() })) || (await EmployeeDetail.findOne({ 'userCode': user.userCode.toString() }));
+            userDataDetail = (await UserDetail.findOne({ 'userCode': user.userCode.toString() })) 
+                || (await EmployeeDetail.findOne({ 'userCode': user.userCode.toString() }))
+                || (await Admin.findOne({ 'adminCode': user.userCode.toString() }));
         }
 
         let detailObj = userDataDetail ? (userDataDetail.toJSON ? userDataDetail.toJSON() : userDataDetail) : {};

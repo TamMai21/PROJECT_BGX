@@ -448,6 +448,7 @@ const getAllTicketUser = async (data) => {
             cost: costVal,
             paymentMethod: methodVal,
             packageName: detail.packageName || null,
+            ref: detail.ref || null,
             price: isPkg ? `0 đ (${methodVal})` : `${costVal.toLocaleString('vi-VN')} đ`,
             detailInOut: [detail]
           });
@@ -535,9 +536,16 @@ const updateEwalletUser = async (data) => {
     // Commit transaction nếu không có lỗi
     await t.commit();
 
-    // Ghi nhận lịch sử nạp tiền vào MongoDB
+    // Ghi nhận lịch sử giao dịch vào MongoDB
     try {
       const { HistoryTransaction } = require("../modelsMongo/HistoryTransaction");
+      const isDeduct = amount < 0;
+      const defaultDesc = isDeduct
+        ? (data.packageName ? `Thanh toán ${data.packageName}` : "Thanh toán dịch vụ / Đăng ký gói cước")
+        : "Nạp tiền vào ví qua VNPAY Gateway";
+      const txDesc = data.description || defaultDesc;
+      const txType = isDeduct ? "send" : "deposit";
+
       await HistoryTransaction.updateOne(
         { ewalletId: userEwalletId.toString() },
         {
@@ -545,16 +553,17 @@ const updateEwalletUser = async (data) => {
             detailTransaction: {
               date: new Date(),
               balance: newBalance,
-              type: "deposit",
+              type: txType,
               amount: amount,
-              description: "Nạp tiền vào ví qua VNPAY Gateway"
+              description: txDesc,
+              packageName: data.packageName || null
             }
           }
         },
         { upsert: true }
       );
     } catch (mongoErr) {
-      console.log("Error logging deposit to HistoryTransaction Mongo:", mongoErr?.message);
+      console.log("Error logging transaction to HistoryTransaction Mongo:", mongoErr?.message);
     }
 
     // Gửi thông báo nạp tiền thành công
@@ -1081,8 +1090,59 @@ const toggleEwalletSelf = async (data) => {
 const getTransactionHistory = async (ewalletId) => {
   try {
     const { HistoryTransaction } = require("../modelsMongo/HistoryTransaction");
-    let record = await HistoryTransaction.findOne({ ewalletId: ewalletId.toString() });
-    let list = record?.detailTransaction || [];
+    const { Account } = require("../modelsMongo/Account");
+    if (!ewalletId) {
+      return { EC: 1, EM: "Get transaction history success", DT: [] };
+    }
+    const idStr = String(ewalletId).trim();
+
+    // Collect all potential alias keys for this user/wallet
+    const possibleKeys = new Set([idStr, idStr.toUpperCase(), idStr.toLowerCase()]);
+
+    try {
+      const account = await Account.findOne({
+        $or: [
+          { userCode: idStr },
+          { userCode: idStr.toUpperCase() },
+          { 'legacy.userAccountCode': idStr },
+          { rfidCard: idStr },
+          { rfidCard: idStr.toUpperCase() },
+          { 'wallet.legacyEwalletId': idStr },
+          { 'wallet.legacyEwalletId': Number(idStr) || -999 }
+        ]
+      }).lean();
+
+      if (account) {
+        if (account.userCode) possibleKeys.add(String(account.userCode));
+        if (account.legacy?.userAccountCode) possibleKeys.add(String(account.legacy.userAccountCode));
+        if (account.rfidCard) possibleKeys.add(String(account.rfidCard));
+        if (account.wallet?.legacyEwalletId) {
+          possibleKeys.add(String(account.wallet.legacyEwalletId));
+        }
+      }
+    } catch (findErr) {
+      console.log('Account alias search skipped:', findErr?.message);
+    }
+
+    const keyList = Array.from(possibleKeys);
+    const records = await HistoryTransaction.find({
+      ewalletId: { $in: keyList }
+    }).lean();
+
+    let list = [];
+    const seen = new Set();
+    records.forEach(record => {
+      const details = record?.detailTransaction || [];
+      details.forEach(item => {
+        const itemDateStr = item.date instanceof Date ? item.date.toISOString() : String(item.date);
+        const key = `${itemDateStr}_${item.amount}_${item.type}_${item.balance}_${item.description || ''}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push(item);
+        }
+      });
+    });
+
     list.sort((a, b) => new Date(b.date) - new Date(a.date));
     return { EC: 1, EM: "Get transaction history success", DT: list };
   } catch (error) {
@@ -1157,6 +1217,46 @@ const cancelUserPackage = async (data) => {
   }
 };
 
+const extendUserPackage = async (data) => {
+  try {
+    const { userCode, extendDays } = data;
+    if (!userCode) {
+      return { EC: -1, EM: "Thiếu userCode", DT: null };
+    }
+    const days = parseInt(extendDays, 10) || 30;
+
+    const user = await UserDetail.findOne({ userCode });
+    if (!user) {
+      return { EC: -1, EM: "Không tìm thấy người dùng", DT: null };
+    }
+
+    const currentExpires = user.activePackage?.expiresAt ? new Date(user.activePackage.expiresAt) : new Date();
+    const baseDate = currentExpires > new Date() ? currentExpires : new Date();
+    const newExpiresAt = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
+
+    const activePackageData = {
+      packageId: user.activePackage?.packageId || "student-basic",
+      packageName: user.activePackage?.packageName || "Gói đỗ xe thành viên",
+      registeredAt: user.activePackage?.registeredAt || new Date(),
+      expiresAt: newExpiresAt,
+      status: "ACTIVE",
+      cancelReason: null
+    };
+
+    user.activePackage = activePackageData;
+    await user.save();
+
+    return { 
+      EC: 1, 
+      EM: `Đã gia hạn gói thành công thêm ${days} ngày`, 
+      DT: activePackageData 
+    };
+  } catch (error) {
+    console.error("Error at extendUserPackage in userServices:", error);
+    return { EC: -1, EM: error.message, DT: null };
+  }
+};
+
 module.exports = {
   getUserDetail,
   updateUserInfo,
@@ -1175,4 +1275,5 @@ module.exports = {
   getTransactionHistory,
   registerUserPackage,
   cancelUserPackage,
+  extendUserPackage,
 };

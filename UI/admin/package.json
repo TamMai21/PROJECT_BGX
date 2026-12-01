@@ -16,6 +16,7 @@
     "axios": "1.7.7",
     "bootstrap": "5.3.3",
     "chart.js": "4.4.3",
+    "exceljs": "^4.4.0",
     "font-awesome": "latest",
     "lodash": "latest",
     "qrcode": "latest",

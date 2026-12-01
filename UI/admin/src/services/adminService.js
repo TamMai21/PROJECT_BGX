@@ -74,11 +74,43 @@ const fetchAllGroup = () => {
 
 const fetchAllParkingLot = () => {
     try {
-        return axios.get(`/api/admin/listparkinglot/read`)
+        return axios.get(`/api/admin/listparkinglot/read`);
     } catch (error) {
-        console.log('Error at fetchAllParkingLot in adminServices: ', error)
+        console.log('Error at fetchAllParkingLot in adminServices: ', error);
     }
-}
+};
+
+const createParkingLot = (data) => {
+    try {
+        return axios.post('/api/admin/parkinglot/create', data);
+    } catch (error) {
+        console.log('Error at createParkingLot in adminServices: ', error);
+    }
+};
+
+const updateParkingLot = (data) => {
+    try {
+        return axios.put('/api/admin/parkinglot/update', data);
+    } catch (error) {
+        console.log('Error at updateParkingLot in adminServices: ', error);
+    }
+};
+
+const deleteParkingLot = (id) => {
+    try {
+        return axios.delete(`/api/admin/parkinglot/delete/${id}`);
+    } catch (error) {
+        console.log('Error at deleteParkingLot in adminServices: ', error);
+    }
+};
+
+const fetchParkingLotVehicles = (code) => {
+    try {
+        return axios.get(`/api/admin/parkinglot/vehicles/${code}`);
+    } catch (error) {
+        console.log('Error at fetchParkingLotVehicles in adminServices: ', error);
+    }
+};
 
 
 
@@ -170,6 +202,14 @@ const rechargeUserEWallet = (data) => {
     }
 };
 
+const fetchEWalletHistoryAdmin = (userCode) => {
+    try {
+        return axios.get(`/api/user/transaction-history/${userCode}`);
+    } catch (error) {
+        console.log('Error at fetchEWalletHistoryAdmin in adminServices: ', error);
+    }
+};
+
 const fetchListRegisteredVehicles = () => {
     try {
         return axios.get('/api/admin/registered-vehicles');
@@ -191,6 +231,14 @@ const updateRegisteredVehicle = (data) => {
         return axios.put('/api/admin/vehicle/update', data);
     } catch (error) {
         console.log('Error at updateRegisteredVehicle in adminServices: ', error);
+    }
+};
+
+const createRegisteredVehicle = (data) => {
+    try {
+        return axios.post('/api/admin/vehicle/create', data);
+    } catch (error) {
+        console.log('Error at createRegisteredVehicle in adminServices: ', error);
     }
 };
 
@@ -218,6 +266,58 @@ const updateSupportTicketStatusAdmin = (ticketCode, status) => {
     }
 };
 
+const adminCancelUserPackage = (userCode, reason) => {
+    try {
+        return axios.post('/api/admin/package/cancel', { userCode, reason });
+    } catch (error) {
+        console.log('Error at adminCancelUserPackage in adminServices: ', error);
+    }
+};
+
+const adminExtendUserPackage = (userCode, extendDays) => {
+    try {
+        return axios.post('/api/admin/package/extend', { userCode, extendDays });
+    } catch (error) {
+        console.log('Error at adminExtendUserPackage in adminServices: ', error);
+    }
+};
+
+const adminAssignUserPackage = (data) => {
+    try {
+        return axios.post('/api/admin/package/assign', data);
+    } catch (error) {
+        console.log('Error at adminAssignUserPackage in adminServices: ', error);
+    }
+};
+
+const fetchAccessPolicies = () => {
+    return axios.get('/api/admin/access-policies');
+};
+
+const fetchAvailableEndpoints = () => {
+    return axios.get('/api/admin/access-policies/endpoints');
+};
+
+const createAccessPolicy = (payload) => {
+    return axios.post('/api/admin/access-policies/create', payload);
+};
+
+const updateAccessPolicy = (payload) => {
+    return axios.put('/api/admin/access-policies/update', payload);
+};
+
+const addPermissionToRole = (payload) => {
+    return axios.post('/api/admin/access-policies/add-permission', payload);
+};
+
+const removePermissionFromRole = (payload) => {
+    return axios.post('/api/admin/access-policies/remove-permission', payload);
+};
+
+const deleteAccessPolicy = (id) => {
+    return axios.delete(`/api/admin/access-policies/role/${id}`);
+};
+
 export {
     loginAdmin,
     updateAdminInfo,
@@ -228,6 +328,10 @@ export {
     fetchUserByUserCode,
     fetchAllGroup,
     fetchAllParkingLot,
+    createParkingLot,
+    updateParkingLot,
+    deleteParkingLot,
+    fetchParkingLotVehicles,
     addNewAUser,
     addNewAEmployee,
     addListUsers,
@@ -238,10 +342,22 @@ export {
     fetchRevenueStats,
     fetchListEWallets,
     rechargeUserEWallet,
+    fetchEWalletHistoryAdmin,
     fetchListRegisteredVehicles,
+    createRegisteredVehicle,
     updateVehicleStatus,
     updateRegisteredVehicle,
     updateEWalletStatus,
     fetchSupportTicketsAdmin,
-    updateSupportTicketStatusAdmin
+    updateSupportTicketStatusAdmin,
+    adminCancelUserPackage,
+    adminExtendUserPackage,
+    adminAssignUserPackage,
+    fetchAccessPolicies,
+    fetchAvailableEndpoints,
+    createAccessPolicy,
+    updateAccessPolicy,
+    addPermissionToRole,
+    removePermissionFromRole,
+    deleteAccessPolicy
 }

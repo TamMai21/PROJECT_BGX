@@ -1,0 +1,86 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch: # Cho phép bấm nút tự chạy thủ công trên GitHub
+  push:
+    branches: [ '**' ]
+    paths:
+      - 'UI/mobile/**'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    env:
+      API_URL: https://smartpark.cellvany.id.vn
+      NOTIFICATION_URL: https://smartpark.cellvany.id.vn
+      PAYMENT_URL: https://smartpark.cellvany.id.vn
+      VNPAY_URL: https://smartpark.cellvany.id.vn
+      OCR_URL: https://smartpark.cellvany.id.vn
+    defaults:
+      run:
+        working-directory: UI/mobile
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /opt/ghc
+          sudo rm -rf "/usr/local/share/boost"
+          sudo docker image prune -a -f || true
+          df -h
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: UI/mobile/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses || true
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Prepare environment file
+        run: |
+          cat << 'EOF' > .env
+          API_URL=https://smartpark.cellvany.id.vn
+          NOTIFICATION_URL=https://smartpark.cellvany.id.vn
+          PAYMENT_URL=https://smartpark.cellvany.id.vn
+          VNPAY_URL=https://smartpark.cellvany.id.vn
+          OCR_URL=https://smartpark.cellvany.id.vn
+          EOF
+          node scripts/write-dotenv.cjs || true
+          cat .env
+
+      - name: Generate Android native project (Expo Prebuild)
+        run: npx --yes expo prebuild --platform android --no-install
+
+      - name: Build Android APK with Gradle
+        working-directory: UI/mobile/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon || ./gradlew assembleDebug -PreactNativeArchitectures=armeabi-v7a,arm64-v8a --no-daemon
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IUH_Parking_Android_APK
+          path: UI/mobile/android/app/build/outputs/apk/**/*.apk
+          retention-days: 7

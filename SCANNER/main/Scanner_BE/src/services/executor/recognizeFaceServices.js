@@ -2,7 +2,13 @@ const fs = require('fs');
 const { RekognitionClient, CreateCollectionCommand, IndexFacesCommand, SearchFacesByImageCommand, DeleteFacesCommand } = require('@aws-sdk/client-rekognition');
 const { log } = require('console');
 
-const rekognitionClient = new RekognitionClient({ region: 'ap-southeast-1' }); // Thay đổi theo region của bạn
+const rekognitionClient = new RekognitionClient({
+    region: process.env.AWS_REGION || process.env.BUCKET_REGION || 'ap-southeast-2',
+    credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID || process.env.ACCESS_KEY,
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || process.env.SECRET_KEY
+    }
+});
 const COLLECTION_ID = 'face-recognition-collection';
 
 /**

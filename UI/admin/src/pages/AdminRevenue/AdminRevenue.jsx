@@ -1,9 +1,10 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Container, Row, Col, Card, Form, Button, Table, Badge, Spinner } from 'react-bootstrap';
+import { Container, Row, Col, Card, Form, Button, Table, Badge, Spinner, Pagination } from 'react-bootstrap';
 import { fetchRevenueStats } from '../../services/adminService';
 import { toast } from 'react-toastify';
 import { BarChart, Bar, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import ExcelJS from 'exceljs';
 import './AdminRevenue.css';
 
 const AdminRevenue = () => {
@@ -16,9 +17,14 @@ const AdminRevenue = () => {
     const [startDate, setStartDate] = useState('');
     const [endDate, setEndDate] = useState('');
 
-    // Pagination
-    const [currentPage, setCurrentPage] = useState(1);
-    const pageSize = 10;
+    // Pagination for Parking Tickets (Table 2)
+    const [parkingSearch, setParkingSearch] = useState('');
+    const [parkingPage, setParkingPage] = useState(1);
+    const [parkingPageSize, setParkingPageSize] = useState(10);
+
+    // Pagination for Package Subscriptions (Table 1)
+    const [packagePage, setPackagePage] = useState(1);
+    const [packagePageSize, setPackagePageSize] = useState(10);
 
     const loadData = async () => {
         setLoading(true);
@@ -119,13 +125,17 @@ const AdminRevenue = () => {
         }));
     }, [filteredTransactions]);
 
-    // Pagination slice
-    const paginatedTransactions = useMemo(() => {
-        const start = (currentPage - 1) * pageSize;
-        return filteredTransactions.slice(start, start + pageSize);
-    }, [filteredTransactions, currentPage]);
-
-    const totalPages = Math.ceil(filteredTransactions.length / pageSize) || 1;
+    const formatVNPlate = (plate) => {
+        if (!plate) return '';
+        let raw = String(plate).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (/^[0-9]{2}[A-Z][0-9][0-9]{5}$/.test(raw)) {
+            return `${raw.slice(0, 4)}-${raw.slice(4, 7)}.${raw.slice(7)}`;
+        }
+        if (/^[0-9]{2}[A-Z][0-9]{5}$/.test(raw)) {
+            return `${raw.slice(0, 3)}-${raw.slice(3, 6)}.${raw.slice(6)}`;
+        }
+        return String(plate).toUpperCase().trim();
+    };
 
     const formatCurrency = (val) => {
         return (val || 0).toLocaleString('vi-VN') + ' đ';
@@ -146,38 +156,396 @@ const AdminRevenue = () => {
         }
     };
 
-    // Export to Excel (CSV with UTF-8 BOM for Excel compatibility)
-    const exportToExcel = () => {
+    const getDuration = (timeIn, timeOut) => {
+        if (!timeIn || !timeOut) return '-';
+        try {
+            const diffMs = Math.max(0, new Date(timeOut) - new Date(timeIn));
+            const diffMins = Math.floor(diffMs / 60000);
+            const hours = Math.floor(diffMins / 60);
+            const mins = diffMins % 60;
+            if (hours === 0) return `${mins}m`;
+            return `${hours}h ${mins}m`;
+        } catch {
+            return '-';
+        }
+    };
+
+    // Export to Styled Excel (.xlsx) using ExcelJS
+    const exportToExcel = async () => {
         if (filteredTransactions.length === 0) {
             toast.warning('Không có dữ liệu để xuất Excel');
             return;
         }
 
-        const headers = ['STT', 'Mã Giao Dịch', 'Mã Người Dùng', 'Biển Số Xe', 'Loại Xe', 'Khu Bãi Đỗ', 'Thời Gian Vào', 'Thời Gian Ra', 'Giá Vé (VNĐ)', 'Thanh Toán', 'Trạng Thái'];
-        const rows = filteredTransactions.map((t, idx) => [
-            idx + 1,
-            t.id || `TXN-${idx + 1}`,
-            t.userCode || 'Khách vãng lai',
-            t.licensePlate || '-',
-            t.vehicleType || 'Xe máy',
-            t.parkingLotName || 'Khu A',
-            formatDate(t.timeIn),
-            formatDate(t.timeOut),
-            t.price || 0,
-            t.paymentMethod || 'Ví điện tử',
-            t.status || 'Đã thanh toán'
-        ]);
+        try {
+            toast.info('Đang tạo báo cáo Excel chuẩn định dạng...', { autoClose: 2000 });
+            const workbook = new ExcelJS.Workbook();
+            workbook.creator = 'IUH SmartPark System';
+            workbook.lastModifiedBy = 'Admin IUH';
+            workbook.created = new Date();
+            workbook.modified = new Date();
 
-        const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(','))].join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.setAttribute('href', url);
-        link.setAttribute('download', `Bao_Cao_Doanh_Thu_SmartPark_${new Date().toISOString().split('T')[0]}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        toast.success('Đã xuất file Excel thành công!');
+            const thinBorder = {
+                top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+                right: { style: 'thin', color: { argb: 'FFCBD5E1' } }
+            };
+
+            const rawParkingList = filteredTransactions.filter(t => !t.id.startsWith('PKG-'));
+            const packageList = filteredTransactions.filter(t => t.id.startsWith('PKG-'));
+
+            // ==========================================
+            // SHEET 1: BÁO CÁO TỔNG HỢP & VÉ LƯỢT
+            // ==========================================
+            const ws1 = workbook.addWorksheet('1. Thống Kê & Vé Lượt', {
+                views: [{ showGridLines: true }]
+            });
+
+            // Tiêu đề đơn vị & hệ thống
+            ws1.mergeCells('A1:L1');
+            ws1.getCell('A1').value = 'TRƯỜNG ĐẠI HỌC CÔNG NGHIỆP TP. HỒ CHÍ MINH (IUH)';
+            ws1.getCell('A1').font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FF003366' } };
+
+            ws1.mergeCells('A2:L2');
+            ws1.getCell('A2').value = 'HỆ THỐNG QUẢN LÝ BÃI ĐỖ XE THÔNG MINH - SMARTPARK IUH';
+            ws1.getCell('A2').font = { name: 'Calibri', size: 11, italic: true, color: { argb: 'FF475569' } };
+
+            // Tên báo cáo chính
+            ws1.mergeCells('A4:L4');
+            const titleCell1 = ws1.getCell('A4');
+            titleCell1.value = 'BÁO CÁO THỐNG KÊ DOANH THU & CHI TIẾT LƯỢT XE GỬI';
+            titleCell1.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
+            titleCell1.alignment = { horizontal: 'center', vertical: 'middle' };
+            titleCell1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D6EFD' } };
+            ws1.getRow(4).height = 32;
+
+            // Ngày xuất và người xuất
+            ws1.mergeCells('A5:L5');
+            ws1.getCell('A5').value = `Thời gian lập: ${new Date().toLocaleString('vi-VN')} | Đơn vị: Ban Quản Lý Bãi Xe Thông Minh IUH`;
+            ws1.getCell('A5').font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF64748B' } };
+            ws1.getCell('A5').alignment = { horizontal: 'center' };
+
+            // Khối KPI Summary (Row 7 - 9)
+            ws1.mergeCells('A7:L7');
+            ws1.getCell('A7').value = 'I. TỔNG HỢP CHỈ SỐ DOANH THU & HOẠT ĐỘNG';
+            ws1.getCell('A7').font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF0D6EFD' } };
+
+            const kpiItems = [
+                ['Tổng Doanh Thu Toàn Bộ', metrics.totalRevenue, 'Doanh thu thực tế theo bộ lọc'],
+                ['Doanh Thu Gói Cước Thành Viên', metrics.packageRevenue, 'Doanh thu từ đăng ký & gia hạn gói'],
+                ['Doanh Thu Lượt Gửi Xe Máy', metrics.motorRevenue, 'Tổng thu vé lượt xe máy'],
+                ['Doanh Thu Lượt Gửi Ô Tô', metrics.carRevenue, 'Tổng thu vé lượt ô tô'],
+                ['Tổng Số Lượt Giao Dịch', metrics.totalCount, 'Lượt giao dịch thành công']
+            ];
+
+            let curRow = 9;
+            kpiItems.forEach((item, idx) => {
+                ws1.mergeCells(`B${curRow}:D${curRow}`);
+                ws1.mergeCells(`E${curRow}:G${curRow}`);
+                ws1.mergeCells(`H${curRow}:K${curRow}`);
+
+                const c1 = ws1.getCell(`B${curRow}`);
+                const c2 = ws1.getCell(`E${curRow}`);
+                const c3 = ws1.getCell(`H${curRow}`);
+
+                c1.value = item[0];
+                c1.font = { name: 'Calibri', size: 10.5, bold: idx === 0 };
+                c1.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: idx === 0 ? 'FFE0E7FF' : 'FFF8FAFC' } };
+                c1.border = thinBorder;
+
+                c2.value = item[1];
+                if (typeof item[1] === 'number' && idx < 4) {
+                    c2.numFmt = '#,##0" đ"';
+                }
+                c2.font = { name: 'Calibri', size: 11, bold: true, color: { argb: idx === 0 ? 'FF0D6EFD' : 'FF0F172A' } };
+                c2.alignment = { horizontal: 'right' };
+                c2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: idx === 0 ? 'FFE0E7FF' : 'FFF8FAFC' } };
+                c2.border = thinBorder;
+
+                c3.value = item[2];
+                c3.font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF64748B' } };
+                c3.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: idx === 0 ? 'FFE0E7FF' : 'FFF8FAFC' } };
+                c3.border = thinBorder;
+
+                curRow++;
+            });
+
+            // Tiêu đề bảng vé lượt
+            curRow += 2;
+            ws1.mergeCells(`A${curRow}:L${curRow}`);
+            ws1.getCell(`A${curRow}`).value = `II. DANH SÁCH CHI TIẾT LƯỢT XE & THANH TOÁN VÉ LƯỢT (${rawParkingList.length} lượt)`;
+            ws1.getCell(`A${curRow}`).font = { name: 'Calibri', size: 12, bold: true, color: { argb: 'FF0D6EFD' } };
+
+            curRow++;
+            const t2Headers = [
+                'STT', 'Mã Giao Dịch', 'Mã Người Dùng', 'Biển Số Xe', 'Loại Xe', 
+                'Khu Bãi Đỗ', 'Thời Gian Vào', 'Thời Gian Ra', 'Thời Lượng Gửi', 
+                'Giá Vé (VNĐ)', 'Phương Thức Thanh Toán', 'Trạng Thái'
+            ];
+
+            const headerRow2 = ws1.getRow(curRow);
+            headerRow2.values = t2Headers;
+            headerRow2.height = 26;
+            headerRow2.eachCell((cell) => {
+                cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D6EFD' } };
+                cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                cell.border = thinBorder;
+            });
+
+            const dataStartRow2 = curRow + 1;
+            rawParkingList.forEach((item, idx) => {
+                curRow++;
+                const pLot = item.parkingLotName && item.parkingLotName !== 'Unknown' && item.parkingLotName !== 'null'
+                    ? (item.parkingLotName.startsWith('Khu') || item.parkingLotName.startsWith('Bãi') ? item.parkingLotName : `Khu ${item.parkingLotName}`)
+                    : 'Bãi xe khuôn viên IUH';
+                const plate = formatVNPlate(item.licensePlate);
+                const vehicleTypeDisplay = isMotorbike(item.vehicleType) ? 'Xe máy' : (isCar(item.vehicleType) ? 'Ô tô' : (item.vehicleType || 'Xe máy'));
+                const duration = getDuration(item.timeIn, item.timeOut);
+
+                const row = ws1.getRow(curRow);
+                row.values = [
+                    idx + 1,
+                    item.id || `TXN-${idx + 1}`,
+                    item.userCode || 'Khách vãng lai',
+                    plate,
+                    vehicleTypeDisplay,
+                    pLot,
+                    formatDate(item.timeIn),
+                    formatDate(item.timeOut),
+                    duration,
+                    item.price || 0,
+                    item.paymentMethod || 'Ví điện tử SmartPark',
+                    item.status || 'Đã thanh toán'
+                ];
+                row.height = 22;
+
+                const isEven = idx % 2 === 0;
+                const rowBg = isEven ? 'FFFFFFFF' : 'FFF8FAFC';
+
+                row.eachCell((cell, colNumber) => {
+                    cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+                    cell.border = thinBorder;
+
+                    if ([1, 2, 3, 5, 7, 8, 9, 12].includes(colNumber)) {
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                    } else if (colNumber === 4) {
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+                    } else if (colNumber === 6 || colNumber === 11) {
+                        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+                    } else if (colNumber === 10) {
+                        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+                        cell.numFmt = '#,##0" đ"';
+                        cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF15803D' } };
+                    }
+                });
+            });
+
+            // Dòng tổng cộng cho bảng vé lượt
+            curRow++;
+            ws1.mergeCells(`A${curRow}:I${curRow}`);
+            const totalCell2 = ws1.getCell(`A${curRow}`);
+            totalCell2.value = 'TỔNG CỘNG DOANH THU VÉ LƯỢT:';
+            totalCell2.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
+            totalCell2.alignment = { horizontal: 'right', vertical: 'middle' };
+
+            const totalValCell2 = ws1.getCell(`J${curRow}`);
+            totalValCell2.value = rawParkingList.length > 0 
+                ? { formula: `SUM(J${dataStartRow2}:J${curRow - 1})` } 
+                : 0;
+            totalValCell2.numFmt = '#,##0" đ"';
+            totalValCell2.font = { name: 'Calibri', size: 11.5, bold: true, color: { argb: 'FF0D6EFD' } };
+            totalValCell2.alignment = { horizontal: 'right', vertical: 'middle' };
+
+            for (let c = 1; c <= 12; c++) {
+                const cell = ws1.getRow(curRow).getCell(c);
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+                cell.border = thinBorder;
+            }
+            ws1.getRow(curRow).height = 25;
+
+            // Chữ ký xác nhận cuối bảng 1
+            curRow += 3;
+            ws1.getCell(`B${curRow}`).value = 'Người Lập Báo Cáo';
+            ws1.getCell(`F${curRow}`).value = 'Trưởng Ban Quản Lý Bãi Xe';
+            ws1.getCell(`K${curRow}`).value = 'Phòng Kế Hoạch - Tài Chính';
+
+            [`B${curRow}`, `F${curRow}`, `K${curRow}`].forEach(cellRef => {
+                const cell = ws1.getCell(cellRef);
+                cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E293B' } };
+                cell.alignment = { horizontal: 'center' };
+            });
+
+            curRow++;
+            ws1.getCell(`B${curRow}`).value = '(Ký, ghi rõ họ tên)';
+            ws1.getCell(`F${curRow}`).value = '(Ký, ghi rõ họ tên)';
+            ws1.getCell(`K${curRow}`).value = '(Ký, đóng dấu)';
+
+            [`B${curRow}`, `F${curRow}`, `K${curRow}`].forEach(cellRef => {
+                const cell = ws1.getCell(cellRef);
+                cell.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF64748B' } };
+                cell.alignment = { horizontal: 'center' };
+            });
+
+            const colWidths1 = [6, 16, 18, 16, 12, 28, 18, 18, 15, 16, 24, 16];
+            colWidths1.forEach((w, i) => {
+                ws1.getColumn(i + 1).width = w;
+            });
+
+            // ==========================================
+            // SHEET 2: BÁO CÁO DOANH THU GÓI THÀNH VIÊN
+            // ==========================================
+            const ws2 = workbook.addWorksheet('2. Gói Thành Viên', {
+                views: [{ showGridLines: true }]
+            });
+
+            ws2.mergeCells('A1:J1');
+            ws2.getCell('A1').value = 'TRƯỜNG ĐẠI HỌC CÔNG NGHIỆP TP. HỒ CHÍ MINH (IUH)';
+            ws2.getCell('A1').font = { name: 'Calibri', size: 13, bold: true, color: { argb: 'FF003366' } };
+
+            ws2.mergeCells('A2:J2');
+            ws2.getCell('A2').value = 'HỆ THỐNG QUẢN LÝ BÃI ĐỖ XE THÔNG MINH - SMARTPARK IUH';
+            ws2.getCell('A2').font = { name: 'Calibri', size: 11, italic: true, color: { argb: 'FF475569' } };
+
+            ws2.mergeCells('A4:J4');
+            const titleCell2 = ws2.getCell('A4');
+            titleCell2.value = 'BÁO CÁO DOANH THU ĐĂNG KÝ & GIA HẠN GÓI THÀNH VIÊN';
+            titleCell2.font = { name: 'Calibri', size: 15, bold: true, color: { argb: 'FFFFFFFF' } };
+            titleCell2.alignment = { horizontal: 'center', vertical: 'middle' };
+            titleCell2.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF198754' } };
+            ws2.getRow(4).height = 32;
+
+            ws2.mergeCells('A5:J5');
+            ws2.getCell('A5').value = `Thời gian lập: ${new Date().toLocaleString('vi-VN')} | Tổng số gói cước: ${packageList.length}`;
+            ws2.getCell('A5').font = { name: 'Calibri', size: 10, italic: true, color: { argb: 'FF64748B' } };
+            ws2.getCell('A5').alignment = { horizontal: 'center' };
+
+            let curRowPkg = 7;
+            const t1Headers = [
+                'STT', 'Mã Đơn Gói', 'Mã Người Dùng', 'Tên Gói Dịch Vụ', 
+                'Loại Gói', 'Phạm Vi Sử Dụng', 'Thời Gian Đăng Ký', 
+                'Giá Gói (VNĐ)', 'Phương Thức Thanh Toán', 'Trạng Thái Gói'
+            ];
+
+            const headerRowPkg = ws2.getRow(curRowPkg);
+            headerRowPkg.values = t1Headers;
+            headerRowPkg.height = 26;
+            headerRowPkg.eachCell((cell) => {
+                cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FFFFFFFF' } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF198754' } };
+                cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+                cell.border = thinBorder;
+            });
+
+            const dataStartRowPkg = curRowPkg + 1;
+            packageList.forEach((item, idx) => {
+                curRowPkg++;
+                const row = ws2.getRow(curRowPkg);
+                row.values = [
+                    idx + 1,
+                    item.id,
+                    item.userCode,
+                    item.parkingLotName || 'Gói đỗ xe thành viên',
+                    item.vehicleType,
+                    item.licensePlate === 'Thành viên gói' ? 'Toàn trường' : item.licensePlate,
+                    formatDate(item.timeIn),
+                    item.price || 0,
+                    item.paymentMethod || 'Ví IUH Parking Pay',
+                    item.status || 'Đang hiệu lực'
+                ];
+                row.height = 22;
+
+                const isEven = idx % 2 === 0;
+                const rowBg = isEven ? 'FFFFFFFF' : 'FFF8FAFC';
+
+                row.eachCell((cell, colNumber) => {
+                    cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E293B' } };
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowBg } };
+                    cell.border = thinBorder;
+
+                    if ([1, 2, 3, 5, 6, 7, 10].includes(colNumber)) {
+                        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+                    } else if (colNumber === 4 || colNumber === 9) {
+                        cell.alignment = { horizontal: 'left', vertical: 'middle' };
+                    } else if (colNumber === 8) {
+                        cell.alignment = { horizontal: 'right', vertical: 'middle' };
+                        cell.numFmt = '#,##0" đ"';
+                        cell.font = { name: 'Calibri', size: 10.5, bold: true, color: { argb: 'FF198754' } };
+                    }
+                });
+            });
+
+            // Tổng cộng gói
+            curRowPkg++;
+            ws2.mergeCells(`A${curRowPkg}:G${curRowPkg}`);
+            const totalCellPkg = ws2.getCell(`A${curRowPkg}`);
+            totalCellPkg.value = 'TỔNG CỘNG DOANH THU GÓI THÀNH VIÊN:';
+            totalCellPkg.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF0F172A' } };
+            totalCellPkg.alignment = { horizontal: 'right', vertical: 'middle' };
+
+            const totalValCellPkg = ws2.getCell(`H${curRowPkg}`);
+            totalValCellPkg.value = packageList.length > 0 
+                ? { formula: `SUM(H${dataStartRowPkg}:H${curRowPkg - 1})` }
+                : 0;
+            totalValCellPkg.numFmt = '#,##0" đ"';
+            totalValCellPkg.font = { name: 'Calibri', size: 11.5, bold: true, color: { argb: 'FF198754' } };
+            totalValCellPkg.alignment = { horizontal: 'right', vertical: 'middle' };
+
+            for (let c = 1; c <= 10; c++) {
+                const cell = ws2.getRow(curRowPkg).getCell(c);
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1E7DD' } };
+                cell.border = thinBorder;
+            }
+            ws2.getRow(curRowPkg).height = 25;
+
+            // Chữ ký cuối bảng gói
+            curRowPkg += 3;
+            ws2.getCell(`B${curRowPkg}`).value = 'Người Lập Báo Cáo';
+            ws2.getCell(`E${curRowPkg}`).value = 'Trưởng Ban Quản Lý Bãi Xe';
+            ws2.getCell(`I${curRowPkg}`).value = 'Phòng Kế Hoạch - Tài Chính';
+
+            [`B${curRowPkg}`, `E${curRowPkg}`, `I${curRowPkg}`].forEach(cellRef => {
+                const cell = ws2.getCell(cellRef);
+                cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF1E293B' } };
+                cell.alignment = { horizontal: 'center' };
+            });
+
+            curRowPkg++;
+            ws2.getCell(`B${curRowPkg}`).value = '(Ký, ghi rõ họ tên)';
+            ws2.getCell(`E${curRowPkg}`).value = '(Ký, ghi rõ họ tên)';
+            ws2.getCell(`I${curRowPkg}`).value = '(Ký, đóng dấu)';
+
+            [`B${curRowPkg}`, `E${curRowPkg}`, `I${curRowPkg}`].forEach(cellRef => {
+                const cell = ws2.getCell(cellRef);
+                cell.font = { name: 'Calibri', size: 9.5, italic: true, color: { argb: 'FF64748B' } };
+                cell.alignment = { horizontal: 'center' };
+            });
+
+            const colWidths2 = [6, 16, 18, 25, 18, 18, 18, 16, 22, 16];
+            colWidths2.forEach((w, i) => {
+                ws2.getColumn(i + 1).width = w;
+            });
+
+            // Ghi file và trigger tải xuống
+            const buffer = await workbook.xlsx.writeBuffer();
+            const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `Bao_Cao_Doanh_Thu_SmartPark_${new Date().toISOString().split('T')[0]}.xlsx`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            toast.success('Đã xuất file Excel (.xlsx) chuẩn định dạng thành công!');
+        } catch (err) {
+            console.error('Lỗi khi xuất file Excel:', err);
+            toast.error('Có lỗi xảy ra khi tạo tệp Excel: ' + (err.message || 'Lỗi xử lý'));
+        }
     };
 
     // Export PDF Report (Triggers print view styled as document)
@@ -411,8 +779,24 @@ const AdminRevenue = () => {
 
                 {/* Revenue Detailed Transactions Tables */}
                 {(() => {
-                    const parkingList = filteredTransactions.filter(t => !t.id.startsWith('PKG-'));
+                    const rawParkingList = filteredTransactions.filter(t => !t.id.startsWith('PKG-'));
                     const packageList = filteredTransactions.filter(t => t.id.startsWith('PKG-'));
+
+                    // Search in parking list
+                    const parkingList = rawParkingList.filter(t => {
+                        if (!parkingSearch.trim()) return true;
+                        const q = parkingSearch.toLowerCase().trim();
+                        return (t.id || '').toLowerCase().includes(q) ||
+                            (t.licensePlate || '').toLowerCase().includes(q) ||
+                            (t.userCode || '').toLowerCase().includes(q) ||
+                            (t.parkingLotName || '').toLowerCase().includes(q);
+                    });
+
+                    const totalParkingPages = Math.ceil(parkingList.length / parkingPageSize) || 1;
+                    const paginatedParking = parkingList.slice((parkingPage - 1) * parkingPageSize, parkingPage * parkingPageSize);
+
+                    const totalPackagePages = Math.ceil(packageList.length / packagePageSize) || 1;
+                    const paginatedPackage = packageList.slice((packagePage - 1) * packagePageSize, packagePage * packagePageSize);
 
                     return (
                         <>
@@ -431,48 +815,71 @@ const AdminRevenue = () => {
                                         <span className="ms-2 text-muted">Đang tải gói thành viên...</span>
                                     </div>
                                 ) : packageList.length > 0 ? (
-                                    <div className="table-responsive">
-                                        <Table hover className="modern-table align-middle mb-0">
-                                            <thead className="bg-light">
-                                                <tr>
-                                                    <th>STT</th>
-                                                    <th>Mã Đơn Gói</th>
-                                                    <th>Mã Người Dùng</th>
-                                                    <th>Tên Gói Dịch Vụ</th>
-                                                    <th>Loại Gói</th>
-                                                    <th>Phạm Vi Sử Dụng</th>
-                                                    <th>Thời Gian Đăng Ký</th>
-                                                    <th>Giá Gói</th>
-                                                    <th>Phương Thức</th>
-                                                    <th>Trạng Thái Gói</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {packageList.map((item, index) => (
-                                                    <tr key={`pkg-txn-${index}`}>
-                                                        <td>{index + 1}</td>
-                                                        <td><span className="fw-bold font-monospace text-success">{item.id}</span></td>
-                                                        <td><span className="fw-medium">{item.userCode}</span></td>
-                                                        <td>
-                                                            <span className="badge bg-success-subtle text-success fw-bold px-2 py-1">
-                                                                {item.parkingLotName || 'Gói đỗ xe thành viên'}
-                                                            </span>
-                                                        </td>
-                                                        <td><span className="fw-semibold text-dark">{item.vehicleType}</span></td>
-                                                        <td><span className="badge bg-info-subtle text-info border border-info-subtle px-2 py-1">{item.licensePlate === 'Thành viên gói' ? 'Toàn trường' : item.licensePlate}</span></td>
-                                                        <td className="small text-secondary">{formatDate(item.timeIn)}</td>
-                                                        <td><span className="fw-bold text-success fs-6">{formatCurrency(item.price)}</span></td>
-                                                        <td className="small">{item.paymentMethod}</td>
-                                                        <td>
-                                                            <Badge bg={item.status === 'Đã hủy' ? 'danger-subtle' : 'success-subtle'} className={`${item.status === 'Đã hủy' ? 'text-danger border-danger-subtle' : 'text-success border-success-subtle'} border px-2 py-1`}>
-                                                                {item.status}
-                                                            </Badge>
-                                                        </td>
+                                    <>
+                                        <div className="table-responsive rounded-3 border bg-white" style={{ maxHeight: '350px', overflowY: 'auto' }}>
+                                            <Table hover className="align-middle mb-0 small">
+                                                <thead className="bg-light sticky-top shadow-xs" style={{ zIndex: 2 }}>
+                                                    <tr className="text-muted fw-semibold border-bottom">
+                                                        <th className="py-2.5 px-3 text-center" style={{ width: '50px' }}>STT</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Mã Đơn Gói</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Mã Người Dùng</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Tên Gói Dịch Vụ</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Loại Gói</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Phạm Vi Sử Dụng</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Thời Gian Đăng Ký</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Giá Gói</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Phương Thức</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Trạng Thái Gói</th>
                                                     </tr>
-                                                ))}
-                                            </tbody>
-                                        </Table>
-                                    </div>
+                                                </thead>
+                                                <tbody>
+                                                    {paginatedPackage.map((item, index) => (
+                                                        <tr key={`pkg-txn-${item.id || index}`} className="border-bottom">
+                                                            <td className="text-center text-muted fw-semibold">
+                                                                {(packagePage - 1) * packagePageSize + index + 1}
+                                                            </td>
+                                                            <td><span className="fw-bold font-monospace text-success">{item.id}</span></td>
+                                                            <td><span className="fw-medium font-monospace">{item.userCode}</span></td>
+                                                            <td>
+                                                                <span className="badge bg-success-subtle text-success fw-bold px-2 py-1">
+                                                                    {item.parkingLotName || 'Gói đỗ xe thành viên'}
+                                                                </span>
+                                                            </td>
+                                                            <td><span className="fw-semibold text-dark">{item.vehicleType}</span></td>
+                                                            <td><span className="badge bg-info-subtle text-info border border-info-subtle px-2 py-1">{item.licensePlate === 'Thành viên gói' ? 'Toàn trường' : item.licensePlate}</span></td>
+                                                            <td className="small text-muted text-nowrap">{formatDate(item.timeIn)}</td>
+                                                            <td><span className="fw-bold text-success text-nowrap fs-7">{formatCurrency(item.price)}</span></td>
+                                                            <td className="small text-muted text-nowrap">{item.paymentMethod}</td>
+                                                            <td>
+                                                                <Badge bg={item.status === 'Đã hủy' ? 'danger-subtle' : 'success-subtle'} className={`${item.status === 'Đã hủy' ? 'text-danger border-danger-subtle' : 'text-success border-success-subtle'} border px-2 py-1`}>
+                                                                    {item.status}
+                                                                </Badge>
+                                                            </td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </Table>
+                                        </div>
+
+                                        {totalPackagePages > 1 && (
+                                            <div className="d-flex justify-content-between align-items-center mt-3 pt-2 flex-wrap gap-2 no-print">
+                                                <div className="small text-muted">
+                                                    Đang xem <span className="fw-bold text-dark">{(packagePage - 1) * packagePageSize + 1} - {Math.min(packagePage * packagePageSize, packageList.length)}</span> trong tổng số <span className="fw-bold text-dark">{packageList.length}</span> gói
+                                                </div>
+                                                <Pagination size="sm" className="mb-0 shadow-xs">
+                                                    <Pagination.First disabled={packagePage === 1} onClick={() => setPackagePage(1)} />
+                                                    <Pagination.Prev disabled={packagePage === 1} onClick={() => setPackagePage(p => Math.max(1, p - 1))} />
+                                                    {[...Array(totalPackagePages)].map((_, i) => (
+                                                        <Pagination.Item key={i + 1} active={i + 1 === packagePage} onClick={() => setPackagePage(i + 1)}>
+                                                            {i + 1}
+                                                        </Pagination.Item>
+                                                    ))}
+                                                    <Pagination.Next disabled={packagePage === totalPackagePages} onClick={() => setPackagePage(p => Math.min(totalPackagePages, p + 1))} />
+                                                    <Pagination.Last disabled={packagePage === totalPackagePages} onClick={() => setPackagePage(totalPackagePages)} />
+                                                </Pagination>
+                                            </div>
+                                        )}
+                                    </>
                                 ) : (
                                     <div className="text-center py-4 text-muted small">Chưa có giao dịch mua gói đỗ xe nào</div>
                                 )}
@@ -480,11 +887,28 @@ const AdminRevenue = () => {
 
                             {/* Table 2: Parking Tickets */}
                             <Card className="border-0 shadow-sm rounded-4 p-4 bg-white">
-                                <div className="d-flex justify-content-between align-items-center mb-3">
+                                <div className="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                                     <h5 className="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
                                         <i className="bi bi-p-square-fill text-primary"></i>
                                         2. Chi Tiết Lượt Xe & Thanh Toán Theo Lượt ({parkingList.length})
                                     </h5>
+
+                                    <div className="d-flex align-items-center gap-2 no-print">
+                                        <div className="position-relative" style={{ width: '260px' }}>
+                                            <i className="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-2.5 text-secondary small"></i>
+                                            <Form.Control
+                                                type="text"
+                                                size="sm"
+                                                placeholder="Tìm biển số, mã GD, mã SV/GV..."
+                                                value={parkingSearch}
+                                                onChange={(e) => {
+                                                    setParkingSearch(e.target.value);
+                                                    setParkingPage(1);
+                                                }}
+                                                className="ps-4 rounded-3 border-light-subtle shadow-xs"
+                                            />
+                                        </div>
+                                    </div>
                                 </div>
 
                                 {loading ? (
@@ -493,56 +917,144 @@ const AdminRevenue = () => {
                                         <span className="ms-2 text-muted">Đang tải lượt xe...</span>
                                     </div>
                                 ) : parkingList.length > 0 ? (
-                                    <div className="table-responsive">
-                                        <Table hover className="modern-table align-middle mb-0">
-                                            <thead className="bg-light">
-                                                <tr>
-                                                    <th>STT</th>
-                                                    <th>Mã Giao Dịch</th>
-                                                    <th>Mã Người Dùng</th>
-                                                    <th>Biển Số Xe</th>
-                                                    <th>Loại Xe</th>
-                                                    <th>Khu Bãi Đỗ</th>
-                                                    <th>Thời Gian Vào</th>
-                                                    <th>Thời Gian Ra</th>
-                                                    <th>Giá Vé</th>
-                                                    <th>Phương Thức</th>
-                                                    <th>Trạng Thái</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                {parkingList.map((item, index) => (
-                                                    <tr key={`p-txn-${index}`}>
-                                                        <td>{index + 1}</td>
-                                                        <td><span className="fw-bold font-monospace text-primary">{item.id}</span></td>
-                                                        <td><span className="fw-medium">{item.userCode}</span></td>
-                                                        <td>
-                                                            <span className="badge bg-dark-subtle text-dark font-monospace px-2 py-1 fs-6">
-                                                                {item.licensePlate}
-                                                            </span>
-                                                        </td>
-                                                        <td>
-                                                            <span className="fw-medium text-dark">
-                                                                {isMotorbike(item.vehicleType) ? 'Xe máy' : (isCar(item.vehicleType) ? 'Ô tô' : item.vehicleType)}
-                                                            </span>
-                                                        </td>
-                                                        <td><span className="badge bg-light text-primary border px-2 py-1">Khu {item.parkingLotName}</span></td>
-                                                        <td className="small text-secondary">{formatDate(item.timeIn)}</td>
-                                                        <td className="small text-secondary">{formatDate(item.timeOut)}</td>
-                                                        <td><span className="fw-bold text-success">{formatCurrency(item.price)}</span></td>
-                                                        <td className="small">{item.paymentMethod}</td>
-                                                        <td>
-                                                            <Badge bg="success-subtle" className="text-success border border-success-subtle px-2 py-1">
-                                                                {item.status}
-                                                            </Badge>
-                                                        </td>
+                                    <>
+                                        <div className="table-responsive rounded-3 border bg-white" style={{ maxHeight: '440px', overflowY: 'auto' }}>
+                                            <Table hover className="align-middle mb-0 small">
+                                                <thead className="bg-light sticky-top shadow-xs" style={{ zIndex: 2 }}>
+                                                    <tr className="text-muted fw-semibold border-bottom">
+                                                        <th className="py-2.5 px-3 text-center" style={{ width: '50px' }}>STT</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Mã Giao Dịch</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Mã Người Dùng</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Biển Số Xe</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Loại Xe</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Khu Bãi Đỗ</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Thời Gian Vào</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Thời Gian Ra</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Giá Vé</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Phương Thức</th>
+                                                        <th className="py-2.5 px-3 text-nowrap">Trạng Thái</th>
                                                     </tr>
-                                                ))}
-                                            </tbody>
-                                        </Table>
-                                    </div>
+                                                </thead>
+                                                <tbody>
+                                                    {paginatedParking.map((item, index) => {
+                                                        const pLot = item.parkingLotName && item.parkingLotName !== 'Unknown' && item.parkingLotName !== 'null'
+                                                            ? (item.parkingLotName.startsWith('Khu') || item.parkingLotName.startsWith('Bãi') ? item.parkingLotName : `Khu ${item.parkingLotName}`)
+                                                            : 'Bãi xe khuôn viên IUH';
+                                                        const plate = formatVNPlate(item.licensePlate);
+
+                                                        return (
+                                                            <tr key={`p-txn-${item.id || index}`} className="border-bottom">
+                                                                <td className="text-center text-muted fw-semibold">
+                                                                    {(parkingPage - 1) * parkingPageSize + index + 1}
+                                                                </td>
+                                                                <td><span className="fw-bold font-monospace text-primary">{item.id}</span></td>
+                                                                <td><span className="fw-medium font-monospace text-dark">{item.userCode}</span></td>
+                                                                <td>
+                                                                    <span className="badge bg-light text-dark font-monospace border px-2.5 py-1.5 fs-7 fw-bold shadow-xs">
+                                                                        {plate}
+                                                                    </span>
+                                                                </td>
+                                                                <td>
+                                                                    <Badge bg={isMotorbike(item.vehicleType) ? 'warning-subtle' : 'info-subtle'} className={isMotorbike(item.vehicleType) ? 'text-warning' : 'text-info'}>
+                                                                        <i className={`bi ${isMotorbike(item.vehicleType) ? 'bi-bicycle' : 'bi-car-front-fill'} me-1`}></i>
+                                                                        {isMotorbike(item.vehicleType) ? 'Xe máy' : (isCar(item.vehicleType) ? 'Ô tô' : item.vehicleType)}
+                                                                    </Badge>
+                                                                </td>
+                                                                <td>
+                                                                    <span className="badge bg-light text-primary border px-2 py-1 text-nowrap">
+                                                                        <i className="bi bi-geo-alt me-1"></i>{pLot}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="small text-muted text-nowrap">{formatDate(item.timeIn)}</td>
+                                                                <td className="small text-muted text-nowrap">{formatDate(item.timeOut)}</td>
+                                                                <td>
+                                                                    <span className="fw-bold text-success text-nowrap fs-7">
+                                                                        {formatCurrency(item.price)}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="small text-muted text-nowrap">{item.paymentMethod}</td>
+                                                                <td>
+                                                                    <Badge bg="success-subtle" className="text-success border border-success-subtle px-2 py-1 text-nowrap">
+                                                                        <i className="bi bi-check-circle-fill me-1"></i>{item.status}
+                                                                    </Badge>
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
+                                                </tbody>
+                                            </Table>
+                                        </div>
+
+                                        {/* Pagination Controls */}
+                                        <div className="d-flex justify-content-between align-items-center mt-3 pt-2 flex-wrap gap-2 no-print">
+                                            <div className="small text-muted">
+                                                Đang xem <span className="fw-bold text-dark">{(parkingPage - 1) * parkingPageSize + 1} - {Math.min(parkingPage * parkingPageSize, parkingList.length)}</span> trong tổng số <span className="fw-bold text-dark">{parkingList.length}</span> lượt xe
+                                            </div>
+                                            <div className="d-flex align-items-center gap-3">
+                                                <div className="d-flex align-items-center gap-1.5 small text-muted">
+                                                    <span>Dòng/trang:</span>
+                                                    <Form.Select 
+                                                        size="sm" 
+                                                        value={parkingPageSize} 
+                                                        onChange={(e) => {
+                                                            setParkingPageSize(Number(e.target.value));
+                                                            setParkingPage(1);
+                                                        }}
+                                                        className="py-0 px-2 rounded-2 border-secondary-subtle"
+                                                        style={{ width: '68px', height: '30px' }}
+                                                    >
+                                                        <option value={10}>10</option>
+                                                        <option value={20}>20</option>
+                                                        <option value={50}>50</option>
+                                                    </Form.Select>
+                                                </div>
+
+                                                {totalParkingPages > 1 && (
+                                                    <Pagination size="sm" className="mb-0 shadow-xs">
+                                                        <Pagination.First 
+                                                            disabled={parkingPage === 1} 
+                                                            onClick={() => setParkingPage(1)} 
+                                                        />
+                                                        <Pagination.Prev 
+                                                            disabled={parkingPage === 1} 
+                                                            onClick={() => setParkingPage(prev => Math.max(1, prev - 1))} 
+                                                        />
+                                                        {[...Array(totalParkingPages)].map((_, idx) => {
+                                                            const pageNum = idx + 1;
+                                                            if (pageNum === 1 || pageNum === totalParkingPages || (pageNum >= parkingPage - 1 && pageNum <= parkingPage + 1)) {
+                                                                return (
+                                                                    <Pagination.Item
+                                                                        key={pageNum}
+                                                                        active={pageNum === parkingPage}
+                                                                        onClick={() => setParkingPage(pageNum)}
+                                                                    >
+                                                                        {pageNum}
+                                                                    </Pagination.Item>
+                                                                );
+                                                            }
+                                                            if (pageNum === parkingPage - 2 || pageNum === parkingPage + 2) {
+                                                                return <Pagination.Ellipsis key={pageNum} disabled />;
+                                                            }
+                                                            return null;
+                                                        })}
+                                                        <Pagination.Next 
+                                                            disabled={parkingPage === totalParkingPages} 
+                                                            onClick={() => setParkingPage(prev => Math.min(totalParkingPages, prev + 1))} 
+                                                        />
+                                                        <Pagination.Last 
+                                                            disabled={parkingPage === totalParkingPages} 
+                                                            onClick={() => setParkingPage(totalParkingPages)} 
+                                                        />
+                                                    </Pagination>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </>
                                 ) : (
-                                    <div className="text-center py-4 text-muted small">Không có lượt xe gửi theo lượt nào</div>
+                                    <div className="text-center py-4 text-muted small">
+                                        <i className="bi bi-inbox fs-2 d-block mb-1 text-secondary"></i>
+                                        {parkingSearch ? 'Không tìm thấy lượt xe nào phù hợp từ khóa tìm kiếm' : 'Không có lượt xe gửi theo lượt nào'}
+                                    </div>
                                 )}
                             </Card>
                         </>

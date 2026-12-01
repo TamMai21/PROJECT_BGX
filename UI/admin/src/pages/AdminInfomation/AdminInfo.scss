@@ -1,0 +1,162 @@
+.admin-info-page {
+    background-color: #f4f6f9;
+    min-height: calc(100vh - 60px);
+
+    .max-width-980 {
+        max-width: 980px;
+    }
+
+    // Profile Hero Card
+    .profile-hero-card {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+        overflow: hidden;
+        position: relative;
+
+        .hero-banner-accent {
+            height: 6px;
+            background: linear-gradient(90deg, #003366 0%, #0d6efd 50%, #00b4d8 100%);
+        }
+
+        .hero-content {
+            background: #ffffff;
+        }
+
+        .avatar-circle {
+            width: 72px;
+            height: 72px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #0d6efd 0%, #003366 100%);
+            color: #ffffff;
+            font-size: 2rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 3px solid #eff6ff;
+        }
+
+        .admin-display-name {
+            letter-spacing: -0.3px;
+            color: #1e293b;
+        }
+
+        .badge-active-status {
+            display: inline-flex;
+            align-items: center;
+            background: #ecfdf5;
+            color: #059669;
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            border-radius: 9999px;
+            border: 1px solid #a7f3d0;
+        }
+
+        .admin-id-pill, .role-pill, .unit-pill {
+            display: inline-flex;
+            align-items: center;
+            background: #f8fafc;
+            padding: 4px 10px;
+            border-radius: 6px;
+            border: 1px solid #e2e8f0;
+            color: #475569;
+            font-size: 0.825rem;
+        }
+
+        .btn-edit-profile {
+            border-radius: 10px;
+            background: linear-gradient(135deg, #0d6efd 0%, #0250c5 100%);
+            border: none;
+            transition: all 0.2s ease;
+
+            &:hover {
+                transform: translateY(-1px);
+                box-shadow: 0 4px 12px rgba(13, 110, 253, 0.25);
+            }
+        }
+    }
+
+    // Detail Section Cards (Clean Description List / Key-Value rows)
+    .profile-section-card {
+        background: #ffffff;
+        border-radius: 16px;
+        border: 1px solid #e2e8f0;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+        display: flex;
+        flex-direction: column;
+
+        .section-card-header {
+            padding: 18px 24px;
+            border-bottom: 1px solid #f1f5f9;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+
+            .header-icon {
+                width: 40px;
+                height: 40px;
+                border-radius: 10px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 1.1rem;
+            }
+        }
+
+        .section-card-body {
+            padding: 8px 24px 20px;
+            flex: 1;
+
+            .detail-item {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 13px 0;
+                border-bottom: 1px solid #f1f5f9;
+                font-size: 0.925rem;
+
+                .item-label {
+                    color: #64748b;
+                    font-weight: 500;
+                    display: flex;
+                    align-items: center;
+                }
+
+                .item-value {
+                    color: #1e293b;
+                    font-weight: 500;
+                    text-align: right;
+                }
+            }
+
+            .code-badge {
+                font-family: monospace;
+                background-color: #f1f5f9;
+                color: #0f172a;
+                font-weight: 700;
+                padding: 3px 8px;
+                border-radius: 6px;
+                border: 1px solid #cbd5e1;
+            }
+
+            .badge-role-admin {
+                display: inline-block;
+                background-color: #eff6ff;
+                color: #1d4ed8;
+                font-weight: 600;
+                padding: 3px 10px;
+                border-radius: 9999px;
+                border: 1px solid #bfdbfe;
+                font-size: 0.85rem;
+            }
+
+            .security-notice-box {
+                background-color: #f8fafc;
+                border: 1px solid #e2e8f0;
+            }
+        }
+    }
+}

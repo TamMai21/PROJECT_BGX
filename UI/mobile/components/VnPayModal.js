@@ -36,8 +36,11 @@ const VnPayModal = ({ visible, orderId, amount, orderInfo, onClose }) => {
         console.log('Request URL:', `${baseURL}?${queryParams.toString()}`);
         axios.get(`${baseURL}?${queryParams.toString()}`, { withCredentials: true })
             .then(res => {
-                const url = res.data?.data?.vnpUrl;
+                let url = res.data?.data?.vnpUrl;
                 if (url) {
+                    if (url.startsWith('http://') && !url.includes('localhost') && !url.includes('127.0.0.1') && !url.includes('192.168.')) {
+                        url = url.replace('http://', 'https://');
+                    }
                     setPaymentUrl(url);
                 } else {
                     setError('Không thể tạo liên kết thanh toán');
@@ -156,6 +159,9 @@ const VnPayModal = ({ visible, orderId, amount, orderInfo, onClose }) => {
                             )}
                             <WebView
                                 source={{ uri: paymentUrl }}
+                                originWhitelist={['*']}
+                                mixedContentMode="always"
+                                allowsInlineMediaPlayback={true}
                                 onMessage={onMessage}
                                 onNavigationStateChange={(navState) => {
                                     const { url } = navState;

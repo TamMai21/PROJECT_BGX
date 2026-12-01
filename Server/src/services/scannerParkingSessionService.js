@@ -1,0 +1,95 @@
+const redis = require("../config/parkingEvidenceRedis");
+
+const ttlSeconds = Math.max(60, Number(process.env.SCANNER_PARKING_SESSION_TTL_SECONDS || 60 * 60 * 24 * 30));
+const segment = (value) => encodeURIComponent(String(value || "unknown"));
+
+const activeKey = (flow, stationCode, vehicleKey) => flow === "auto"
+  ? `bgx:station:${segment(stationCode)}:auto:vehicle:${segment(vehicleKey)}:active`
+  : `bgx:station:${segment(stationCode)}:scan:card:${segment(vehicleKey)}:active`;
+const sessionKey = (flow, stationCode, sessionId) =>
+  `bgx:station:${segment(stationCode)}:${flow}:session:${segment(sessionId)}`;
+
+async function findActiveSession({ flow = "auto", stationCode, vehicleKey }) {
+  const normKey = segment(String(vehicleKey || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase());
+  const keys = flow === "auto"
+    ? [
+      activeKey(flow, stationCode, vehicleKey),
+      `bgx:station:${segment(stationCode)}:vehicle:${segment(vehicleKey)}:active`,
+      `${vehicleKey}-${stationCode}`,
+    ]
+    : [
+      activeKey(flow, stationCode, vehicleKey),
+      activeKey(flow, stationCode, normKey),
+      `result:${vehicleKey}`,
+      `result:${normKey}`
+    ];
+  for (const key of keys) {
+    const value = await (await redis.getParkingEvidenceRedis()).get(key);
+    if (value) return { record: JSON.parse(value) };
+  }
+
+  // Fallback: Tra cứu trong MongoDB HistoryInOut nếu Redis không có hoặc hết hạn
+  try {
+    const { HistoryInOut } = require("../modelsMongo/HistoryInOut");
+    const cleanKey = String(vehicleKey || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    if (cleanKey) {
+      const history = await HistoryInOut.findOne({
+        "detailInOut": {
+          $elemMatch: {
+            "vehicle.plate": new RegExp(cleanKey, "i"),
+            timeOut: null,
+            type: "IN"
+          }
+        }
+      }).lean();
+      if (history && Array.isArray(history.detailInOut)) {
+        const detail = [...history.detailInOut].reverse().find(
+          d => d.type === "IN" && !d.timeOut &&
+          String(d.vehicle?.plate || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() === cleanKey
+        );
+        if (detail) {
+          return {
+            record: {
+              sessionId: detail.ref,
+              ref: detail.ref,
+              licensePlate: detail.vehicle?.plate,
+              plate: detail.vehicle?.plate,
+              stationCode: detail.stationary || stationCode,
+              data: [{ plate: detail.vehicle?.plate, vehicle: { type: detail.vehicle?.type || 'Xe máy' } }],
+              dataVehicleAndPeople: {
+                vehicleInfo: [{ plate: detail.vehicle?.plate, vehicle: { type: detail.vehicle?.type || 'Xe máy' } }],
+                userInfo: { userCode: history.userCode }
+              },
+              status: 'IN_PROGRESS'
+            }
+          };
+        }
+      }
+    }
+  } catch (errMongo) {
+    // ignore
+  }
+
+  return { record: null };
+}
+
+async function saveSession({ flow = "auto", stationCode, vehicleKey, session }) {
+  const client = await redis.getParkingEvidenceRedis();
+  const serialized = JSON.stringify({ ...session, flow, stationCode });
+  await client.set(sessionKey(flow, stationCode, session.sessionId), serialized, { EX: ttlSeconds });
+
+  const isCompleted = ['COMPLETED', 'PROCESSED'].includes(String(session.status || '').toUpperCase());
+  if (isCompleted) {
+    // Khi xe đã ra (COMPLETED): Xóa activeKey để thẻ RFID / biển số xe này sẵn sàng cho lượt VÀO tiếp theo
+    await client.del(activeKey(flow, stationCode, vehicleKey));
+    const normKey = segment(String(vehicleKey || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase());
+    await client.del(activeKey(flow, stationCode, normKey));
+  } else {
+    // Khi xe đang gửi trong bãi (IN_PROGRESS): Lưu activeKey để đối soát khi xe RA
+    await client.set(activeKey(flow, stationCode, vehicleKey), serialized, { EX: ttlSeconds });
+  }
+
+  return { sessionId: session.sessionId, status: session.status || null };
+}
+
+module.exports = { findActiveSession, saveSession };

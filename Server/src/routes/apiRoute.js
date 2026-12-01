@@ -3,6 +3,7 @@ import adminController from "../controller/adminController";
 import userController from "../controller/userController";
 import groupController from "../controller/groupController";
 import roleController from "../controller/roleController";
+import accessPolicyController from "../controller/accessPolicyController";
 import apiController from "../controller/apiController";
 import vehicleController from "../controller/vehicleController";
 import vehicleServices from "../services/vehicleService";
@@ -14,11 +15,18 @@ import {
 import { upload, dynamicUpload } from "../config/multerConfig";
 import employeeController from "../controller/employeeController";
 import chatController from "../controller/chatController";
+import scannerInternalController from "../controller/scannerInternalController";
+const scannerServiceAuth = require("../middleware/scannerServiceAuth");
 const { chatRateLimit, supportRateLimit } = require("../middleware/rateLimit");
 
 const router = express.Router();
 
 const initApiRoutes = (app) => {
+  // Scanner-to-server service endpoints authenticate with a dedicated shared key,
+  // so they intentionally do not use browser JWT or MongoDB role permissions.
+  router.post("/internal/scanner/parking-sessions/lookup", scannerServiceAuth, scannerInternalController.lookupParkingSession);
+  router.put("/internal/scanner/parking-sessions", scannerServiceAuth, scannerInternalController.upsertParkingSession);
+
   router.all("*", checkTokenUserJWT, checkUserPermission);
 
   //apiController
@@ -80,6 +88,8 @@ const initApiRoutes = (app) => {
   router.put("/update-vehicle", vehicleController.updateVehicle);
   router.get("/user/getAllParkingLots", userController.getListParkingLots);
   router.get("/user/getAllTicketUser/", userController.getAllTicketUser);
+  router.get("/user/parkingEvidence/:ref", userController.getParkingEvidence);
+  router.get("/admin/parkingEvidence/:ref", userController.getAdminParkingEvidence);
   router.put("/user/updateUserBalance", userController.updateEwalletUser); // cập nhật số dư ví
   router.put("/user/toggleEwalletSelf", userController.toggleEwalletSelf);
   router.post("/user/transferEwalletUser", userController.transferEwalletUser);
@@ -121,9 +131,18 @@ const initApiRoutes = (app) => {
     "/employee/handleSaveInOutHistory/",
     employeeController.handleSaveInOutHistory
   );
+  router.post(
+    "/employee/findActiveParkingByPlate",
+    employeeController.handleFindActiveParkingByPlate
+  );
+  router.get(
+    "/employee/findActiveParkingByPlate",
+    employeeController.handleFindActiveParkingByPlate
+  );
 
   // Lấy danh sách tất cả vé của khách hàng
   router.get("/employee/getAllTicket", employeeController.handleGetAllTicket);
+  router.get("/employee/parkingEvidence/:ref", employeeController.handleGetParkingEvidence);
 
   router.get(
     "/employee/getAllTicketInArea/",
@@ -159,16 +178,23 @@ const initApiRoutes = (app) => {
   router.get("/admin/user/find/", adminController.findUserByUserCode);
   router.get("/admin/user/getAvatar/:fileName", adminController.getFaceImage);
   router.get("/admin/listparkinglot/read", adminController.getListParkingLots);
+  router.post("/admin/parkinglot/create", adminController.createParkingLot);
+  router.put("/admin/parkinglot/update", adminController.updateParkingLot);
+  router.delete("/admin/parkinglot/delete/:id", adminController.deleteParkingLot);
+  router.get("/admin/parkinglot/vehicles/:code", adminController.getParkingLotVehicles);
   router.get("/admin/revenueStats", adminController.getRevenueStats);
   router.get("/admin/ewallets", adminController.getListEWallets);
   router.post("/admin/ewallet/recharge", adminController.adminRechargeEWallet);
   router.put("/admin/ewallet/status", adminController.updateEWalletStatus);
   router.get("/admin/registered-vehicles", adminController.getListRegisteredVehicles);
+  router.post("/admin/vehicle/create", adminController.createRegisteredVehicle);
   router.put("/admin/vehicle/status", adminController.updateVehicleStatus);
   router.put("/admin/vehicle/update", adminController.updateRegisteredVehicle);
   router.post("/user/package/register", userController.registerUserPackage);
   router.post("/user/package/cancel", userController.cancelUserPackage);
   router.post("/admin/package/cancel", userController.cancelUserPackage);
+  router.post("/admin/package/extend", userController.extendUserPackage);
+  router.post("/admin/package/assign", userController.registerUserPackage);
   router.put("/admin/updateAdminInfo", adminController.updateAdminInfo);
   router.put("/admin/updateUserInfo", adminController.updateUserInfo);
   router.post(
@@ -190,6 +216,15 @@ const initApiRoutes = (app) => {
 
   router.delete("/admin/delete/user/", adminController.deleteUser);
   router.post("/admin/delete/list-user", adminController.deleteListUsers);
+
+  // Access Policies & Roles Management
+  router.get("/admin/access-policies", accessPolicyController.getAllPolicies);
+  router.get("/admin/access-policies/endpoints", accessPolicyController.getAvailableEndpoints);
+  router.post("/admin/access-policies/create", accessPolicyController.createPolicy);
+  router.put("/admin/access-policies/update", accessPolicyController.updatePolicy);
+  router.post("/admin/access-policies/add-permission", accessPolicyController.addPermissionToRole);
+  router.post("/admin/access-policies/remove-permission", accessPolicyController.removePermissionFromRole);
+  router.delete("/admin/access-policies/role/:id", accessPolicyController.deletePolicy);
 
   return app.use("/api/", router);
 };

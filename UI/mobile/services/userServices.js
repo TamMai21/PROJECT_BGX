@@ -208,6 +208,14 @@ const toggleSelfEwalletStatus = (userCode, targetStatus) => {
     }
 };
 
+const getParkingEvidence = (ref) => {
+    try {
+        return axios.get(`/api/user/parkingEvidence/${encodeURIComponent(ref)}`);
+    } catch (error) {
+        console.log('Error at getParkingEvidence in userServices: ', error);
+    }
+};
+
 export {
     loginUser,
     loginEmployee,
@@ -233,4 +241,5 @@ export {
     updateVehicle,
     cancelPackage,
     toggleSelfEwalletStatus,
+    getParkingEvidence,
 }

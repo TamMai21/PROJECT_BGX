@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { toast } from 'react-toastify';
-import { fetchAllUsers, fetchListRegisteredVehicles } from '../../services/adminService';
+import { 
+  fetchAllUsers, 
+  fetchListRegisteredVehicles,
+  adminCancelUserPackage,
+  adminExtendUserPackage,
+  adminAssignUserPackage
+} from '../../services/adminService';
 import './AdminMembershipManage.scss';
 
 // Initial System Packages Configuration
@@ -207,78 +213,72 @@ const AdminMembershipManage = () => {
   });
 
   // Handle Cancel Customer Package
-  const handleConfirmCancel = () => {
+  const handleConfirmCancel = async () => {
     if (!selectedMembership) return;
     if (!cancelReason.trim()) {
       toast.error('Vui lòng nhập lý do hủy gói!');
       return;
     }
 
-    setMemberships((prev) =>
-      prev.map((item) =>
-        item.id === selectedMembership.id
-          ? { ...item, status: 'CANCELLED', packageName: 'Đã hủy gói', cancelReason: cancelReason }
-          : item
-      )
-    );
-
-    toast.warning(`Đã hủy gói của khách hàng ${selectedMembership.userName}!`);
-    setShowCancelModal(false);
-    setCancelReason('');
-    setSelectedMembership(null);
+    try {
+      const res = await adminCancelUserPackage(selectedMembership.userCode, cancelReason);
+      if (res && (res.EC === 1 || res.data?.EC === 1 || res.status === 200)) {
+        toast.warning(`Đã hủy gói của khách hàng ${selectedMembership.userName} thành công!`);
+        setShowCancelModal(false);
+        setCancelReason('');
+        setSelectedMembership(null);
+        await loadRealUsers();
+      } else {
+        toast.error(res?.EM || res?.data?.EM || 'Không thể hủy gói, vui lòng thử lại');
+      }
+    } catch (err) {
+      toast.error('Lỗi khi hủy gói: ' + err.message);
+    }
   };
 
   // Handle Extend Membership Expiry
-  const handleConfirmExtend = () => {
+  const handleConfirmExtend = async () => {
     if (!selectedMembership) return;
 
-    setMemberships((prev) =>
-      prev.map((item) => {
-        if (item.id === selectedMembership.id) {
-          const currentEnd = item.endDate !== '-' ? new Date(item.endDate) : new Date();
-          const newEnd = new Date(currentEnd.getTime() + parseInt(extendDays) * 86400000);
-          return {
-            ...item,
-            endDate: newEnd.toISOString().split('T')[0],
-            status: 'ACTIVE',
-          };
-        }
-        return item;
-      })
-    );
-
-    toast.success(`Đã gia hạn thêm ${extendDays} ngày cho khách hàng ${selectedMembership.userName}!`);
-    setShowExtendModal(false);
-    setSelectedMembership(null);
+    try {
+      const res = await adminExtendUserPackage(selectedMembership.userCode, extendDays);
+      if (res && (res.EC === 1 || res.data?.EC === 1 || res.status === 200)) {
+        toast.success(`Đã gia hạn thêm ${extendDays} ngày cho khách hàng ${selectedMembership.userName}!`);
+        setShowExtendModal(false);
+        setSelectedMembership(null);
+        await loadRealUsers();
+      } else {
+        toast.error(res?.EM || res?.data?.EM || 'Không thể gia hạn gói');
+      }
+    } catch (err) {
+      toast.error('Lỗi khi gia hạn gói: ' + err.message);
+    }
   };
 
   // Handle Assign Package to User
-  const handleConfirmAssignPackage = () => {
+  const handleConfirmAssignPackage = async () => {
     if (!selectedUserForAssign) return;
     const pkg = packagesConfig.find(p => p.id === selectedPackageToAssign) || packagesConfig[0];
     if (!pkg) return;
 
-    const startDate = new Date();
-    const endDate = new Date(startDate.getTime() + pkg.duration * 86400000);
-
-    setMemberships(prev => prev.map(m => {
-      if (m.id === selectedUserForAssign.id) {
-        return {
-          ...m,
-          packageId: pkg.id,
-          packageName: pkg.name,
-          price: pkg.price,
-          startDate: startDate.toISOString().split('T')[0],
-          endDate: endDate.toISOString().split('T')[0],
-          status: 'ACTIVE'
-        };
+    try {
+      const res = await adminAssignUserPackage({
+        userCode: selectedUserForAssign.userCode,
+        packageId: pkg.id,
+        packageName: pkg.name,
+        durationDays: pkg.duration
+      });
+      if (res && (res.EC === 1 || res.data?.EC === 1 || res.status === 200)) {
+        toast.success(`Đã cấp ${pkg.name} cho khách hàng ${selectedUserForAssign.userName}!`);
+        setShowAssignModal(false);
+        setSelectedUserForAssign(null);
+        await loadRealUsers();
+      } else {
+        toast.error(res?.EM || res?.data?.EM || 'Không thể cấp gói dịch vụ');
       }
-      return m;
-    }));
-
-    toast.success(`Đã cấp ${pkg.name} cho khách hàng ${selectedUserForAssign.userName}!`);
-    setShowAssignModal(false);
-    setSelectedUserForAssign(null);
+    } catch (err) {
+      toast.error('Lỗi khi cấp gói: ' + err.message);
+    }
   };
 
   // Handle Add New System Package

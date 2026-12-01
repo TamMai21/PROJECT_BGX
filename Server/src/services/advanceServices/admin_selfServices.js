@@ -34,25 +34,16 @@ const updateAdminInfo = async (data) => {
                 }
             ]
         })
-        //console.log('account detail');
-        let newPassword = hashingPassword(data.adminData.password)
-        if (accountDetail && accountDetail.UserAccount) {
-            await db.UserAccount.update(
-                {
-                    password: newPassword,
-                    userCode: data.adminData.adminCode
-                },
-                { where: { userCode: data.adminData.oldAdminCode } }
-            );
-            //console.log('password updated');
-            await db.User.update(
-                { userCode: data.adminData.adminCode },
-                { where: { userCode: data.adminData.oldAdminCode } }
-            )
-            //console.log('adminCode updated, accountDetail.id: ', accountDetail.userId, data.adminData.oldAdminCode);
+        
+        if (data.adminData.password && data.adminData.password.trim()) {
+            let newPassword = hashingPassword(data.adminData.password)
+            if (accountDetail && accountDetail.UserAccount) {
+                await db.UserAccount.update(
+                    { password: newPassword },
+                    { where: { userCode: data.adminData.oldAdminCode } }
+                );
+            }
         }
-
-        //console.log('data before: ', oldData.toJSON(), 'account detail',accountDetail.toJSON());
 
         let result = await Admin.findOneAndUpdate(
             { adminCode: data.adminData.oldAdminCode },

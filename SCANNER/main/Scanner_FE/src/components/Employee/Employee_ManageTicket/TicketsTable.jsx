@@ -1,239 +1,338 @@
 import React, { useState } from "react";
-import { Table, Button, Badge, Modal, Alert } from "react-bootstrap";
+import { Alert, Button, Modal, Spinner, Table, OverlayTrigger, Tooltip } from "react-bootstrap";
+import { getParkingEvidence } from "../../../services/employeeServices";
 
-const TicketsTable = ({ data, startIndex }) => {
+// Hàm chuẩn hóa và format biển số xe đẹp như biển thực tế
+const formatLicensePlate = (plate) => {
+  if (!plate || plate === "N/A") return "N/A";
+  const clean = String(plate).trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  // Ví dụ: 12B116888 -> 12B1-168.88
+  if (/^[0-9]{2}[A-Z][0-9A-Z]?[0-9]{5}$/.test(clean)) {
+    const head = clean.slice(0, 4);
+    const tail1 = clean.slice(4, 7);
+    const tail2 = clean.slice(7);
+    return `${head}-${tail1}.${tail2}`;
+  }
+  if (/^[0-9]{2}[A-Z][0-9A-Z]?[0-9]{4}$/.test(clean)) {
+    const head = clean.slice(0, 4);
+    const tail = clean.slice(4);
+    return `${head}-${tail}`;
+  }
+  return clean;
+};
+
+// Hàm rút gọn mã ID để không vỡ bảng
+const shortenId = (id) => {
+  if (!id) return "---";
+  const str = String(id);
+  if (str.length <= 12) return str;
+  return `${str.slice(0, 7)}...${str.slice(-6)}`;
+};
+
+const TicketsTable = ({ data }) => {
+  const [evidence, setEvidence] = useState(null);
   const [selectedTicket, setSelectedTicket] = useState(null);
-  const tickets = data || [];
+  const [loadingEvidence, setLoadingEvidence] = useState(false);
+  const [evidenceError, setEvidenceError] = useState("");
+  const [copiedId, setCopiedId] = useState(null);
+
+  const copyToClipboard = (text, id) => {
+    navigator.clipboard?.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 1800);
+  };
+
+  const openEvidence = async (ref, ticketItem = null) => {
+    setSelectedTicket(ticketItem);
+    setLoadingEvidence(true);
+    setEvidenceError("");
+    setEvidence(null);
+    try {
+      const response = await getParkingEvidence(ref);
+      if (response?.EC !== 1) throw new Error(response?.EM || "Chưa có ảnh minh chứng.");
+      setEvidence(response.DT);
+    } catch (error) {
+      const rawMsg = String(error.response?.data?.EM || error.message || error.EM || "");
+      if (rawMsg.includes("Evidence session expired") || rawMsg.includes("expired") || rawMsg.includes("not found") || rawMsg.includes("Chưa có") || rawMsg.includes("404")) {
+        setEvidenceError("Không tìm thấy ảnh minh chứng cho lượt xe này (đây là dữ liệu cũ trước khi cấu hình AWS S3). Các lượt quẹt thẻ mới sẽ tự động lưu ảnh đầy đủ lên AWS S3.");
+      } else {
+        setEvidenceError(rawMsg || "Không tải được ảnh minh chứng.");
+      }
+    } finally {
+      setLoadingEvidence(false);
+    }
+  };
 
   return (
     <>
       <div className="table-responsive">
-        <Table hover className="align-middle mb-0 custom-history-table">
-          <thead className="bg-light">
+        <Table className="custom-history-table align-middle">
+          <thead>
             <tr>
-              <th className="ps-4 text-secondary text-uppercase fw-bold" style={{ fontSize: "0.78rem" }}>STT</th>
-              <th className="text-secondary text-uppercase fw-bold" style={{ fontSize: "0.78rem" }}>Mã thẻ (RFID)</th>
-              <th className="text-secondary text-uppercase fw-bold" style={{ fontSize: "0.78rem" }}>Biển số xe</th>
-              <th className="text-secondary text-uppercase fw-bold" style={{ fontSize: "0.78rem" }}>Chủ xe</th>
-              <th className="text-secondary text-uppercase fw-bold" style={{ fontSize: "0.78rem" }}>Mốc vào</th>
-              <th className="text-secondary text-uppercase fw-bold" style={{ fontSize: "0.78rem" }}>Mốc ra</th>
-              <th className="text-secondary text-uppercase fw-bold text-center" style={{ fontSize: "0.78rem" }}>Đối soát</th>
-              <th className="text-end pe-4 text-secondary text-uppercase fw-bold" style={{ fontSize: "0.78rem" }}>Hành động</th>
+              <th style={{ width: "12%", minWidth: "110px" }}>Mã phiếu</th>
+              <th style={{ width: "16%", minWidth: "140px" }}>Biển số xe</th>
+              <th style={{ width: "20%", minWidth: "165px" }}>Chủ xe & Thẻ RFID</th>
+              <th style={{ width: "12%", minWidth: "120px" }}>Bãi / Trạm</th>
+              <th style={{ width: "15%", minWidth: "150px" }}>Thời gian vào</th>
+              <th style={{ width: "14%", minWidth: "140px" }}>Thời gian ra</th>
+              <th style={{ width: "11%", minWidth: "120px" }} className="text-center">Minh chứng</th>
             </tr>
           </thead>
           <tbody>
-            {tickets.length === 0 ? (
-              <tr>
-                <td colSpan="8" className="text-center py-5 text-muted">
-                  <i className="bi bi-inbox fs-2 d-block mb-2 text-secondary"></i>
-                  Không tìm thấy dữ liệu lượt xe qua làn phù hợp
-                </td>
-              </tr>
-            ) : (
-              tickets.map((ticket, index) => {
-                const isIn = ticket.checkOutTime === "Đang trong bãi";
-                const isWarning = ticket.verificationStatus === "WARNING";
+            {(data && data.length > 0) ? (
+              data.map((ticket, index) => {
+                const isStillInArea = ticket.isInArea || !ticket.checkOutTime || ticket.checkOutTime === "Đang trong bãi";
+                const isGuest = ticket.isGuest || !ticket.userCode || ticket.userCode.includes("GUEST") || ticket.userCode.includes("VANGLAI") || ticket.owner === "Khách vãng lai";
 
                 return (
-                  <tr key={index} className="table-row-hover">
-                    <td className="ps-4 fw-semibold text-muted">{startIndex + index + 1}</td>
+                  <tr key={ticket.id || ticket.ref || index}>
+                    {/* Mã phiếu */}
                     <td>
-                      <span className="badge bg-light text-dark border font-monospace px-2 py-1 shadow-sm">
-                        <i className="bi bi-upc-scan me-1 text-primary"></i>
-                        {ticket.rfidCard || "N/A"}
-                      </span>
+                      <OverlayTrigger
+                        placement="top"
+                        overlay={<Tooltip id={`tooltip-id-${index}`}>Click để sao chép mã đầy đủ: {ticket.id}</Tooltip>}
+                      >
+                        <span
+                          className="ticket-id-chip"
+                          onClick={() => copyToClipboard(ticket.id, ticket.id)}
+                          style={{ cursor: "pointer" }}
+                        >
+                          <i className={`bi ${copiedId === ticket.id ? 'bi-check2 text-success' : 'bi-hash text-muted'} me-1`}></i>
+                          {shortenId(ticket.id)}
+                        </span>
+                      </OverlayTrigger>
                     </td>
+
+                    {/* Biển số xe thiết kế mô phỏng biển số thật */}
                     <td>
-                      <span className="plate-badge me-2">
-                        {ticket.licensePlate}
-                      </span>
+                      <div className="plate-badge-wrapper d-flex flex-column align-items-center gap-1">
+                        <span className="license-plate-badge">
+                          <i className="bi bi-car-front-fill me-1.5 text-secondary" style={{ fontSize: "0.85rem" }}></i>
+                          {formatLicensePlate(ticket.licensePlate)}
+                        </span>
+                        {Boolean(ticket.isManual || ticket.entryMethod === "MANUAL") && (
+                          <span
+                            className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2 py-0.5 rounded-pill fw-bold"
+                            style={{ fontSize: "0.74rem" }}
+                            title="Lượt xe được nhân viên nhập biển số thủ công"
+                          >
+                            <i className="bi bi-pencil-fill me-1"></i>Nhập thủ công
+                          </span>
+                        )}
+                      </div>
                     </td>
+
+                    {/* Chủ xe & Mã thẻ */}
                     <td>
-                      <span className="fw-medium text-dark">{ticket.owner}</span>
-                    </td>
-                    <td>
-                      <span className="text-body small">{ticket.checkInTime}</span>
-                    </td>
-                    <td>
-                      {isIn ? (
-                        <Badge bg="success" className="px-2 py-1 fw-semibold rounded-pill bg-opacity-10 text-success border border-success small">
-                          <i className="bi bi-geo-alt-fill me-1"></i>
-                          Đang trong bãi
-                        </Badge>
+                      {isGuest ? (
+                        <div className="d-flex flex-column align-items-start gap-1">
+                          <span className="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1.5 fw-bold" style={{ fontSize: "0.92rem" }}>
+                            <i className="bi bi-person me-1"></i>Khách vãng lai
+                          </span>
+                          <span className="text-muted font-monospace" style={{ fontSize: "0.88rem" }}>
+                            <i className="bi bi-credit-card me-1"></i>{ticket.rfidCard || "Thẻ vãng lai"}
+                          </span>
+                        </div>
                       ) : (
-                        <span className="text-body small fw-medium">
-                          {ticket.checkOutTime}
+                        <div className="d-flex flex-column gap-1">
+                          <div className="fw-bold text-dark d-flex align-items-center gap-2" style={{ fontSize: "1.05rem" }}>
+                            <span className="badge bg-primary-subtle text-primary rounded-circle p-1 d-inline-flex align-items-center justify-content-center" style={{ width: 22, height: 22 }}>
+                              <i className="bi bi-person-fill" style={{ fontSize: "0.85rem" }}></i>
+                            </span>
+                            <span>{ticket.owner || "Thành viên"}</span>
+                          </div>
+                          <div className="d-flex align-items-center gap-1.5 flex-wrap">
+                            <span className="badge bg-light text-secondary border font-monospace px-2 py-1" style={{ fontSize: "0.85rem" }}>
+                              <i className="bi bi-upc me-1 text-primary"></i>{ticket.rfidCard || ticket.userCode}
+                            </span>
+                            {ticket.packageName && (
+                              <span className="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fw-bold" style={{ fontSize: "0.82rem" }}>
+                                {ticket.packageName}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Bãi / Trạm */}
+                    <td>
+                      <span className="badge bg-light text-dark border px-3 py-2 rounded-pill fw-semibold d-inline-flex align-items-center" style={{ fontSize: "0.92rem" }}>
+                        <i className="bi bi-geo-alt-fill text-danger me-1.5"></i>
+                        {ticket.parkingLot === "9" ? "Trạm 9 (Khu T)" : (ticket.parkingLot || "Bãi chính")}
+                      </span>
+                    </td>
+
+                    {/* Thời gian vào */}
+                    <td>
+                      <div className="d-flex align-items-center gap-2 text-dark fw-bold" style={{ fontSize: "0.96rem" }}>
+                        <i className="bi bi-box-arrow-in-right text-success fs-5"></i>
+                        <span>{ticket.checkInTime}</span>
+                      </div>
+                    </td>
+
+                    {/* Thời gian ra */}
+                    <td>
+                      {isStillInArea ? (
+                        <span className="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill fw-bold d-inline-flex align-items-center gap-2" style={{ fontSize: "0.92rem" }}>
+                          <span className="status-dot-pulse"></span>
+                          Đang trong bãi
+                        </span>
+                      ) : (
+                        <div className="d-flex align-items-center gap-2 text-secondary fw-semibold" style={{ fontSize: "0.96rem" }}>
+                          <i className="bi bi-box-arrow-right text-primary fs-5"></i>
+                          <span>{ticket.checkOutTime}</span>
+                        </div>
+                      )}
+                    </td>
+
+                    {/* Nút Xem ảnh minh chứng */}
+                    <td className="text-center" style={{ whiteSpace: "nowrap" }}>
+                      {ticket.ref ? (
+                        <button
+                          type="button"
+                          className="btn-evidence-action"
+                          onClick={() => openEvidence(ticket.ref, ticket)}
+                          title="Bấm để xem ảnh đối soát vào/ra"
+                        >
+                          <i className="bi bi-images"></i>
+                          <span>Xem ảnh</span>
+                        </button>
+                      ) : (
+                        <span className="badge-no-evidence">
+                          <i className="bi bi-dash-circle"></i>
+                          <span>Chưa có</span>
                         </span>
                       )}
-                    </td>
-                    <td className="text-center">
-                      {isWarning ? (
-                        <Badge
-                          bg="warning"
-                          className="px-2 py-1 fw-semibold rounded-pill bg-opacity-25 text-dark border border-warning d-inline-flex align-items-center gap-1 small"
-                          title={ticket.verificationNote}
-                        >
-                          <i className="bi bi-exclamation-triangle-fill text-warning"></i>
-                          Cảnh báo nghi vấn
-                        </Badge>
-                      ) : (
-                        <Badge
-                          bg="success"
-                          className="px-2 py-1 fw-semibold rounded-pill bg-opacity-10 text-success border border-success d-inline-flex align-items-center gap-1 small"
-                          title={ticket.verificationNote}
-                        >
-                          <i className="bi bi-shield-check text-success"></i>
-                          Thành công
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="text-end pe-4">
-                      <Button
-                        variant={isWarning ? "outline-warning" : "outline-primary"}
-                        size="sm"
-                        className="rounded-pill px-3 fw-semibold py-1 small"
-                        onClick={() => setSelectedTicket(ticket)}
-                      >
-                        <i className={`bi ${isWarning ? "bi-shield-exclamation text-warning" : "bi-eye"} me-1`}></i>
-                        {isWarning ? "Rà soát" : "Chi tiết"}
-                      </Button>
                     </td>
                   </tr>
                 );
               })
+            ) : (
+              <tr>
+                <td colSpan="7" className="text-center py-5 text-muted">
+                  <i className="bi bi-inbox fs-2 d-block mb-2 text-secondary opacity-50"></i>
+                  Chưa có dữ liệu lượt xe nào được ghi nhận
+                </td>
+              </tr>
             )}
           </tbody>
         </Table>
       </div>
 
-      <TicketDetailModal
-        ticket={selectedTicket}
-        onClose={() => setSelectedTicket(null)}
-      />
-    </>
-  );
-};
-
-const TicketDetailModal = ({ ticket, onClose }) => {
-  if (!ticket) return null;
-  const isIn = ticket.checkOutTime === "Đang trong bãi";
-  const isWarning = ticket.verificationStatus === "WARNING";
-
-  return (
-    <Modal show={!!ticket} onHide={onClose} centered size="lg" className="modal-edit">
-      <Modal.Header closeButton className="bg-light">
-        <Modal.Title className="fw-bold fs-5 text-dark d-flex align-items-center gap-2">
-          <i className="bi bi-card-heading text-primary"></i>
-          Chi tiết phiếu xe & Biên bản đối soát qua làn
-        </Modal.Title>
-      </Modal.Header>
-      <Modal.Body className="p-4">
-        {/* Banner Biển số & Mã thẻ */}
-        <div className="row g-3 mb-4">
-          <div className="col-md-6">
-            <div className="p-3 bg-light rounded-3 border text-center h-100 d-flex flex-column justify-content-center">
-              <div className="text-muted small mb-1 fw-bold">BIỂN SỐ XE</div>
-              <div className="fs-3 fw-extrabold text-primary font-monospace tracking-wider">
-                {ticket.licensePlate}
-              </div>
-              <div className="mt-2">
-                {isIn ? (
-                  <Badge bg="success" className="px-3 py-1 fw-semibold rounded-pill bg-opacity-10 text-success border border-success">
-                    Đang trong bãi
-                  </Badge>
-                ) : (
-                  <Badge bg="secondary" className="px-3 py-1 fw-semibold rounded-pill bg-opacity-10 text-secondary border">
-                    Đã ra ngoài
-                  </Badge>
-                )}
-              </div>
+      {/* Modal Minh Chứng Hiện Đại */}
+      <Modal
+        show={loadingEvidence || Boolean(evidence || evidenceError)}
+        onHide={() => { setEvidence(null); setEvidenceError(""); setSelectedTicket(null); }}
+        size="lg"
+        centered
+      >
+        <Modal.Header closeButton className="border-bottom bg-light">
+          <Modal.Title className="fs-5 fw-bold text-dark d-flex align-items-center gap-2">
+            <i className="bi bi-shield-check text-primary"></i>
+            Hình ảnh minh chứng lượt xe qua cổng
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body className="p-4">
+          {loadingEvidence && (
+            <div className="text-center py-5">
+              <Spinner animation="border" variant="primary" />
+              <div className="mt-3 text-secondary fw-semibold">Đang nạp ảnh minh chứng từ AWS S3...</div>
             </div>
-          </div>
-          <div className="col-md-6">
-            <div className="p-3 bg-light rounded-3 border text-center h-100 d-flex flex-column justify-content-center">
-              <div className="text-muted small mb-1 fw-bold">MÃ THẺ RFID QUA LÀN</div>
-              <div className="fs-4 fw-bold text-dark font-monospace">
-                <i className="bi bi-upc-scan text-primary me-2"></i>
-                {ticket.rfidCard || "N/A"}
-              </div>
-              <div className="mt-2 text-muted small">
-                Loại vé: <span className="fw-semibold text-dark">{ticket.packageName || (ticket.owner?.startsWith("GUEST") ? "Khách vãng lai" : "Thuê bao / Thẻ thành viên")}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+          )}
 
-        {/* Trạng thái đối soát chi tiết */}
-        <div className="mb-4">
-          {isWarning ? (
-            <Alert variant="warning" className="border border-warning d-flex align-items-start gap-3 rounded-3 shadow-sm mb-0">
-              <i className="bi bi-exclamation-triangle-fill fs-3 text-warning flex-shrink-0 mt-1"></i>
-              <div>
-                <h6 className="fw-bold mb-1 text-dark">
-                  CẢNH BÁO NGHI VẤN ĐỐI SOÁT QUA LÀN
-                </h6>
-                <p className="mb-1 text-dark small">
-                  {ticket.verificationNote || "Phát hiện chênh lệch giữa nhận diện AI và thẻ xe hoặc mốc thời gian bất thường."}
-                </p>
-                <div className="small text-muted fst-italic">
-                  Khuyến nghị: Nhân viên trực cổng cần đối chiếu camera trước/sau và rà soát thẻ vật lý trước khi cho xe tiếp tục lưu thông.
+          {evidenceError && (
+            <Alert variant="warning" className="border-warning-subtle shadow-sm">
+              <div className="d-flex align-items-start gap-2">
+                <i className="bi bi-exclamation-triangle-fill fs-5 text-warning flex-shrink-0 mt-0.5"></i>
+                <div>
+                  <div className="fw-bold mb-1">Thông báo hệ thống</div>
+                  <div className="small text-secondary">{evidenceError}</div>
                 </div>
               </div>
             </Alert>
-          ) : (
-            <Alert variant="success" className="border border-success d-flex align-items-start gap-3 rounded-3 shadow-sm mb-0 bg-success-subtle">
-              <i className="bi bi-shield-check fs-3 text-success flex-shrink-0 mt-1"></i>
-              <div>
-                <h6 className="fw-bold mb-1 text-success">
-                  ĐỐI SOÁT QUA LÀN HỢP LỆ (THÀNH CÔNG)
-                </h6>
-                <p className="mb-0 text-success-emphasis small">
-                  {ticket.verificationNote || "Mã thẻ RFID và nhận diện biển số trùng khớp 100%. Lượt qua làn an toàn và hợp lệ."}
-                </p>
-              </div>
-            </Alert>
           )}
-        </div>
 
-        {/* Bảng thông tin chi tiết */}
-        <div className="list-group list-group-flush border rounded-3 overflow-hidden">
-          <div className="list-group-item d-flex justify-content-between py-2">
-            <span className="text-muted fw-medium">Chủ xe / Mã sinh viên:</span>
-            <span className="fw-bold text-dark">{ticket.owner}</span>
-          </div>
-          <div className="list-group-item d-flex justify-content-between py-2">
-            <span className="text-muted fw-medium">Bãi đỗ quy định / Trạm trực:</span>
-            <span className="fw-semibold text-dark">{ticket.parkingLot}</span>
-          </div>
-          <div className="list-group-item d-flex justify-content-between py-2">
-            <span className="text-muted fw-medium">Mốc thời gian vào làn (Check-in):</span>
-            <span className="fw-semibold text-dark font-monospace">{ticket.checkInTime}</span>
-          </div>
-          <div className="list-group-item d-flex justify-content-between py-2">
-            <span className="text-muted fw-medium">Mốc thời gian ra làn (Check-out):</span>
-            <span className="fw-semibold text-dark font-monospace">{ticket.checkOutTime}</span>
-          </div>
-          <div className="list-group-item d-flex justify-content-between py-2">
-            <span className="text-muted fw-medium">Phương thức thanh toán:</span>
-            <span className="fw-semibold text-dark">{ticket.paymentMethod || "Ví điện tử"}</span>
-          </div>
-          <div className="list-group-item d-flex justify-content-between py-2">
-            <span className="text-muted fw-medium">Phí dịch vụ:</span>
-            <span className="fw-bold text-primary">
-              {ticket.cost !== undefined ? `${ticket.cost.toLocaleString("vi-VN")} đ` : "4.000 đ"}
-            </span>
-          </div>
-        </div>
-      </Modal.Body>
-      <Modal.Footer className="border-top-0 pt-0 d-flex justify-content-between">
-        <div className="text-muted small">
-          Mã định danh lượt: <code className="text-secondary">{ticket.id}</code>
-        </div>
-        <Button variant="secondary" className="rounded-3 px-4 fw-semibold" onClick={onClose}>
-          Đóng
-        </Button>
-      </Modal.Footer>
-    </Modal>
+          {evidence && (
+            <>
+              {/* Meta bar */}
+              <div className="p-3 bg-light rounded-3 mb-4 border d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                  <div className="small text-secondary">
+                    Mã phiên đối soát: <code className="fw-bold text-dark">{evidence.ref}</code>
+                  </div>
+                  {Boolean(selectedTicket?.isManual || selectedTicket?.entryMethod === "MANUAL") && (
+                    <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 rounded-pill fw-bold" style={{ fontSize: "0.78rem" }}>
+                      <i className="bi bi-pencil-fill me-1"></i>Nhập thủ công
+                    </span>
+                  )}
+                </div>
+                <span className={`badge ${evidence.status === 'OUT' ? 'bg-primary' : 'bg-success'} px-2.5 py-1.5 rounded-pill`}>
+                  {evidence.status === 'OUT' ? 'Đã hoàn tất lượt ra' : 'Đang gửi trong bãi'}
+                </span>
+              </div>
+
+              {/* Grid 2 cột: Lúc vào & Lúc ra */}
+              <div className="row g-4">
+                {[
+                  { title: "Lúc xe vào cổng", data: evidence.in, icon: "bi-box-arrow-in-right text-success" },
+                  { title: "Lúc xe ra cổng", data: evidence.out, icon: "bi-box-arrow-right text-primary" }
+                ].map(({ title, data: sessionImages, icon }) => (
+                  <div className="col-md-6" key={title}>
+                    <div className="modal-evidence-card shadow-sm h-100">
+                      <div className="modal-evidence-header">
+                        <span className="d-flex align-items-center gap-2">
+                          <i className={`bi ${icon}`}></i>
+                          {title}
+                        </span>
+                      </div>
+                      <div className="p-3">
+                        <div className="mb-3">
+                          <div className="small fw-semibold text-secondary mb-1.5 d-flex align-items-center gap-1">
+                            <i className="bi bi-camera"></i> Ảnh biển số xe:
+                          </div>
+                          {sessionImages?.plate ? (
+                            <a href={sessionImages.plate} target="_blank" rel="noreferrer" title="Bấm để mở ảnh gốc">
+                              <img src={sessionImages.plate} alt="Ảnh biển số" className="modal-image-preview border shadow-sm" />
+                            </a>
+                          ) : (
+                            <div className="text-center py-4 bg-light rounded-3 text-muted small border">
+                              <i className="bi bi-image text-secondary opacity-50 d-block fs-4 mb-1"></i>
+                              Không có ảnh biển số
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="small fw-semibold text-secondary mb-1.5 d-flex align-items-center gap-1">
+                            <i className="bi bi-person-bounding-box"></i> Ảnh tài xế / khuôn mặt:
+                          </div>
+                          {sessionImages?.face ? (
+                            <a href={sessionImages.face} target="_blank" rel="noreferrer" title="Bấm để mở ảnh gốc">
+                              <img src={sessionImages.face} alt="Ảnh tài xế" className="modal-image-preview border shadow-sm" />
+                            </a>
+                          ) : (
+                            <div className="text-center py-4 bg-light rounded-3 text-muted small border">
+                              <i className="bi bi-person-x text-secondary opacity-50 d-block fs-4 mb-1"></i>
+                              Không có ảnh khuôn mặt
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </Modal.Body>
+        <Modal.Footer className="bg-light border-top">
+          <Button variant="secondary" size="sm" className="px-3 rounded-pill" onClick={() => { setEvidence(null); setEvidenceError(""); }}>
+            Đóng
+          </Button>
+        </Modal.Footer>
+      </Modal>
+    </>
   );
 };
 

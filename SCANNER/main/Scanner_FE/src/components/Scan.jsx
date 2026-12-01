@@ -49,17 +49,20 @@ const Scan = () => {
   const backStreamRef = useRef(null);
   const frontImages = useRef([]);
   const backImages = useRef([]);
-  const stationaryId = useSelector(state => state.user.stationaryId)
+  const user = useSelector(state => state.user);
+  const stationaryId = user?.stationaryId;
 
   const [devices, setDevices] = useState([]);
   const [selectedDeviceId1, setSelectedDeviceId1] = useState('');
   const [selectedDeviceId2, setSelectedDeviceId2] = useState('');
 
   const [capturedImages, setCapturedImages] = useState([]);
+  const [userDetached, setUserDetached] = useState();
   const [stationaryData, setStationaryData] = useState({});
   const [capacityChange, setCapacityChange] = useState(false);
   const [liveTimeStr, setLiveTimeStr] = useState(new Date().toLocaleTimeString('vi-VN'));
   const [isCarMode, setIsCarMode] = useState(false); // Nút switch Cổng Ô tô (bỏ qua quét mặt)
+  const [isCameraActive, setIsCameraActive] = useState(false); // Trạng thái bật/tắt camera
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -71,17 +74,21 @@ const Scan = () => {
   useEffect(() => {
     const fetchParkingLotData = async () => {
       try {
-        let res = await haandleGetParkingLotInfo(stationaryId);
+        const targetStation = stationaryId || 'T';
+        let res = await haandleGetParkingLotInfo(targetStation);
         console.log('Fetched parking lot data: ', res);
-        setStationaryData(res.DT); // vì backend trả về {EM, EC, DT}
-        // setCapacityChange(!capacityChange);
-
+        const data = res?.DT || res?.data || (res && !res.error ? res : null);
+        if (data && typeof data === 'object') {
+          setStationaryData(data);
+        }
       } catch (error) {
         console.error('Error fetching parking lot data:', error);
       }
-    }
+    };
     fetchParkingLotData();
-  }, [capacityChange]);
+    const interval = setInterval(fetchParkingLotData, 3000);
+    return () => clearInterval(interval);
+  }, [capacityChange, stationaryId]);
 
 
 
@@ -89,6 +96,14 @@ const Scan = () => {
   useEffect(() => {
     async function getDevices() {
       try {
+        // Đảm bảo Python giải phóng camera trước khi Scan.jsx truy cập
+        try {
+          const rawYoloUrl = process.env.REACT_APP_YOLO_SERVER_URL;
+          const yoloUrl = (!rawYoloUrl || rawYoloUrl.startsWith('/') || rawYoloUrl.includes('/cellvany/')) ? '' : rawYoloUrl;
+          await fetch(`${yoloUrl}/api/camera/release`, { method: 'POST' });
+          await new Promise(r => setTimeout(r, 200));
+        } catch (e) {}
+
         // Xin quyền truy cập camera trước
         const stream = await navigator.mediaDevices.getUserMedia({
           video: true,
@@ -127,6 +142,11 @@ const Scan = () => {
       }
     }
     getDevices();
+
+    return () => {
+      stopCameraStream(frontStreamRef, frontCameraRefs);
+      stopCameraStream(backStreamRef, backCameraRefs);
+    };
   }, []);
   const stopCameraStream = (streamRef, videoRefs) => {
     const stream = streamRef.current;
@@ -169,7 +189,7 @@ const Scan = () => {
     let cancelled = false;
     stopCameraStream(frontStreamRef, frontCameraRefs);
 
-    if (selectedDeviceId1 && !isCarMode) {
+    if (isCameraActive && selectedDeviceId1 && !isCarMode) {
       setupStream(selectedDeviceId1, frontCameraRefs, frontStreamRef, () => cancelled);
     }
 
@@ -177,13 +197,13 @@ const Scan = () => {
       cancelled = true;
       stopCameraStream(frontStreamRef, frontCameraRefs);
     };
-  }, [selectedDeviceId1, isCarMode]);
+  }, [selectedDeviceId1, isCarMode, isCameraActive]);
 
   useEffect(() => {
     let cancelled = false;
     stopCameraStream(backStreamRef, backCameraRefs);
 
-    if (selectedDeviceId2) {
+    if (isCameraActive && selectedDeviceId2) {
       setupStream(selectedDeviceId2, backCameraRefs, backStreamRef, () => cancelled);
     }
 
@@ -191,7 +211,7 @@ const Scan = () => {
       cancelled = true;
       stopCameraStream(backStreamRef, backCameraRefs);
     };
-  }, [selectedDeviceId2]);
+  }, [selectedDeviceId2, isCameraActive]);
 
   const startCameras = async () => {
     try {
@@ -213,10 +233,22 @@ const Scan = () => {
       if (dev1 && !isCarMode) {
         await setupStream(dev1, frontCameraRefs, frontStreamRef, () => false);
       }
-      toast.success("Camera đã được khởi động!");
+      setIsCameraActive(true);
+      toast.success("Camera đã được bật!");
     } catch (err) {
       console.error("Lỗi khởi động camera:", err);
       toast.error("Không thể khởi động camera. Vui lòng cấp quyền.");
+    }
+  };
+
+  const handleToggleCamera = async () => {
+    if (isCameraActive) {
+      stopCameraStream(frontStreamRef, frontCameraRefs);
+      stopCameraStream(backStreamRef, backCameraRefs);
+      setIsCameraActive(false);
+      toast.info("Đã tắt camera");
+    } else {
+      await startCameras();
     }
   };
 
@@ -263,8 +295,14 @@ const Scan = () => {
 
     console.log("Ảnh đã chụp:", captured);
     setCapturedImages(captured);
+    setSnapshotFront(frontImgData);
+    setSnapshotBack(backImgData);
     setCardData(cardData);
   };
+
+  // Snapshot preview images state
+  const [snapshotFront, setSnapshotFront] = useState(defaultFacePlaceholder);
+  const [snapshotBack, setSnapshotBack] = useState(defaultPlatePlaceholder);
 
   //RFID
   const [uid, setUid] = useState("");
@@ -272,20 +310,39 @@ const Scan = () => {
   const [logs, setLogs] = useState([]);
 
   const [cardData, setCardData] = useState({});
+  const lastRfidScanRef = useRef({ uid: '', time: 0 });
+  const isGuestPendingRef = useRef(false);
+
+  useEffect(() => {
+    isGuestPendingRef.current = Boolean(userDetached?.isGuest || userDetached?.requireManualConfirm);
+  }, [userDetached]);
 
   useEffect(() => {
     const ws = new WebSocket(getRfidWebSocketUrl());
 
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
+      const now = Date.now();
+
+      // Nếu đang có xe khách vãng lai chờ bảo vệ thu tiền và bấm Duyệt -> Không quẹt đè làm mất form
+      if (isGuestPendingRef.current) {
+        console.log('Đang chờ bảo vệ duyệt xe khách vãng lai, bỏ qua quẹt thẻ đè.');
+        return;
+      }
+
+      // Debounce: Bỏ qua nếu cùng 1 thẻ quẹt dội nhiều lần trong vòng 2 giây
+      if (data.uid === lastRfidScanRef.current.uid && (now - lastRfidScanRef.current.time) < 2000) {
+        console.log('Bỏ qua quẹt thẻ dội liên tiếp (debounce):', data.uid);
+        return;
+      }
+      lastRfidScanRef.current = { uid: data.uid, time: now };
+
       setUid(data.uid);
       setMode(data.mode);
       setLogs((prevLogs) => [...prevLogs, data]);
       console.log('data from card received: ', data);
 
-      // setCardData(data);
-      handleCapture(data)
-      // handleSaveData()
+      handleCapture({ ...data, isRfidSwipe: true });
     };
 
     ws.onclose = () => console.log("WebSocket disconnected");
@@ -294,12 +351,9 @@ const Scan = () => {
     return () => ws.close();
   }, []);
 
-  // thay đổi thẻ và ảnh dc chụp thì gửi đi
+  // Chỉ gửi dữ liệu khi có sự kiện quẹt thẻ RFID thật sự từ WebSocket
   useEffect(() => {
-
-    // console.log('useEFFECT2: ', cardData, capturedImages);
-    if (cardData && capturedImages.length > 0) {
-      // console.log('useEFFECT2: ', cardData, capturedImages);
+    if (cardData?.isRfidSwipe && capturedImages.length > 0) {
       handleSaveData();
     }
   }, [cardData, capturedImages]);
@@ -377,19 +431,25 @@ const Scan = () => {
         toast.error(`${response?.EM || 'Quét thất bại'}`);
         announceVehicleStatus("Xử lý xe thất bại.");
       }
-      await new Promise(resolve => setTimeout(resolve, 3000));
-      setUserDetached(undefined);
-      setCapturedImages([])
-      setCardData({})
-      // frontImages.current = [];
-      // backImages.current = [];
-      frontImages.current.forEach((img) => {
-        if (img) img.src = defaultFacePlaceholder;
-      });
 
-      backImages.current.forEach((img) => {
-        if (img) img.src = defaultPlatePlaceholder;
-      });
+      if (+response?.EC !== 1) {
+        // Tự động clear ảnh và trạng thái sau 3 giây nếu quét thất bại để sẵn sàng thử lại
+        setTimeout(() => {
+          resetScanState();
+        }, 3000);
+      } else {
+        // Quét thành công: Tự động clear ảnh và thông tin sau 2.5s để sẵn sàng cho lượt xe tiếp theo
+        if (cardData?.mode === "OUT" || (!response?.DT?.isGuest && !response?.DT?.requireManualConfirm)) {
+          setTimeout(() => {
+            resetScanState();
+          }, 2500);
+        } else {
+          // Khách vãng lai: giữ thông tin vé để bảo vệ thu tiền và bấm Duyệt cho xe vào
+          setTimeout(() => {
+            setScanStatusAlert(null);
+          }, 20000);
+        }
+      }
 
 
     } else {            //TEST bằng cách bấm
@@ -420,9 +480,8 @@ const Scan = () => {
   }
 
   const handleDeleteData = () => {
-    setCardData({})
-    setCapturedImages([])
-  }
+    resetScanState();
+  };
 
   //ấn ESC clear data
   useEffect(() => {
@@ -443,15 +502,199 @@ const Scan = () => {
   //END RFID
 
   // DATA USER AFTER DETACH
-  const [userDetached, setUserDetached] = useState();
   const [isEditingPlate, setIsEditingPlate] = useState(false);
   const [editedPlate, setEditedPlate] = useState("");
+  const [isSubmittingManual, setIsSubmittingManual] = useState(false);
 
   // Sync editedPlate when userDetached changes
   useEffect(() => {
     const plateFromDetached = userDetached?.dataUser?.vehicleInfo?.[0]?.plate || userDetached?.results?.[0]?.plate || "";
-    setEditedPlate(plateFromDetached);
+    if (plateFromDetached) {
+      setEditedPlate(plateFromDetached);
+    }
   }, [userDetached]);
+
+  // Helper reset toàn bộ ảnh chụp và thông tin xe sau khi hoàn tất lượt xe
+  const resetScanState = () => {
+    setUserDetached(undefined);
+    setCapturedImages([]);
+    setCardData({});
+    setEditedPlate("");
+    setUid("");
+    setMode(""); // Trở về trạng thái chờ, hiển thị ---
+    setScanStatusAlert(null);
+    setIsEditingPlate(false);
+    setSnapshotFront(defaultFacePlaceholder);
+    setSnapshotBack(defaultPlatePlaceholder);
+    frontImages.current.forEach((img) => { if (img) img.src = defaultFacePlaceholder; });
+    backImages.current.forEach((img) => { if (img) img.src = defaultPlatePlaceholder; });
+  };
+
+  // Helper chụp ảnh nhanh từ camera nếu chưa có trong capturedImages
+  const captureCurrentCameraFrames = () => {
+    let backImgData = defaultPlatePlaceholder;
+    if (backCameraRefs[0]?.current) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = backCameraRefs[0].current.videoWidth || 640;
+        canvas.height = backCameraRefs[0].current.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(backCameraRefs[0].current, 0, 0, canvas.width, canvas.height);
+        backImgData = canvas.toDataURL('image/png');
+        if (backImages.current[0]) backImages.current[0].src = backImgData;
+      } catch (e) {
+        console.error("Lỗi chụp Cam Biển số:", e);
+      }
+    }
+
+    let frontImgData = backImgData;
+    if (!isCarMode && frontCameraRefs[0]?.current) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = frontCameraRefs[0].current.videoWidth || 640;
+        canvas.height = frontCameraRefs[0].current.videoHeight || 480;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(frontCameraRefs[0].current, 0, 0, canvas.width, canvas.height);
+        frontImgData = canvas.toDataURL('image/png');
+        if (frontImages.current[0]) frontImages.current[0].src = frontImgData;
+      } catch (e) {
+        console.error("Lỗi chụp Cam Khuôn mặt:", e);
+      }
+    }
+
+    setSnapshotFront(frontImgData);
+    setSnapshotBack(backImgData);
+
+    const timestamp = new Date().toLocaleString();
+    const frames = [
+      { camFront1: frontImgData, timestamp },
+      { camBack1: backImgData, timestamp }
+    ];
+    setCapturedImages(frames);
+    return frames;
+  };
+
+  // Xử lý khi nhân viên nhập biển số thủ công và bấm Xác nhận (VÀO hoặc RA)
+  const handleManualPlateSubmit = async (targetDirection = "IN") => {
+    if (!editedPlate || !editedPlate.trim()) {
+      toast.warning("Vui lòng nhập biển số xe!");
+      return;
+    }
+    const cleanPlate = editedPlate.trim().toUpperCase();
+    setIsSubmittingManual(true);
+    try {
+      // 1. Chụp khung hình từ webcam hiện tại (hoặc dùng ảnh đã chụp khi quẹt thẻ)
+      let frames = capturedImages;
+      if (!frames || frames.length < 2 || !frames[0]?.camFront1) {
+        frames = captureCurrentCameraFrames();
+      }
+
+      // 2. Cập nhật mode theo nút nhân viên chọn (IN hoặc OUT)
+      setMode(targetDirection);
+
+      const currentCard = {
+        uid: uid || "MANUAL_" + Date.now().toString().slice(-6),
+        mode: targetDirection
+      };
+      setCardData(currentCard);
+
+      const formData = new FormData();
+      formData.append("cardData", JSON.stringify(currentCard));
+      formData.append("manualPlate", cleanPlate);
+      formData.append("isManual", "true");
+      formData.append("entryMethod", "MANUAL");
+      formData.append("stationCode", stationaryId || "9");
+      formData.append("isCarMode", isCarMode ? "true" : "false");
+      if (frames[0]?.camFront1) {
+        formData.append("imageFront", base64ToBlob(frames[0].camFront1));
+      }
+      if (frames[1]?.camBack1) {
+        formData.append("imageBack", base64ToBlob(frames[1].camBack1));
+      }
+
+      toast.info(`Đang đối soát xe ${targetDirection === 'IN' ? 'VÀO' : 'RA'} biển số "${cleanPlate}" & tải ảnh lên AWS S3...`);
+      const response = await recognizePlate(formData);
+
+      if (+response?.EC === 1) {
+        setUserDetached(response?.DT);
+        setIsEditingPlate(false);
+        setCapacityChange(prev => !prev);
+        const pStr = response?.DT?.vehicleInfo?.[0]?.plate || response?.DT?.detachedPlate || cleanPlate;
+
+        if (targetDirection === 'OUT') {
+          setScanStatusAlert({
+            type: 'success',
+            title: '🟢 SO KHỚP XE RA THÀNH CÔNG',
+            message: `Xe biển số ${pStr} đã hoàn tất kiểm tra và cho phép ra khỏi bãi!`,
+            plate: pStr
+          });
+          toast.success(`Đã xử lý xe RA thành công!`);
+          announceVehicleStatus("So khớp xe ra thành công. Cho phép xe ra.");
+          // Clear ảnh snapshot và toàn bộ form sau 2.5s để sẵn sàng cho xe tiếp theo
+          setTimeout(() => {
+            resetScanState();
+          }, 2500);
+        } else {
+          // targetDirection === 'IN'
+          if (response?.DT?.isGuest || response?.DT?.requireManualConfirm) {
+            setScanStatusAlert({
+              type: 'warning',
+              title: '🟡 XE KHÁCH VÃNG LAI - CHỜ BẢO VỆ DUYỆT VÀO',
+              message: `Vui lòng THU TIỀN VÉ XE (4.000 VNĐ) và BẤM NÚT [DUYỆT CHO XE VÀO] màu xanh bên dưới để cho xe vào. Biển số xe: ${pStr}`,
+              plate: pStr
+            });
+            toast.warning(`⚠️ Xe Khách vãng lai: Vui lòng thu tiền 4.000đ và bấm nút [DUYỆT CHO XE VÀO]!`);
+            announceVehicleStatus("Xe khách vãng lai. Vui lòng thu tiền và duyệt cho xe vào.");
+            // KHÔNG tự động reset ở đây! Giữ nguyên màn hình và nút Duyệt để bảo vệ bấm sau khi thu tiền
+            return;
+          } else {
+            // Xe thành viên đăng ký
+            setScanStatusAlert({
+              type: 'success',
+              title: '🟢 ĐÃ CHO XE VÀO THÀNH CÔNG (THÀNH VIÊN)',
+              message: `Biển số ${pStr} đã khớp với hồ sơ thành viên. Ảnh minh chứng đã lưu lên AWS S3. Sẵn sàng cho xe vào!`,
+              plate: pStr
+            });
+            toast.success(`Đã cho xe vào thành công! Chủ xe: ${response?.DT?.dataUser?.userInfo?.name || response?.DT?.userInfo?.name || 'Thành viên'}`);
+            announceVehicleStatus("So khớp biển số thành công. Cho phép xe vào.");
+            // Chỉ tự động clear đối với xe thành viên đã tự động hoàn tất
+            setTimeout(() => {
+              resetScanState();
+            }, 2500);
+          }
+        }
+      } else {
+        setScanStatusAlert({
+          type: 'danger',
+          title: `🔴 XỬ LÝ XE ${targetDirection === 'IN' ? 'VÀO' : 'RA'} THẤT BẠI`,
+          message: response?.EM || "Không tìm thấy dữ liệu phù hợp với biển số này!",
+          plate: cleanPlate
+        });
+        toast.error(response?.EM || "Không tìm thấy dữ liệu phù hợp với biển số này!");
+        announceVehicleStatus(`Xử lý xe ${targetDirection === 'IN' ? 'vào' : 'ra'} thất bại.`);
+        // Tự động clear ảnh và trạng thái sau 3 giây khi thất bại
+        setTimeout(() => {
+          resetScanState();
+        }, 3000);
+      }
+    } catch (err) {
+      console.error("Lỗi khi xử lý nhập biển số thủ công:", err);
+      setScanStatusAlert({
+        type: 'danger',
+        title: `🔴 LỖI XỬ LÝ XE ${targetDirection === 'IN' ? 'VÀO' : 'RA'}`,
+        message: err.message,
+        plate: cleanPlate
+      });
+      toast.error("Không thể xử lý biển số thủ công: " + err.message);
+      announceVehicleStatus(`Xử lý xe ${targetDirection === 'IN' ? 'vào' : 'ra'} thất bại.`);
+      // Tự động clear ảnh và trạng thái sau 3 giây khi lỗi
+      setTimeout(() => {
+        resetScanState();
+      }, 3000);
+    } finally {
+      setIsSubmittingManual(false);
+    }
+  };
 
   // Check if plate matches registered user's vehicles list
   const isPlateUnregistered = useMemo(() => {
@@ -477,11 +720,7 @@ const Scan = () => {
     if (targetMode === "OUT" && (userDetached?.dataUser?.type === "OUT" || userDetached?.alreadySaved)) {
       toast.success("✅ Cho xe RA thành công!");
       announceVehicleStatus("Xe ra thành công.");
-      setUserDetached(undefined);
-      setCapturedImages([]);
-      setCardData({});
-      frontImages.current.forEach((img) => { if (img) img.src = defaultFacePlaceholder; });
-      backImages.current.forEach((img) => { if (img) img.src = defaultPlatePlaceholder; });
+      resetScanState();
       return;
     }
     try {
@@ -489,10 +728,11 @@ const Scan = () => {
         userData: {
           userInfo: userDetached?.dataUser?.userInfo || userDetached?.userInfo || { userCode: "GUEST_KHACH_VANGLAI", name: "Khách vãng lai" },
           vehicleInfo: [{ plate: targetPlate, vehicle: { type: "Xe máy" } }],
-          timeIn: targetMode === "IN" ? new Date().toISOString() : (userDetached?.dataUser?.timeIn || new Date().toISOString()),
+          timeIn: targetMode === "IN" ? (userDetached?.dataUser?.timeIn || new Date().toISOString()) : (userDetached?.dataUser?.timeIn || new Date().toISOString()),
           timeOut: targetMode === "OUT" ? new Date().toISOString() : null,
           type: targetMode,
-          stationId: stationaryId || "T"
+          stationId: stationaryId || "T",
+          ref: userDetached?.ref || userDetached?.dataUser?.ref || userDetached?.sessionId || null
         }
       };
       let res = await handleSaveInOutHistory(payload);
@@ -502,20 +742,33 @@ const Scan = () => {
         announceVehicleStatus(targetMode === "IN" ? "Xe vào thành công." : "Xe ra thành công.");
         
         // Reset form sau khi duyệt thành công
-        setUserDetached(undefined);
-        setCapturedImages([]);
-        setCardData({});
-        setScanStatusAlert(null);
-        frontImages.current.forEach((img) => { if (img) img.src = defaultFacePlaceholder; });
-        backImages.current.forEach((img) => { if (img) img.src = defaultPlatePlaceholder; });
+        resetScanState();
       } else {
         toast.error(res?.EM || "Lỗi khi xử lý cho xe vào/ra!");
         announceVehicleStatus("Xử lý xe thất bại.");
+        setScanStatusAlert({
+          type: 'danger',
+          title: '🔴 XỬ LÝ THẤT BẠI',
+          message: res?.EM || "Không thể xử lý cho xe vào/ra!",
+          plate: targetPlate
+        });
+        setTimeout(() => {
+          resetScanState();
+        }, 3000);
       }
     } catch (err) {
       console.error("Lỗi khi duyệt xe thủ công:", err);
       toast.error("Không thể xử lý cho xe vào/ra!");
       announceVehicleStatus("Xử lý xe thất bại.");
+      setScanStatusAlert({
+        type: 'danger',
+        title: '🔴 LỖI HỆ THỐNG',
+        message: err.message,
+        plate: targetPlate
+      });
+      setTimeout(() => {
+        resetScanState();
+      }, 3000);
     }
   };
 
@@ -595,7 +848,7 @@ const Scan = () => {
                           <i className="bi bi-person-badge text-info me-1"></i> Nhân Viên Trực
                         </div>
                         <div className="fw-bold text-white fs-6 text-truncate">
-                          {stationaryData?.parkingLotName || "Nhân viên trạm đỗ"}
+                          {user?.userData?.name || user?.userData?.userName || user?.account?.userCode || "Nhân viên trạm đỗ"}
                         </div>
                       </div>
                     </div>
@@ -740,23 +993,36 @@ const Scan = () => {
                   <div className="bg-light p-2 rounded-3 border">
                     <div className="d-flex align-items-center justify-content-between mb-2">
                       <small className="fw-bold text-secondary">CAMERA BIỂN SỐ XE</small>
-                      <span className="badge bg-danger rounded-circle p-1 animate-pulse"></span>
+                      <span className={`badge ${isCameraActive ? 'bg-danger animate-pulse' : 'bg-secondary'} rounded-circle p-1`}></span>
                     </div>
                     <div className="row g-2">
-                      <div className="col-6">
+                      <div className="col-6 position-relative">
+                        {!isCameraActive && (
+                          <div
+                            className="bg-dark rounded-3 w-100 d-flex flex-column align-items-center justify-content-center text-white-50 shadow-sm"
+                            style={{ height: isCarMode ? "180px" : "140px" }}
+                          >
+                            <i className="bi bi-camera-video-off fs-4 mb-1 text-secondary"></i>
+                            <span style={{ fontSize: "0.75rem" }}>Camera đang tắt</span>
+                          </div>
+                        )}
                         <video
                           ref={backCameraRefs[0]}
                           autoPlay
                           muted
                           playsInline
                           className="bg-dark rounded-3 w-100 shadow-sm"
-                          style={{ height: isCarMode ? "180px" : "140px", objectFit: "cover" }}
+                          style={{
+                            height: isCarMode ? "180px" : "140px",
+                            objectFit: "cover",
+                            display: isCameraActive ? "block" : "none"
+                          }}
                         />
                       </div>
                       <div className="col-6">
                         <img
                           ref={(el) => (backImages.current[0] = el)}
-                          src={defaultPlatePlaceholder}
+                          src={snapshotBack || defaultPlatePlaceholder}
                           alt="Plate"
                           className="rounded-3 w-100 border shadow-sm"
                           style={{ height: isCarMode ? "180px" : "140px", objectFit: "cover" }}
@@ -772,23 +1038,36 @@ const Scan = () => {
                     <div className="bg-light p-2 rounded-3 border">
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <small className="fw-bold text-secondary">CAMERA KHUÔN MẶT</small>
-                        <span className="badge bg-success rounded-circle p-1 animate-pulse"></span>
+                        <span className={`badge ${isCameraActive ? 'bg-success animate-pulse' : 'bg-secondary'} rounded-circle p-1`}></span>
                       </div>
                       <div className="row g-2">
-                        <div className="col-6">
+                        <div className="col-6 position-relative">
+                          {!isCameraActive && (
+                            <div
+                              className="bg-dark rounded-3 w-100 d-flex flex-column align-items-center justify-content-center text-white-50 shadow-sm"
+                              style={{ height: "140px" }}
+                            >
+                              <i className="bi bi-camera-video-off fs-4 mb-1 text-secondary"></i>
+                              <span style={{ fontSize: "0.75rem" }}>Camera đang tắt</span>
+                            </div>
+                          )}
                           <video
                             ref={frontCameraRefs[0]}
                             autoPlay
                             muted
                             playsInline
                             className="bg-dark rounded-3 w-100 shadow-sm"
-                            style={{ height: "140px", objectFit: "cover" }}
+                            style={{
+                              height: "140px",
+                              objectFit: "cover",
+                              display: isCameraActive ? "block" : "none"
+                            }}
                           />
                         </div>
                         <div className="col-6">
                           <img
                             ref={(el) => (frontImages.current[0] = el)}
-                            src={defaultFacePlaceholder}
+                            src={snapshotFront || defaultFacePlaceholder}
                             alt="Face"
                             className="rounded-3 w-100 border shadow-sm"
                             style={{ height: "140px", objectFit: "cover" }}
@@ -835,11 +1114,13 @@ const Scan = () => {
                 )}
 
                 <button
-                  onClick={startCameras}
-                  className="btn btn-primary btn-sm fw-bold px-3 shadow-sm d-flex align-items-center gap-1"
-                  title="Khởi động hoặc làm mới luồng camera"
+                  type="button"
+                  onClick={handleToggleCamera}
+                  className={`btn ${isCameraActive ? 'btn-danger' : 'btn-primary'} btn-sm fw-bold px-3 shadow-sm d-flex align-items-center gap-1.5`}
+                  title={isCameraActive ? "Bấm để tắt camera" : "Bấm để bật camera"}
                 >
-                  <i className="bi bi-camera-video-fill"></i> KHỞI ĐỘNG CAMERA
+                  <i className={`bi ${isCameraActive ? 'bi-camera-video-off-fill' : 'bi-camera-video-fill'}`}></i>
+                  {isCameraActive ? "TẮT CAMERA" : "BẬT CAMERA"}
                 </button>
               </div>
             </div>
@@ -847,58 +1128,53 @@ const Scan = () => {
 
 
 
-          {/* 3. Single Smart Action Button */}
-          <div className="mb-4">
-            {(() => {
-              const isGuestPending = Boolean(userDetached?.isGuest || userDetached?.requireManualConfirm);
-              const isActionActive = isGuestPending || isPlateUnregistered || Boolean(userDetached) || (editedPlate && editedPlate.trim() !== "");
-              const currentMode = cardData?.mode === "OUT" ? "OUT" : "IN";
+          {/* 3. Action Button: Chỉ hiển thị khi cần nhân viên can thiệp (Xe khách vãng lai VÀO cần thu tiền, hoặc xe RA có cảnh báo nghi vấn) */}
+          {(() => {
+            const isGuestPending = Boolean(userDetached?.isGuest || userDetached?.requireManualConfirm);
+            const currentMode = cardData?.mode === "OUT" ? "OUT" : "IN";
 
-              if (!isActionActive) {
-                return (
+            // Khách vãng lai VÀO: Bắt buộc nhân viên thu tiền mặt/QR rồi bấm duyệt
+            if (isGuestPending && currentMode === "IN") {
+              return (
+                <div className="mb-4">
                   <button
                     type="button"
-                    className="btn btn-secondary fw-bold w-100 py-3 shadow-sm d-flex align-items-center justify-content-center gap-2 opacity-50"
-                    disabled
-                    style={{ cursor: "not-allowed", fontSize: "16px", borderRadius: "12px" }}
+                    className="btn btn-success fw-bold w-100 py-3 shadow-lg d-flex align-items-center justify-content-center gap-2 text-uppercase border-3"
+                    style={{
+                      fontSize: "17px",
+                      borderRadius: "12px",
+                      boxShadow: "0 0 20px rgba(25, 135, 84, 0.7)"
+                    }}
+                    onClick={() => handleManualApprove("IN")}
                   >
-                    <i className="bi bi-lock-fill fs-5"></i>
-                    CHO XE VÀO / RA (TẮT - CHỜ QUẸT THẺ)
+                    <i className="bi bi-cash-coin fs-4"></i>
+                    🟢 DUYỆT CHO XE VÀO (ĐÃ THU TIỀN MẶT / QR)
                   </button>
-                );
-              }
+                </div>
+              );
+            }
 
-              if (currentMode === "OUT") {
-                return (
+            // Trường hợp xe RA có cảnh báo nghi vấn lệch biển số cần bảo vệ xác nhận cưỡng chế
+            if (isPlateUnregistered && currentMode === "OUT") {
+              return (
+                <div className="mb-4">
                   <button
                     type="button"
-                    className="btn btn-danger fw-bold w-100 py-3 shadow-lg d-flex align-items-center justify-content-center gap-2 text-uppercase"
+                    className="btn btn-warning fw-bold w-100 py-3 shadow-lg d-flex align-items-center justify-content-center gap-2 text-uppercase text-dark"
                     style={{ fontSize: "17px", borderRadius: "12px" }}
                     onClick={() => handleManualApprove("OUT")}
                   >
-                    <i className="bi bi-box-arrow-right fs-4"></i>
-                    XÁC NHẬN CHO XE RA
+                    <i className="bi bi-exclamation-triangle-fill fs-4 text-danger"></i>
+                    XÁC NHẬN CHO XE RA (CƯỠNG CHẾ)
                   </button>
-                );
-              }
-
-              return (
-                <button
-                  type="button"
-                  className="btn btn-success fw-bold w-100 py-3 shadow-lg d-flex align-items-center justify-content-center gap-2 text-uppercase border-3"
-                  style={{
-                    fontSize: "17px",
-                    borderRadius: "12px",
-                    boxShadow: isGuestPending ? "0 0 20px rgba(25, 135, 84, 0.8)" : undefined
-                  }}
-                  onClick={() => handleManualApprove("IN")}
-                >
-                  <i className="bi bi-box-arrow-in-right fs-4"></i>
-                  {isGuestPending ? "🟢 DUYỆT CHO XE VÀO (ĐÃ THU TIỀN MẶT / QR)" : "XÁC NHẬN CHO XE VÀO"}
-                </button>
+                </div>
               );
-            })()}
-          </div>
+            }
+
+            // Tất cả trường hợp còn lại (Khách thành viên tự động, Khách vãng lai RA tự động, hoặc Chờ quẹt thẻ):
+            // Hoàn toàn không cần nút bấm, hệ thống chạy tự động 100%!
+            return null;
+          })()}
 
           {/* 4. RFID Reader Live Status Card */}
           <div className="card border-0 shadow-sm rounded-4">
@@ -917,10 +1193,18 @@ const Scan = () => {
                   <span className="fs-5 fw-bold text-dark font-monospace">{uid || "---"}</span>
                 </div>
                 <div className="col-6">
-                  <small className="text-muted d-block text-uppercase fw-semibold mb-1">Chế độ (Mode)</small>
-                  <span className={`fs-5 fw-bold ${mode === 'IN' ? 'text-success' : mode === 'OUT' ? 'text-danger' : 'text-secondary'}`}>
-                    {mode ? (mode === 'IN' ? '🟢 VÀO (IN)' : '🔴 RA (OUT)') : "---"}
-                  </span>
+                  <small className="text-muted d-block text-uppercase fw-semibold mb-1">Chế độ làn RFID</small>
+                  {mode ? (
+                    <span
+                      className={`badge ${mode === 'OUT' ? 'bg-danger text-white' : 'bg-success text-white'} px-3 py-2 rounded-pill fw-bold fs-6 shadow-sm d-inline-flex align-items-center gap-1.5`}
+                      title="Chế độ tự động xác định từ đầu đọc thẻ RFID hoặc khi bấm nút"
+                    >
+                      <i className={`bi ${mode === 'OUT' ? 'bi-box-arrow-right' : 'bi-box-arrow-in-right'}`}></i>
+                      {mode === 'OUT' ? 'LÀN XE RA (OUT)' : 'LÀN XE VÀO (IN)'}
+                    </span>
+                  ) : (
+                    <span className="fs-5 fw-bold text-muted font-monospace">---</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -941,26 +1225,110 @@ const Scan = () => {
               <div className="row g-3">
                 {/* Biển số xe */}
                 <div className="col-12">
-                  <div className="p-3 bg-light rounded-3 border text-center">
-                    <small className="text-muted fw-bold d-block mb-1 text-uppercase">Biển số xe nhận diện</small>
-                    <div className="d-flex align-items-center justify-content-center gap-2">
-                      <input
-                        className="form-control form-control-lg border-0 bg-transparent text-center fw-bold fs-3 letter-spacing-1 text-primary py-0"
-                        type="text"
-                        value={editedPlate}
-                        placeholder="--- CHỜ QUẸT THẺ ---"
-                        onChange={(e) => setEditedPlate(e.target.value.toUpperCase())}
-                        disabled={!isEditingPlate}
-                      />
-                      <button
-                        type="button"
-                        className={`btn ${isEditingPlate ? "btn-success" : "btn-outline-primary"} btn-sm rounded-circle p-2`}
-                        title={isEditingPlate ? "Khóa/Lưu biển số" : "Chỉnh sửa biển số"}
-                        onClick={() => setIsEditingPlate(!isEditingPlate)}
-                      >
-                        <i className={`bi ${isEditingPlate ? "bi-check-lg" : "bi-pencil-fill"}`}></i>
-                      </button>
+                  <div className={`p-3 rounded-3 border text-center transition ${isEditingPlate ? "border-primary bg-white shadow-sm" : "bg-light"}`}>
+                    <div className="d-flex justify-content-between align-items-center mb-1">
+                      <small className="text-muted fw-bold text-uppercase">Biển số xe nhận diện</small>
+                      {!isEditingPlate ? (
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 fw-semibold d-inline-flex align-items-center gap-1"
+                          style={{ fontSize: "0.78rem" }}
+                          title="Bấm để nhập biển số xe bằng tay"
+                          onClick={() => setIsEditingPlate(true)}
+                        >
+                          <i className="bi bi-pencil-fill"></i> Nhập thủ công
+                        </button>
+                      ) : (
+                        <span className="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-0.5 rounded-pill" style={{ fontSize: "0.75rem" }}>
+                          Chế độ nhập tay
+                        </span>
+                      )}
                     </div>
+
+                    {!isEditingPlate ? (
+                      <div className="d-flex align-items-center justify-content-center py-1">
+                        <span
+                          className="text-center fw-bold fs-2 letter-spacing-1 text-primary cursor-pointer"
+                          style={{ cursor: "pointer" }}
+                          title="Bấm để nhập biển số xe bằng tay"
+                          onClick={() => setIsEditingPlate(true)}
+                        >
+                          {editedPlate || "--- CHỜ QUẸT THẺ ---"}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="py-2">
+                        <div className="input-group mb-2">
+                          <input
+                            autoFocus
+                            className="form-control form-control-lg text-center fw-bold fs-3 text-primary border-primary shadow-sm"
+                            type="text"
+                            value={editedPlate}
+                            placeholder="VD: 12B1-16888"
+                            onChange={(e) => setEditedPlate(e.target.value.toUpperCase())}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleManualPlateSubmit("IN");
+                              if (e.key === 'Escape') setIsEditingPlate(false);
+                            }}
+                            disabled={isSubmittingManual}
+                          />
+                        </div>
+                        <div className="d-flex align-items-center justify-content-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            className="btn btn-success btn-sm px-3 py-2 fw-bold rounded-pill d-inline-flex align-items-center gap-1.5 shadow-sm"
+                            onClick={() => handleManualPlateSubmit("IN")}
+                            disabled={isSubmittingManual || !editedPlate.trim()}
+                            title="So khớp biển số và xác nhận cho xe VÀO"
+                          >
+                            {isSubmittingManual && mode === "IN" ? (
+                              <>
+                                <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                <span>Đang xử lý vào...</span>
+                              </>
+                            ) : (
+                              <>
+                                <i className="bi bi-box-arrow-in-right fs-6"></i>
+                                <span>Xác nhận XE VÀO</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger btn-sm px-3 py-2 fw-bold rounded-pill d-inline-flex align-items-center gap-1.5 shadow-sm"
+                            onClick={() => handleManualPlateSubmit("OUT")}
+                            disabled={isSubmittingManual || !editedPlate.trim()}
+                            title="So khớp biển số, khuôn mặt và xác nhận cho xe RA"
+                          >
+                            {isSubmittingManual && mode === "OUT" ? (
+                              <>
+                                <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                <span>Đang xử lý ra...</span>
+                              </>
+                            ) : (
+                              <>
+                                <i className="bi bi-box-arrow-right fs-6"></i>
+                                <span>Xác nhận XE RA</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline-secondary btn-sm px-3 py-2 rounded-pill"
+                            onClick={() => {
+                              setIsEditingPlate(false);
+                              resetScanState();
+                            }}
+                            disabled={isSubmittingManual}
+                          >
+                            <i className="bi bi-x-lg"></i> Hủy
+                          </button>
+                        </div>
+                        <small className="text-muted d-block mt-2" style={{ fontSize: "0.78rem" }}>
+                          💡 Nhập biển số rồi chọn <b>[Xác nhận XE VÀO]</b> hoặc <b>[Xác nhận XE RA]</b>
+                        </small>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -969,7 +1337,7 @@ const Scan = () => {
                   <div className="p-2 bg-light rounded-3 border">
                     <small className="text-muted d-block small">HỌ VÀ TÊN</small>
                     <strong className="text-dark">
-                      {userDetached ? (userDetached?.dataUser?.userInfo?.name || "Khách vãng lai") : "---"}
+                      {userDetached ? (userDetached?.dataUser?.userInfo?.name || userDetached?.userInfo?.name || "Khách vãng lai") : "---"}
                     </strong>
                   </div>
                 </div>
@@ -979,7 +1347,9 @@ const Scan = () => {
                   <div className="p-2 bg-light rounded-3 border">
                     <small className="text-muted d-block small">LOẠI XE</small>
                     <strong className="text-dark">
-                      {userDetached ? (userDetached?.dataUser?.vehicleInfo?.[0]?.vehicle?.type || "Xe máy") : "---"}
+                      {userDetached?.vehicleInfo?.[0]?.vehicleDetails?.modelCode
+                        ? `${userDetached.vehicleInfo[0].vehicleDetails.brand || ''} ${userDetached.vehicleInfo[0].vehicleDetails.modelCode}`
+                        : (userDetached?.dataUser?.vehicleInfo?.[0]?.vehicle?.type || userDetached?.vehicleInfo?.[0]?.vehicle?.type || (userDetached ? "Xe máy" : "---"))}
                     </strong>
                   </div>
                 </div>
@@ -989,7 +1359,7 @@ const Scan = () => {
                   <div className="p-2 bg-light rounded-3 border">
                     <small className="text-muted d-block small">SỐ ĐIỆN THOẠI</small>
                     <strong className="text-dark">
-                      {userDetached?.dataUser?.userInfo?.phoneNumber || "---"}
+                      {userDetached?.dataUser?.userInfo?.phoneNumber || userDetached?.userInfo?.phoneNumber || "---"}
                     </strong>
                   </div>
                 </div>
@@ -999,7 +1369,7 @@ const Scan = () => {
                   <div className="p-2 bg-light rounded-3 border">
                     <small className="text-muted d-block small">EMAIL</small>
                     <strong className="text-dark text-truncate d-block">
-                      {userDetached?.dataUser?.userInfo?.email || "---"}
+                      {userDetached?.dataUser?.userInfo?.email || userDetached?.userInfo?.email || "---"}
                     </strong>
                   </div>
                 </div>
@@ -1087,20 +1457,20 @@ const Scan = () => {
                 <div className="col-4">
                   <div className="p-2 bg-light rounded-3">
                     <small className="text-muted d-block">Tên bãi</small>
-                    <strong className="text-dark">{stationaryData?.parkingLotName || "T"}</strong>
+                    <strong className="text-dark">{stationaryData?.description || stationaryData?.name || (stationaryData?.parkingLotName ? `Bãi ${stationaryData.parkingLotName}` : "T")}</strong>
                   </div>
                 </div>
                 <div className="col-4">
                   <div className="p-2 bg-light rounded-3">
                     <small className="text-muted d-block">Chỗ trống</small>
-                    <strong className="text-primary fs-5">{stationaryData?.capacity ?? "---"}</strong>
+                    <strong className="text-primary fs-5">{stationaryData?.availableSlots ?? stationaryData?.capacity ?? "---"}</strong>
                   </div>
                 </div>
                 <div className="col-4">
                   <div className="p-2 bg-light rounded-3">
                     <small className="text-muted d-block">Trạng thái</small>
-                    <strong className={`badge ${stationaryData?.capacity > 0 ? 'bg-success' : 'bg-danger'}`}>
-                      {stationaryData ? (stationaryData.capacity <= 0 ? "Đầy chỗ" : "Còn chỗ") : "---"}
+                    <strong className={`badge ${stationaryData?.capacity == null ? 'bg-secondary' : ((stationaryData?.availableSlots ?? stationaryData?.capacity ?? 0) > 0 ? 'bg-success' : 'bg-danger')}`}>
+                      {stationaryData?.capacity == null ? "---" : ((stationaryData?.availableSlots ?? stationaryData?.capacity ?? 0) <= 0 ? "Đầy chỗ" : "Còn chỗ")}
                     </strong>
                   </div>
                 </div>

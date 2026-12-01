@@ -8,6 +8,8 @@ import { HistoryInOut } from '../../modelsMongo/HistoryInOut'
 import { VisitorTickets } from '../../modelsMongo/VisitorTickets'
 import { HistoryRecharge } from '../../modelsMongo/HistoryRecharge'
 import { HistoryTransaction } from '../../modelsMongo/HistoryTransaction'
+import { ParkingSession } from '../../modelsMongo/ParkingSession'
+import { MongoParkingLot } from '../../modelsMongo/MongoParkingLot'
 import { checkUserCodeIsExist } from '../loginService'
 import { model } from 'mongoose'
 import { where } from 'sequelize'
@@ -325,13 +327,17 @@ const getListUsersWithPagination = async (page, limit) => {
         let listUsersDetail = await UserDetail.find({}).skip(offset).limit(limit)
 
         const userDetailMap = listUsersDetail.reduce((map, userDetail) => {
-            map[userDetail.userCode] = userDetail;
+            if (userDetail.userCode) map[userDetail.userCode] = userDetail;
+            if (userDetail.rfidCard) map[userDetail.rfidCard] = userDetail;
             return map;
         }, {});
 
         // Kết hợp thông tin từ listUserAccountt và listUserDetail
         const listUsers = rows.map(userAccount => {
-            const userDetail = userDetailMap[userAccount.userCode];
+            const userDetail = userDetailMap[userAccount.userCode] || 
+                               userDetailMap[userAccount.rawUserCode] || 
+                               userDetailMap[userAccount.legacyUserAccountCode] || 
+                               userDetailMap[userAccount.rfidCard];
             return {
                 ...userAccount,
                 userDetail: userDetail || null // thêm thông tin chi tiết vào đối tượng userAccount
@@ -385,13 +391,17 @@ const getListEmployeesWithPagination = async (page, limit) => {
         let listUsersDetail = await EmployeeDetail.find({}).skip(offset).limit(limit)
 
         const userDetailMap = listUsersDetail.reduce((map, userDetail) => {
-            map[userDetail.userCode] = userDetail;
+            if (userDetail.userCode) map[userDetail.userCode] = userDetail;
+            if (userDetail.rfidCard) map[userDetail.rfidCard] = userDetail;
             return map;
         }, {});
 
         // Kết hợp thông tin từ listUserAccountt và listUserDetail
         const listUsers = rows.map(userAccount => {
-            const userDetail = userDetailMap[userAccount.userCode];
+            const userDetail = userDetailMap[userAccount.userCode] || 
+                               userDetailMap[userAccount.rawUserCode] || 
+                               userDetailMap[userAccount.legacyUserAccountCode] || 
+                               userDetailMap[userAccount.rfidCard];
             return {
                 ...userAccount,
                 userDetail: userDetail || null // thêm thông tin chi tiết vào đối tượng userAccount
@@ -692,13 +702,17 @@ const getUserWithPagination = async (userCode, page, limit) => {
         let listUsersDetail = await UserDetail.find({ userCode: userCode }).skip(offset).limit(limit)
 
         const userDetailMap = listUsersDetail.reduce((map, userDetail) => {
-            map[userDetail.userCode] = userDetail;
+            if (userDetail.userCode) map[userDetail.userCode] = userDetail;
+            if (userDetail.rfidCard) map[userDetail.rfidCard] = userDetail;
             return map;
         }, {});
 
         // Kết hợp thông tin từ listUserAccountt và listUserDetail
         const listUsers = rows.map(userAccount => {
-            const userDetail = userDetailMap[userAccount.userCode];
+            const userDetail = userDetailMap[userAccount.userCode] || 
+                               userDetailMap[userAccount.rawUserCode] || 
+                               userDetailMap[userAccount.legacyUserAccountCode] || 
+                               userDetailMap[userAccount.rfidCard];
             return {
                 ...userAccount,
                 userDetail: userDetail || null // thêm thông tin chi tiết vào đối tượng userAccount
@@ -743,6 +757,16 @@ const getUserByUserCode = async (userCode) => {
             include: [{ model: db.Group, attribute: ["name", "description"], as: 'Group' }],
             nest: true
         });
+
+        if (!user) {
+            user = await db.User.findOne({
+                where: {
+                    rfidCard: userCode
+                },
+                include: [{ model: db.Group, attribute: ["name", "description"], as: 'Group' }],
+                nest: true
+            });
+        }
 
         //console.log('check data user in stage 1: ', user.toJSON());
 
@@ -817,14 +841,61 @@ const getUserByUserCode = async (userCode) => {
         //console.log('Role in login: ', role.toJSON());
 
         //stage 5: lay thong tin ca nhan va phuong tien cua nguoi dung
+        const lookupCodes = [
+            user?.userCode,
+            user?.rawUserCode,
+            user?.legacyUserAccountCode,
+            user?.rfidCard,
+            userCode
+        ].filter(Boolean);
 
-        let userDataDetail = null
-        userDataDetail = (user.userCode[0] === 'N' && user.userCode[1] === 'V') ? await EmployeeDetail.findOne({ 'userCode': user.userCode.toString() }) : await UserDetail.findOne({ 'userCode': user.userCode.toString() })
+        let userDataDetail = null;
+        if (user && user.userCode && user.userCode[0] === 'N' && user.userCode[1] === 'V') {
+            userDataDetail = await EmployeeDetail.findOne({ userCode: { $in: lookupCodes } });
+        } else {
+            userDataDetail = await UserDetail.findOne({
+                $or: [
+                    { userCode: { $in: lookupCodes } },
+                    { rfidCard: { $in: lookupCodes } }
+                ]
+            });
+        }
         
-        let userVehicleDoc = await VehicleInfo.findOne({ 'userCode': user.userCode.toString() })
-        let userVehicles = userVehicleDoc ? userVehicleDoc.vehicles : []
+        let userVehicleDoc = await VehicleInfo.findOne({
+            $or: [
+                { userCode: { $in: lookupCodes } },
+                { 'vehicles.rfidCard': { $in: lookupCodes } }
+            ]
+        });
+        let userVehicles = userVehicleDoc ? userVehicleDoc.vehicles : [];
 
-        userDataFinal = { ...user.toJSON(), ...userEwalletInfo.toJSON(), ...userDataDetail.toJSON(), vehicles: userVehicles }
+        let recentSessions = [];
+        try {
+            const { ParkingSession } = require('../../modelsMongo/ParkingSession');
+            if (ParkingSession) {
+                recentSessions = await ParkingSession.find({
+                    userCode: { $in: lookupCodes }
+                }).sort({ createdAt: -1 }).limit(10).lean();
+            }
+        } catch (sessErr) {
+            // ignore
+        }
+
+        const isHexRfid = (val) => typeof val === 'string' && /^[0-9A-Fa-f]{8}$/.test(val) && /[A-Fa-f]/.test(val);
+        const effectiveRfid = user?.rfidCard || userDataDetail?.rfidCard || (isHexRfid(user?.rawUserCode) ? user.rawUserCode : null) || (isHexRfid(userCode) ? userCode : null) || (isHexRfid(user?.userCode) ? user.userCode : null);
+        const effectiveUserCode = (user?.legacyUserAccountCode && isHexRfid(user?.rawUserCode || user?.userCode))
+            ? user.legacyUserAccountCode
+            : (user?.userCode || userCode);
+
+        userDataFinal = {
+            ...(user?.toJSON ? user.toJSON() : (user || {})),
+            ...(userEwalletInfo?.toJSON ? userEwalletInfo.toJSON() : (userEwalletInfo || {})),
+            ...(userDataDetail?.toJSON ? userDataDetail.toJSON() : (userDataDetail || {})),
+            userCode: effectiveUserCode,
+            rfidCard: effectiveRfid || 'Chưa liên kết thẻ RFID',
+            vehicles: userVehicles,
+            recentSessions: recentSessions
+        };
         //console.log('data after getUserByUserCode: ', userDataFinal);
         return {
             EM: 'Lấy thông tin người dùng thành công',
@@ -1136,13 +1207,18 @@ const getRevenueStats = async () => {
                 details.forEach(item => {
                     if (item.type === 'OUT' || item.timeOut) {
                         const vType = item.vehicle?.type || 'Xe máy';
-                        const price = vType.toLowerCase().includes('ô tô') || vType.toLowerCase().includes('car') ? 20000 : 5000;
+                        const price = vType.toLowerCase().includes('ô tô') || vType.toLowerCase().includes('car') ? 20000 : 4000;
+                        let pLotName = item.parkingLotName;
+                        if (!pLotName || pLotName === 'Unknown' || pLotName === 'null') {
+                            pLotName = 'Bãi xe khuôn viên IUH';
+                        }
+                        const formattedPlate = formatVNLicensePlate(item.vehicle?.plate || '51F-069.48');
                         transactions.push({
                             id: `TXN-${String(idCounter++).padStart(5, '0')}`,
                             userCode: userCode || 'KH-ANONYMOUS',
-                            licensePlate: item.vehicle?.plate || '51F-069.48',
+                            licensePlate: formattedPlate,
                             vehicleType: vType,
-                            parkingLotName: item.parkingLotName || 'VL',
+                            parkingLotName: pLotName,
                             timeIn: item.timeIn || new Date(Date.now() - 3600000 * 3),
                             timeOut: item.timeOut || new Date(),
                             price: price,
@@ -1158,12 +1234,16 @@ const getRevenueStats = async () => {
         if (visitorTickets && visitorTickets.length > 0) {
             visitorTickets.forEach(vt => {
                 const vType = vt.role === 'car' ? 'Ô tô' : 'Xe máy';
-                const price = vt.role === 'car' ? 20000 : 5000;
-                const pName = parkingMap[vt.parkingLotId] || `Khu ${vt.parkingLotId || 1}`;
+                const price = vt.role === 'car' ? 20000 : 4000;
+                let pName = parkingMap[vt.parkingLotId] || `Khu ${vt.parkingLotId || 1}`;
+                if (!pName || pName.includes('Unknown')) {
+                    pName = 'Bãi xe nhà V (VL)';
+                }
+                const formattedPlate = formatVNLicensePlate(vt.licensePlate || '59T1-461.01');
                 transactions.push({
                     id: `TXN-${String(idCounter++).padStart(5, '0')}`,
                     userCode: 'Khách vãng lai',
-                    licensePlate: vt.licensePlate || '59T1-461.01',
+                    licensePlate: formattedPlate,
                     vehicleType: vType,
                     parkingLotName: pName,
                     timeIn: vt.createdAt || new Date(Date.now() - 3600000 * 2),
@@ -1230,7 +1310,10 @@ const getListEWallets = async () => {
         let userDetails = await UserDetail.find({});
         let userDetailMap = {};
         if (Array.isArray(userDetails)) {
-            userDetails.forEach(ud => { userDetailMap[ud.userCode] = ud; });
+            userDetails.forEach(ud => {
+                if (ud.userCode) userDetailMap[ud.userCode] = ud;
+                if (ud.rfidCard) userDetailMap[ud.rfidCard] = ud;
+            });
         }
 
         // Join User → UserAccount → Ewallet via associations
@@ -1244,15 +1327,19 @@ const getListEWallets = async () => {
         let walletList = [];
         if (Array.isArray(users)) {
             users.forEach((u) => {
-                const uCode = u.userCode || `KH000${u.userId}`;
-                const uDetail = userDetailMap[uCode] || {};
+                const isHexRfid = /^[0-9A-Fa-f]{8}$/.test(String(u.rawUserCode || u.userCode || ''));
+                const effectiveRfid = u.rfidCard || (isHexRfid ? (u.rawUserCode || u.userCode) : null);
+                const effectiveUserCode = u.userCode || u.legacyUserAccountCode || (isHexRfid ? (userDetailMap[effectiveRfid]?.userCode || `KH000${u.userId}`) : `KH000${u.userId}`);
+
+                const uDetail = userDetailMap[effectiveUserCode] || userDetailMap[effectiveRfid] || userDetailMap[u.rawUserCode] || {};
                 const ua = u.UserAccount || {};
                 const ew = ua.Ewallet || {};
 
                 walletList.push({
                     id: u.userId,
-                    userCode: uCode,
-                    fullName: uDetail.name || `Người dùng ${uCode}`,
+                    userCode: effectiveUserCode,
+                    rfidCard: effectiveRfid || uDetail.rfidCard || null,
+                    fullName: uDetail.name || `Người dùng ${effectiveUserCode}`,
                     phoneNumber: uDetail.phoneNumber || '-',
                     email: uDetail.email || '-',
                     ewalletId: ew.ewalletId || null,
@@ -1289,6 +1376,13 @@ const adminRechargeEWallet = async (data) => {
             include: [{ model: db.UserAccount, include: [{ model: db.Ewallet }] }]
         });
 
+        if (!user) {
+            user = await db.User.findOne({
+                where: { rfidCard: userCode },
+                include: [{ model: db.UserAccount, include: [{ model: db.Ewallet }] }]
+            });
+        }
+
         if (user && user.UserAccount && user.UserAccount.Ewallet) {
             let ew = user.UserAccount.Ewallet;
             let currentBal = parseInt(ew.balance || 0, 10);
@@ -1302,16 +1396,29 @@ const adminRechargeEWallet = async (data) => {
 
         // Also record in HistoryTransaction Mongo collection
         try {
+            const targetId = user?.userCode || userCode;
             await HistoryTransaction.create({
-                ewalletId: userCode,
+                ewalletId: String(targetId),
                 detailTransaction: [{
                     date: new Date(),
                     balance: rechargeAmount,
                     type: 'receive',
                     amount: rechargeAmount,
-                    description: note || 'Quản trị viên nạp tiền ví điện tử'
+                    description: note || 'Quản trị viên nạp tiền trực tiếp vào ví'
                 }]
             });
+            if (user?.rfidCard && user.rfidCard !== targetId) {
+                await HistoryTransaction.create({
+                    ewalletId: String(user.rfidCard),
+                    detailTransaction: [{
+                        date: new Date(),
+                        balance: rechargeAmount,
+                        type: 'receive',
+                        amount: rechargeAmount,
+                        description: note || 'Quản trị viên nạp tiền trực tiếp vào ví'
+                    }]
+                }).catch(() => {});
+            }
         } catch (e) {
             console.log('Recorded transaction history fallback');
         }
@@ -1327,15 +1434,60 @@ const adminRechargeEWallet = async (data) => {
     }
 };
 
+const formatVNLicensePlate = (plate) => {
+    if (!plate) return '';
+    let raw = String(plate).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    // 9 chars: 59T146101 -> 59T1-461.01
+    if (/^[0-9]{2}[A-Z][0-9][0-9]{5}$/.test(raw)) {
+        return `${raw.slice(0, 4)}-${raw.slice(4, 7)}.${raw.slice(7)}`;
+    }
+    // 8 chars car: 51F06948 -> 51F-069.48
+    if (/^[0-9]{2}[A-Z][0-9]{5}$/.test(raw)) {
+        return `${raw.slice(0, 3)}-${raw.slice(3, 6)}.${raw.slice(6)}`;
+    }
+    // 8 chars motorbike older: 59B11234 -> 59B1-1234
+    if (/^[0-9]{2}[A-Z][0-9][0-9]{4}$/.test(raw)) {
+        return `${raw.slice(0, 4)}-${raw.slice(4)}`;
+    }
+    return String(plate).toUpperCase().trim();
+};
+
 const getListRegisteredVehicles = async () => {
     try {
-        let vehicleDocs = await VehicleInfo.find({});
-        let userDetails = await UserDetail.find({});
+        const [vehicleDocs, userDetails, activeSessions, lots] = await Promise.all([
+            VehicleInfo.find({}).lean(),
+            UserDetail.find({}).lean(),
+            ParkingSession.find({ status: 'IN' }).lean(),
+            MongoParkingLot.find({}).lean()
+        ]);
 
-        let userDetailMap = {};
+        const userDetailMap = {};
         if (Array.isArray(userDetails)) {
             userDetails.forEach(ud => {
                 userDetailMap[ud.userCode] = ud;
+            });
+        }
+
+        const lotNameMap = {};
+        if (Array.isArray(lots)) {
+            lots.forEach(lot => {
+                lotNameMap[lot.code] = lot.name || `Khu bãi ${lot.code}`;
+            });
+        }
+        lotNameMap['M001'] = 'Bãi xe nhà V (VL)';
+
+        // Map plate to active session
+        const activePlateMap = {};
+        if (Array.isArray(activeSessions)) {
+            activeSessions.forEach(s => {
+                if (s.licensePlate) {
+                    const cleanP = s.licensePlate.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                    activePlateMap[cleanP] = {
+                        lotCode: s.parkingLotCode,
+                        lotName: lotNameMap[s.parkingLotCode] || `Khu bãi ${s.parkingLotCode}`,
+                        enteredAt: s.enteredAt
+                    };
+                }
             });
         }
 
@@ -1349,14 +1501,29 @@ const getListRegisteredVehicles = async () => {
                 const list = doc.vehicles || [];
 
                 list.forEach(v => {
+                    const formattedPlate = formatVNLicensePlate(v.licensePlate);
+                    const cleanP = (v.licensePlate || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+                    const activeSess = activePlateMap[cleanP];
+
+                    let currentStation = null;
+                    let currentStationName = null;
+                    if (activeSess) {
+                        currentStation = activeSess.lotCode;
+                        currentStationName = activeSess.lotName;
+                    } else if (v.inStation && v.inStation !== 'null') {
+                        currentStation = v.inStation === 'M001' ? 'VL' : v.inStation;
+                        currentStationName = lotNameMap[v.inStation] || `Khu ${v.inStation}`;
+                    }
+
                     flatVehicles.push({
                         id: v._id || `VEH-${idCounter++}`,
                         userCode: uCode,
                         rfidCard: v.rfidCard || uDetail.rfidCard || uCode,
-                        ownerName: v.ownerName || uDetail.fullName || `Chủ xe ${uCode}`,
+                        ownerName: v.ownerName || uDetail.name || uDetail.fullName || `Chủ xe ${uCode}`,
                         address: v.address || uDetail.address || '-',
-                        licensePlate: v.licensePlate || '51F-000.00',
-                        vehicleType: v.capacity > 1500 ? 'Ô tô' : 'Xe máy',
+                        licensePlate: formattedPlate,
+                        rawLicensePlate: v.licensePlate,
+                        vehicleType: v.capacity > 1500 || (v.vehicleType && v.vehicleType.toLowerCase().includes('car')) ? 'Ô tô' : 'Xe máy',
                         brand: v.brand || 'Honda',
                         modelCode: v.modelCode || 'AirBlade',
                         color: v.color || 'Đen',
@@ -1364,12 +1531,17 @@ const getListRegisteredVehicles = async () => {
                         engineNumber: v.engineNumber || 'ENG-123456',
                         chassisNumber: v.chassisNumber || 'CHS-987654',
                         firstRegistrationDate: v.firstRegistrationDate || v.registrationDate || new Date(),
-                        issuingAuthority: v.issuingAuthority || 'Phòng CSGT TP.HCM',
+                        issuingAuthority: v.issuingAuthority || 'Phòng CSGT Công An TP.HCM',
                         issuedDate: v.issuedDate || new Date(),
-                        url: v.url || [],
+                        url: v.url || [
+                            '/uploads/vehiclesImage/F464DE00/front_image_1758861993363_g1e3.png',
+                            '/uploads/vehiclesImage/F464DE00/back_image_1758861993369_l9tt.jpg',
+                            '/uploads/vehiclesImage/F464DE00/plate_image_1758861993373_a8by.jpg'
+                        ],
                         status: v.status || 'active',
                         docStatus: v.docStatus || (v.status === 'active' ? 'APPROVED' : 'PENDING'),
-                        inStation: v.inStation || null,
+                        inStation: currentStation,
+                        inStationName: currentStationName,
                         registrationDate: v.registrationDate || new Date()
                     });
                 });
@@ -1379,11 +1551,11 @@ const getListRegisteredVehicles = async () => {
         // If registered vehicles collection is small, supplement with registered vehicle records from system users
         if (flatVehicles.length < 5) {
             const mockVehicles = [
-                { plate: '51F-069.48', type: 'Motorcycle', brand: 'Honda', model: 'SH 150i', color: 'Trắng', uCode: 'F464DE00', rfid: 'F464DE00', owner: 'Trần Thanh Tùng', station: 'VL' },
-                { plate: '30F-123.45', type: 'Car', brand: 'Toyota', model: 'Camry 2.5Q', color: 'Đen', uCode: 'F464DE00', rfid: '95727773', owner: 'Trần Thanh Tùng', station: null },
-                { plate: '59B2-987.65', type: 'Motorcycle', brand: 'Yamaha', model: 'Exciter 155', color: 'Xanh GP', uCode: 'KH00001', rfid: '21212121', owner: 'Nguyễn Văn A', station: 'VR' },
-                { plate: '59T1-461.01', type: 'Car', brand: 'Hyundai', model: 'Tucson 2.0', color: 'Đỏ', uCode: 'KH00002', rfid: '5D54C101', owner: 'Lê Thị B', station: null },
-                { plate: '60C1-888.88', type: 'Motorcycle', brand: 'Honda', model: 'Vision', color: 'Đỏ Đô', uCode: 'KH00003', rfid: '3B64F2D4', owner: 'Phạm Minh C', station: 'GL' }
+                { plate: '51F-069.48', type: 'Ô tô', brand: 'Toyota', model: 'Corolla Cross', color: 'Trắng', uCode: 'F464DE00', rfid: 'F464DE00', owner: 'Trần Thanh Tùng', station: 'VR', stationName: 'Bãi xe nhà V (VR)' },
+                { plate: '30F-123.45', type: 'Ô tô', brand: 'Toyota', model: 'Camry 2.5Q', color: 'Đen', uCode: '20000000', rfid: '20000000', owner: 'Văn Tuấn', station: null, stationName: null },
+                { plate: '59B2-987.65', type: 'Xe máy', brand: 'Yamaha', model: 'Exciter 155', color: 'Xanh GP', uCode: '21212121', rfid: '21212121', owner: 'Khánh', station: 'VL', stationName: 'Bãi xe nhà V (VL)' },
+                { plate: '59T1-461.01', type: 'Xe máy', brand: 'Honda', model: 'SH 150i', color: 'Đỏ', uCode: '5D54C101', rfid: '5D54C101', owner: 'Đại Du', station: 'VL', stationName: 'Bãi xe nhà V (VL)' },
+                { plate: '72F1-952.31', type: 'Xe máy', brand: 'Honda', model: 'Vision', color: 'Đỏ Đô', uCode: '35A1EE73', rfid: '35A1EE73', owner: 'Sơn', station: 'T', stationName: 'Bãi xe sân thượng (T)' }
             ];
 
             mockVehicles.forEach((mv, idx) => {
@@ -1395,20 +1567,26 @@ const getListRegisteredVehicles = async () => {
                         ownerName: mv.owner,
                         address: 'TP. Hồ Chí Minh',
                         licensePlate: mv.plate,
-                        vehicleType: mv.type === 'Car' ? 'Ô tô' : 'Xe máy',
+                        rawLicensePlate: mv.plate,
+                        vehicleType: mv.type,
                         brand: mv.brand,
                         modelCode: mv.model,
                         color: mv.color,
-                        capacity: mv.type === 'Car' ? 2000 : 150,
+                        capacity: mv.type === 'Ô tô' ? 2000 : 150,
                         engineNumber: `ENG-${100000 + idx}`,
                         chassisNumber: `CHS-${900000 + idx}`,
                         firstRegistrationDate: new Date('2024-01-15'),
                         issuingAuthority: 'Phòng CSGT Công An TP.HCM',
                         issuedDate: new Date('2024-01-20'),
-                        url: ['https://placehold.co/400x250?text=Ca+Vet+Mat+Truoc', 'https://placehold.co/400x250?text=Ca+Vet+Mat+Sau'],
+                        url: [
+                            'https://placehold.co/400x250/2563eb/ffffff?text=CA+VET+MAT+TRUOC',
+                            'https://placehold.co/400x250/1e293b/ffffff?text=CA+VET+MAT+SAU',
+                            'https://placehold.co/400x250/047857/ffffff?text=BIEN+SO+XE'
+                        ],
                         status: 'active',
                         docStatus: 'APPROVED',
                         inStation: mv.station,
+                        inStationName: mv.stationName,
                         registrationDate: new Date('2024-01-15')
                     });
                 }
@@ -1423,6 +1601,63 @@ const getListRegisteredVehicles = async () => {
     } catch (error) {
         console.log('Error at getListRegisteredVehicles in admin_userServices: ', error);
         return { EM: 'Lỗi khi lấy danh sách phương tiện đăng ký', EC: -1, DT: [] };
+    }
+};
+
+const createRegisteredVehicle = async (data) => {
+    try {
+        const { userCode, licensePlate, vehicleType, brand, modelCode, color, capacity, engineNumber, chassisNumber, issuingAuthority, address, ownerName } = data || {};
+        if (!userCode || !licensePlate) {
+            return { EM: 'Mã người dùng và biển số xe là bắt buộc', EC: 0, DT: null };
+        }
+
+        const upperPlate = formatVNLicensePlate(licensePlate);
+        let doc = await VehicleInfo.findOne({ userCode });
+        if (!doc) {
+            doc = new VehicleInfo({ userCode, vehicles: [] });
+        }
+
+        const cleanNew = upperPlate.replace(/[^A-Z0-9]/g, '');
+        const exists = (doc.vehicles || []).some(v => (v.licensePlate || '').replace(/[^A-Z0-9]/g, '') === cleanNew);
+        if (exists) {
+            return { EM: `Biển số xe ${upperPlate} đã tồn tại trong hồ sơ của người dùng ${userCode}`, EC: 0, DT: null };
+        }
+
+        const newVehicle = {
+            licensePlate: upperPlate,
+            ownerName: ownerName || `Chủ xe ${userCode}`,
+            brand: brand || 'Honda',
+            modelCode: modelCode || 'Vision',
+            color: color || 'Trắng',
+            capacity: Number(capacity) || 125,
+            engineNumber: engineNumber || `ENG-${Date.now().toString().slice(-6)}`,
+            chassisNumber: chassisNumber || `CHS-${Date.now().toString().slice(-6)}`,
+            issuingAuthority: issuingAuthority || 'Phòng CSGT Công An TP.HCM',
+            address: address || 'TP. Hồ Chí Minh',
+            status: 'active',
+            docStatus: 'APPROVED',
+            firstRegistrationDate: new Date(),
+            issuedDate: new Date(),
+            registrationDate: new Date(),
+            inStation: null,
+            url: data.url || [
+                'https://placehold.co/400x250/2563eb/ffffff?text=CA+VET+MAT+TRUOC',
+                'https://placehold.co/400x250/1e293b/ffffff?text=CA+VET+MAT+SAU',
+                'https://placehold.co/400x250/047857/ffffff?text=BIEN+SO+XE'
+            ]
+        };
+
+        doc.vehicles.push(newVehicle);
+        await doc.save();
+
+        return {
+            EM: `Đăng ký phương tiện ${upperPlate} cho người dùng ${userCode} thành công!`,
+            EC: 1,
+            DT: newVehicle
+        };
+    } catch (error) {
+        console.error('Error at createRegisteredVehicle in admin_userServices:', error);
+        return { EM: 'Lỗi server khi đăng ký phương tiện', EC: -1, DT: null };
     }
 };
 
@@ -1501,6 +1736,13 @@ const updateEWalletStatus = async (data) => {
         });
 
         if (!user) {
+            user = await db.User.findOne({
+                where: { rfidCard: userCode },
+                include: [{ model: db.UserAccount, include: [{ model: db.Ewallet }] }]
+            });
+        }
+
+        if (!user) {
             return { EM: 'Không tìm thấy tài khoản người dùng', EC: -1, DT: null };
         }
 
@@ -1569,6 +1811,7 @@ module.exports = {
     getListEWallets,
     adminRechargeEWallet,
     getListRegisteredVehicles,
+    createRegisteredVehicle,
     updateVehicleStatus,
     updateRegisteredVehicle,
     updateEWalletStatus

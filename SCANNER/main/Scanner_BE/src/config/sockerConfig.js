@@ -2,13 +2,28 @@ const { SerialPort } = require("serialport");
 const { ReadlineParser } = require("@serialport/parser-readline");
 const WebSocket = require("ws");
 const { addLog } = require("../services/RFIDServices");
-const redis = require("./connecRedis");
+const recentRfidByClient = new Map();
 
 let wss = null;
 
 let lastUID = "";
 let lastMode = "";
 let lastTime = 0;
+
+const getLatestRfidData = (req) => {
+    const candidates = [
+        String(req.headers["x-forwarded-for"] || "").split(",")[0].trim(),
+        String(req.socket?.remoteAddress || "").trim(),
+        String(req.ip || "").trim(),
+    ].filter(Boolean);
+    const now = Date.now();
+    for (const clientIp of candidates) {
+        const cached = recentRfidByClient.get(clientIp);
+        if (cached && now - cached.timestamp <= 30000) return cached.data;
+        if (cached) recentRfidByClient.delete(clientIp);
+    }
+    return null;
+};
 
 const publishRfidData = async (rawData) => {
     try {
@@ -72,12 +87,9 @@ const publishRfidData = async (rawData) => {
             if (client.readyState === WebSocket.OPEN) {
                 try {
                     const clientIp = client._socket.remoteAddress;
-                    const key = `rfid:${clientIp}`;
-                    if (redis && typeof redis.set === 'function') {
-                        await redis.set(key, JSON.stringify({ uid, mode }), 'EX', 30);
-                    }
-                } catch (rErr) {
-                    console.warn("⚠️ Không lưu được vào Redis tạm:", rErr.message);
+                    recentRfidByClient.set(clientIp, { data: { uid, mode }, timestamp: Date.now() });
+                } catch (cacheError) {
+                    console.warn("⚠️ Không lưu được RFID tạm trong bộ nhớ:", cacheError.message);
                 }
                 client.send(JSON.stringify({ uid, mode }));
             }
@@ -117,4 +129,4 @@ const startRfidSocket = (httpServer) => {
     return wss;
 };
 
-module.exports = { startRfidSocket, publishRfidData };
+module.exports = { startRfidSocket, publishRfidData, getLatestRfidData };

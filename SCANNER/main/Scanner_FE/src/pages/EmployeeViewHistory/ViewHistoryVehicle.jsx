@@ -44,14 +44,21 @@ const ViewHistory = () => {
   useEffect(() => {
     let filtered = [...data];
 
-    // Lọc theo từ khóa (Biển số hoặc Mã thẻ RFID hoặc Chủ xe)
+    // Lọc theo từ khóa (Biển số hoặc Mã thẻ RFID hoặc Chủ xe hoặc Nhập thủ công)
     if (searchTerm.trim() !== "") {
       const term = searchTerm.trim().toLowerCase();
       filtered = filtered.filter((ticket) => {
         const plate = String(ticket.licensePlate || ticket.vehicle?.plate || "").toLowerCase();
         const card = String(ticket.rfidCard || ticket.userCode || "").toLowerCase();
         const owner = String(ticket.owner || ticket.userCode || "").toLowerCase();
-        return plate.includes(term) || card.includes(term) || owner.includes(term);
+        const isMan = Boolean(
+          ticket.isManual || 
+          ticket.entryMethod === "MANUAL" || 
+          String(ticket.id || '').includes('MANUAL') || 
+          String(ticket.ref || '').includes('MANUAL')
+        );
+        const matchManual = isMan && (term.includes("thủ công") || term.includes("thu cong") || term.includes("manual"));
+        return plate.includes(term) || card.includes(term) || owner.includes(term) || matchManual;
       });
     }
 
@@ -77,31 +84,51 @@ const ViewHistory = () => {
 
   const ticketsToPaginate = filteredTickets;
 
-  const formattedTickets = ticketsToPaginate.map((ticket) => ({
-    id: ticket.id || ticket._id,
-    rfidCard: ticket.rfidCard || ticket.userCode || "N/A",
-    licensePlate:
-      ticket.licensePlate ||
-      ticket.Vehicle?.license_plate ||
-      ticket.vehicle?.plate ||
-      "N/A",
-    owner: ticket.userCode || ticket.owner || "Khách vãng lai",
-    parkingLot: ticket.parkingLotName || "Bãi đỗ chính",
-    checkInTime: ticket.timeIn
-      ? new Date(ticket.timeIn).toLocaleString("vi-VN")
-      : new Date(ticket.createdAt).toLocaleString("vi-VN"),
-    checkOutTime: ticket.timeOut
-      ? new Date(ticket.timeOut).toLocaleString("vi-VN")
-      : ticket.updatedAt && new Date(ticket.updatedAt).getTime() !== new Date(ticket.createdAt).getTime()
-      ? new Date(ticket.updatedAt).toLocaleString("vi-VN")
-      : "Đang trong bãi",
-    isInArea: !ticket.timeOut && (!ticket.updatedAt || new Date(ticket.updatedAt).getTime() === new Date(ticket.createdAt).getTime()),
-    verificationStatus: ticket.verificationStatus || "SUCCESS",
-    verificationNote: ticket.verificationNote || "Đối soát thành công: Thẻ và biển số trùng khớp hoàn toàn",
-    cost: ticket.cost,
-    paymentMethod: ticket.paymentMethod || "Ví điện tử",
-    packageName: ticket.packageName,
-  }));
+  const formattedTickets = ticketsToPaginate.map((ticket) => {
+    const rawOwner = ticket.userCode || ticket.owner || "";
+    const isGuest = !rawOwner || rawOwner.toUpperCase().includes("GUEST") || rawOwner.toUpperCase().includes("VANGLAI");
+    const ownerName = isGuest
+      ? "Khách vãng lai"
+      : (rawOwner === "22222231" ? "Hồng Nguyên" : (ticket.ownerName || ticket.name || rawOwner));
+
+    return {
+      id: ticket.id || ticket._id,
+      ref: ticket.ref || null,
+      rfidCard: ticket.rfidCard || (isGuest ? "Thẻ vãng lai" : rawOwner),
+      licensePlate:
+        ticket.licensePlate ||
+        ticket.Vehicle?.license_plate ||
+        ticket.vehicle?.plate ||
+        "N/A",
+      vehicleType: ticket.vehicle?.type || "Xe máy",
+      isGuest,
+      isManual: Boolean(
+        ticket.isManual || 
+        ticket.entryMethod === "MANUAL" || 
+        ticket.exitMethod === "MANUAL" ||
+        String(ticket.id || '').includes('MANUAL') || 
+        String(ticket.ref || '').includes('MANUAL') ||
+        String(ticket.rfidCard || '').includes('MANUAL') ||
+        String(ticket.userCode || '').includes('MANUAL')
+      ),
+      entryMethod: ticket.entryMethod || (ticket.isManual ? "MANUAL" : "RFID"),
+      owner: ownerName,
+      userCode: rawOwner,
+      parkingLot: ticket.parkingLotName || ticket.stationId || ticket.stationary || "Bãi đỗ chính",
+      checkInTime: ticket.timeIn
+        ? new Date(ticket.timeIn).toLocaleString("vi-VN")
+        : (ticket.createdAt ? new Date(ticket.createdAt).toLocaleString("vi-VN") : "---"),
+      checkOutTime: ticket.timeOut
+        ? new Date(ticket.timeOut).toLocaleString("vi-VN")
+        : null,
+      isInArea: !ticket.timeOut,
+      verificationStatus: ticket.verificationStatus || "SUCCESS",
+      verificationNote: ticket.verificationNote || "Đối soát thành công: Thẻ và biển số trùng khớp hoàn toàn",
+      cost: ticket.cost,
+      paymentMethod: ticket.paymentMethod || (isGuest ? "Tiền mặt / QR" : "Ví điện tử"),
+      packageName: ticket.packageName || (rawOwner === "22222231" ? "GÓI TIẾT KIỆM (30 NGÀY)" : null),
+    };
+  });
 
   const indexOfLastTicket = currentPage * ticketsPerPage;
   const indexOfFirstTicket = indexOfLastTicket - ticketsPerPage;

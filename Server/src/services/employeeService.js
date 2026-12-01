@@ -11,6 +11,8 @@ const Sequelize = require("sequelize");
 const { Op } = Sequelize;
 import parkingLotService from "./parkingLotService";
 import axios from "axios";
+const { getParkingEvidenceRedis } = require("../config/parkingEvidenceRedis");
+const { createPresignedEvidenceUrl } = require("./s3EvidenceService");
 
 const getUserInfoFromPlateVehicle = async (data) => {
   try {
@@ -240,7 +242,8 @@ const getAssignedParkingLotHistory = async (data) => {
       vehicle: detail.vehicle,
       cost: detail.cost,
       paymentMethod: detail.paymentMethod,
-      packageName: detail.packageName
+      packageName: detail.packageName,
+      ref: detail.ref || null
     })));
 
     history.sort((a, b) => new Date(b.timeOut || b.timeIn) - new Date(a.timeOut || a.timeIn));
@@ -636,6 +639,16 @@ const getAllTicket = async (stationId) => {
             : "Đối soát thành công: Thẻ và biển số trùng khớp"
         );
 
+        const isManual = Boolean(
+          detail.isManual ||
+          detail.entryMethod === "MANUAL" ||
+          detail.exitMethod === "MANUAL" ||
+          String(detail.ref || "").startsWith("MANUAL_") ||
+          String(doc.userCode || "").startsWith("MANUAL_") ||
+          String(rfidCard || "").startsWith("MANUAL_")
+        );
+        const entryMethod = detail.entryMethod || (isManual ? "MANUAL" : "RFID");
+
         return {
           id: detail._id ? String(detail._id) : `${doc._id || docIdx}_${dIdx}`,
           userCode: doc.userCode,
@@ -656,6 +669,9 @@ const getAllTicket = async (stationId) => {
           packageName: detail.packageName,
           verificationStatus: verificationStatus,
           verificationNote: verificationNote,
+          ref: detail.ref || null,
+          isManual: isManual,
+          entryMethod: entryMethod,
         };
       })
     );
@@ -1360,10 +1376,18 @@ const handleSaveInOutHistory = async (data) => {
       timeIn: data?.timeIn,
       timeOut: data?.timeOut,
       type: data?.type,
+      ref: data?.ref,
       stationId: data?.stationId,
       skipSlotUpdate: true,
     };
-    const userInfo = userData?.userInfo || { userCode: "GUEST_KHACH_VANGLAI", name: "Khách vãng lai" };
+    const rawUserInfo = userData?.userInfo || data?.userInfo;
+    const userInfoCandidate = rawUserInfo?.userData || rawUserInfo;
+    const userInfo = userInfoCandidate && typeof userInfoCandidate === "object"
+      ? userInfoCandidate
+      : {
+          userCode: data?.userCode || data?.licensePlate || userData?.userCode || userData?.licensePlate || "GUEST_KHACH_VANGLAI",
+          name: "Khách vãng lai",
+        };
     const vehicleInfo = userData?.vehicleInfo?.[0]; // lấy xe đầu tiên
     console.log("vehicle info: ", vehicleInfo);
 
@@ -1371,16 +1395,48 @@ const handleSaveInOutHistory = async (data) => {
       return { EM: "Missing vehicle info", EC: -1, DT: [] };
     }
 
-    let historyDoc = await HistoryInOut.findOne({
-      userCode: userInfo.userCode,
-      stationId: userData.stationId,
-    });
+    let historyDoc = userData.ref
+      ? (await HistoryInOut.findOne({
+          stationId: userData.stationId,
+          detailInOut: { $elemMatch: { ref: userData.ref } },
+        }) || await HistoryInOut.findOne({
+          detailInOut: { $elemMatch: { ref: userData.ref } },
+        }))
+      : null;
+    if (!historyDoc) {
+      historyDoc = await HistoryInOut.findOne({
+        userCode: userInfo.userCode,
+        stationId: userData.stationId,
+      });
+    }
+
+    // Tra cứu dự phòng theo biển số xe (cho trường hợp nhập biển thủ công không qua quẹt thẻ)
+    if (!historyDoc && vehicleInfo?.plate) {
+      const targetP = (vehicleInfo.plate || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+      const allActiveDocs = await HistoryInOut.find({
+        "detailInOut": {
+          $elemMatch: {
+            timeOut: null,
+            type: "IN"
+          }
+        }
+      });
+      for (const doc of allActiveDocs) {
+        if (doc.detailInOut?.some(d => d.type === "IN" && _.isNull(d.timeOut) && (d.vehicle?.plate || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() === targetP)) {
+          historyDoc = doc;
+          break;
+        }
+      }
+    }
 
     if (userData.type === "IN") {
+      if (userData.ref && historyDoc?.detailInOut?.some((detail) => detail.ref === userData.ref)) {
+        return { EM: "History session already exists", EC: 1, DT: { ref: userData.ref } };
+      }
       // Kiểm tra Gói giữ xe thành viên (activePackage)
       const activePkg = userInfo?.activePackage;
       const isPkgActive = activePkg &&
-                          ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePkg.status || '').toUpperCase()) &&
+                          ['ACTIVE', 'APPROVED'].includes(String(activePkg.status || '').toUpperCase()) &&
                           new Date(activePkg.expiresAt) >= new Date();
 
       const calculatedCost = userData?.cost !== undefined 
@@ -1394,6 +1450,13 @@ const handleSaveInOutHistory = async (data) => {
         || (isPkgActive ? (activePkg?.packageName || "Gói xe thành viên") : null);
 
       // tạo detail mới
+      const isManualEntry = Boolean(
+        userData.isManual || 
+        userData.entryMethod === "MANUAL" || 
+        data?.isManual || 
+        String(userData.ref || '').startsWith('MANUAL_') ||
+        String(data?.ref || '').startsWith('MANUAL_')
+      );
       const detail = {
         parkingLotName: userData.parkingLotName || userData.stationId || "Bãi đỗ chính",
         stationary: userData.stationId || "1",
@@ -1407,6 +1470,9 @@ const handleSaveInOutHistory = async (data) => {
         cost: calculatedCost,
         paymentMethod: calculatedMethod,
         packageName: calculatedPkgName,
+        ref: userData.ref || data?.ref || null,
+        isManual: isManualEntry,
+        entryMethod: isManualEntry ? "MANUAL" : (userData.entryMethod || "RFID"),
       };
 
       if (historyDoc) {
@@ -1500,16 +1566,22 @@ const handleSaveInOutHistory = async (data) => {
           (d) =>
             d.type === "IN" &&
             _.isNull(d.timeOut) &&
+            (userData.ref ? (d.ref === userData.ref || !d.ref) : true) &&
             (d.vehicle?.plate || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() === targetPlate
         );
 
       console.log("last Detail: ", lastDetail);
 
       if (lastDetail) {
+        if (!lastDetail.ref && (userData.ref || data?.ref)) lastDetail.ref = userData.ref || data.ref;
         lastDetail.timeOut = userData.timeOut ? new Date(userData.timeOut) : new Date();
         lastDetail.type = "OUT";
+        if (userData.isManual || data?.isManual || userData.entryMethod === "MANUAL") {
+          lastDetail.isManual = true;
+          lastDetail.exitMethod = "MANUAL";
+        }
         const activePkg = userInfo?.activePackage;
-        const isPkgActive = activePkg && ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePkg.status || '').toUpperCase()) && new Date(activePkg.expiresAt) >= new Date();
+        const isPkgActive = activePkg && ['ACTIVE', 'APPROVED'].includes(String(activePkg.status || '').toUpperCase()) && new Date(activePkg.expiresAt) >= new Date();
         if (userData.cost !== undefined) {
           lastDetail.cost = userData.cost;
         } else {
@@ -1577,12 +1649,191 @@ const handleSaveInOutHistory = async (data) => {
   }
 };
 
+const loadParkingEvidenceRecord = async (history, ref) => {
+  if (!history) return { EM: "Evidence not found", EC: 0, DT: null };
+  const safeSegment = (value) => String(value || "unknown").trim().replace(/[^a-zA-Z0-9_.-]/g, "_");
+  const station = encodeURIComponent(String(history.stationId || "unknown"));
+  const session = encodeURIComponent(String(ref));
+  const redis = await getParkingEvidenceRedis();
+  const keys = [
+    `bgx:station:${station}:auto:session:${session}`,
+    `bgx:station:${station}:scan:session:${session}`,
+    // Read-only compatibility for sessions created before the flow namespaces.
+    `bgx:station:${station}:session:${session}`,
+    `bgx:station:9:scan:session:${session}`,
+    `bgx:station:9:auto:session:${session}`,
+    `bgx:station:9:session:${session}`,
+  ];
+  let record = null;
+  for (const key of keys) {
+    const value = await redis.get(key);
+    if (value) {
+      try { record = JSON.parse(value); } catch (_) { record = null; }
+      if (record) break;
+    }
+  }
 
+  // Fallback: tìm kiếm toàn bộ session khớp mã ref trong Redis
+  if (!record) {
+    try {
+      const matchedKeys = await redis.keys(`*session:${session}`);
+      for (const k of matchedKeys) {
+        const val = await redis.get(k);
+        if (val) {
+          try { record = JSON.parse(val); } catch (_) {}
+          if (record) break;
+        }
+      }
+    } catch (_) {}
+  }
 
+  const hasS3Evidence = (item) => item && [item.frontImagePath, item.backImagePath, item.outFrontImagePath, item.outBackImagePath]
+    .some((key) => typeof key === "string" && key.startsWith("bgx/stations/"));
+  if (!hasS3Evidence(record)) {
+    const stationSegment = safeSegment(history.stationId || "9");
+    const sessionSegment = safeSegment(ref);
+    for (const flow of ["auto", "scan"]) {
+      try {
+        const manifestKey = `bgx/stations/${stationSegment}/${flow}/sessions/${sessionSegment}/manifest.json`;
+        const manifestUrl = createPresignedEvidenceUrl(manifestKey);
+        const response = await fetch(manifestUrl, { signal: AbortSignal.timeout(10000) });
+        if (response.ok) {
+          record = JSON.parse(await response.text());
+          break;
+        }
+      } catch (_) { /* Try the other isolated flow prefix. */ }
+    }
+  }
+  if (!record) return { EM: "Evidence session expired from Redis or not found on S3", EC: 0, DT: null };
 
+  const signed = (key) => key && key.startsWith("bgx/stations/") ? createPresignedEvidenceUrl(key) : null;
+  return {
+    EM: "Evidence loaded",
+    EC: 1,
+    DT: {
+      ref,
+      status: record.status || null,
+      in: {
+        plate: signed(record.frontImagePath || record.in?.plate),
+        face: signed(record.backImagePath || record.in?.face),
+      },
+      out: {
+        plate: signed(record.outFrontImagePath || record.out?.plate),
+        face: signed(record.outBackImagePath || record.out?.face),
+      },
+    },
+  };
+};
 
+const getParkingEvidence = async ({ ref, userCode }) => {
+  if (!ref) return { EM: "Missing evidence reference", EC: -1, DT: null };
+  let history = null;
+  if (userCode) {
+    history = await HistoryInOut.findOne({ userCode, "detailInOut.ref": ref })
+      .select("stationId userCode").lean();
+  }
+  if (!history) {
+    history = await HistoryInOut.findOne({ "detailInOut.ref": ref })
+      .select("stationId userCode").lean();
+  }
+  if (!history) {
+    return loadParkingEvidenceRecord({ stationId: "9" }, ref);
+  }
+  return loadParkingEvidenceRecord(history, ref);
+};
+
+const getAdminParkingEvidence = async ({ ref }) => {
+  if (!ref) return { EM: "Missing evidence reference", EC: -1, DT: null };
+  const history = await HistoryInOut.findOne({ "detailInOut.ref": ref })
+    .select("stationId userCode").lean();
+  return loadParkingEvidenceRecord(history, ref);
+};
+
+const getEmployeeParkingEvidence = async ({ ref, employeeCode }) => {
+  if (!ref) return { EM: "Missing evidence reference", EC: -1, DT: null };
+  let history = null;
+  if (employeeCode) {
+    try {
+      const employee = await db.User.findOne({
+        where: { userCode: employeeCode },
+        include: { model: db.ParkingLot, as: "ParkingLot" },
+      });
+      const assignedLot = employee?.ParkingLot;
+      if (assignedLot) {
+        const stationIds = [assignedLot.parkingLotId, assignedLot.parkingLotName]
+          .filter((value) => value != null).map(String);
+        history = await HistoryInOut.findOne({
+          stationId: { $in: stationIds },
+          "detailInOut.ref": ref,
+        }).select("stationId userCode").lean();
+      }
+    } catch (_) { /* Fallback to ref lookup */ }
+  }
+  if (!history) {
+    history = await HistoryInOut.findOne({
+      "detailInOut.ref": ref,
+    }).select("stationId userCode").lean();
+  }
+  if (!history) return { EM: "Evidence not found for assigned station", EC: 0, DT: null };
+  return loadParkingEvidenceRecord(history, ref);
+};
+
+const findActiveParkingByPlate = async (licensePlate) => {
+  try {
+    if (!licensePlate) return { EM: "Missing license plate", EC: -1, DT: null };
+    const targetP = String(licensePlate).replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+    const allActiveDocs = await HistoryInOut.find({
+      "detailInOut": {
+        $elemMatch: {
+          timeOut: null,
+          type: "IN"
+        }
+      }
+    }).lean();
+
+    for (const doc of allActiveDocs) {
+      const activeDetail = [...doc.detailInOut].reverse().find(
+        d => d.type === "IN" && !d.timeOut &&
+        (d.vehicle?.plate || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase() === targetP
+      );
+      if (activeDetail) {
+        let userAcc = null;
+        if (doc.userCode && doc.userCode !== "Khách vãng lai" && doc.userCode !== "GUEST_KHACH_VANGLAI") {
+          try {
+            userAcc = await db.User.findOne({
+              where: { userCode: doc.userCode },
+              include: [{ model: db.UserAccount, as: "UserAccount" }],
+              raw: true,
+              nest: true
+            });
+          } catch (e) {}
+        }
+        return {
+          EM: "Tìm thấy lượt xe trong bãi",
+          EC: 1,
+          DT: {
+            userCode: doc.userCode,
+            userInfo: userAcc || { name: "Khách vãng lai", userCode: doc.userCode },
+            activeDetail,
+            ref: activeDetail.ref,
+            timeIn: activeDetail.timeIn,
+            plate: activeDetail.vehicle?.plate || licensePlate,
+            vehicleType: activeDetail.vehicle?.type || "Xe máy",
+            parkingLotName: activeDetail.parkingLotName,
+            stationId: doc.stationId || activeDetail.stationary
+          }
+        };
+      }
+    }
+    return { EM: `Không tìm thấy xe biển số "${licensePlate}" đang gửi trong bãi!`, EC: -1, DT: null };
+  } catch (error) {
+    console.error("Lỗi tại findActiveParkingByPlate:", error);
+    return { EM: error.message, EC: -1, DT: null };
+  }
+};
 
 module.exports = {
+  findActiveParkingByPlate,
   calculateParkingFee,
   getUserInfoFromPlateVehicle,
   getEmployeeInfo,
@@ -1597,5 +1848,8 @@ module.exports = {
   getTicketByLicensePlate,
   getTicketByLicensePlateInArea,
   getTicketByLicensePlateOutArea,
-  handleSaveInOutHistory
+  handleSaveInOutHistory,
+  getParkingEvidence,
+  getAdminParkingEvidence,
+  getEmployeeParkingEvidence,
 };

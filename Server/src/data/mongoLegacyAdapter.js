@@ -5,6 +5,7 @@ const { MongoParkingLot } = require('../modelsMongo/MongoParkingLot');
 const { Vehicle: MongoVehicle } = require('../modelsMongo/Vehicle');
 const { ParkingSession } = require('../modelsMongo/ParkingSession');
 const { AccessPolicy } = require('../modelsMongo/AccessPolicy');
+const { createStationEvidencePrefixes } = require('../services/s3EvidenceService');
 
 const id = value => value == null ? null : String(value);
 const numberOrString = value => value == null ? value : (/^\d+$/.test(String(value)) ? Number(value) : value);
@@ -43,7 +44,10 @@ function matches(row, where) {
     if (key === 'and') return (expected || []).every(condition => condition && condition.leftOperand ? true : matches(row, condition));
     if (key === 'not') return !(expected || []).every(condition => condition && condition.leftOperand ? true : matches(row, condition));
     if (key === 'userCode') {
-      return matchValue(row.userCode, expected) || matchValue(row.legacyUserAccountCode, expected);
+      return matchValue(row.userCode, expected) || matchValue(row.legacyUserAccountCode, expected) || matchValue(row.rawUserCode, expected) || matchValue(row.rfidCard, expected);
+    }
+    if (key === 'rfidCard') {
+      return matchValue(row.rfidCard, expected) || matchValue(row.rawUserCode, expected) || matchValue(row.userCode, expected);
     }
     return matchValue(row[key], expected);
   });
@@ -95,8 +99,19 @@ async function legacyAccount(account) {
     password: account.passwordHash, ewalletId: wallet.ewalletId, userId, Ewallet: wallet,
     createdAt: account.createdAt, updatedAt: account.updatedAt,
   }, { update: values => updateAccountByLegacy('UserAccount', { userCode: account.userCode }, values) });
+  const isHexRfid = (val) => typeof val === 'string' && /^[0-9A-Fa-f]{8}$/.test(val) && /[A-Fa-f]/.test(val);
+  const effectiveRfid = account.rfidCard || (isHexRfid(account.userCode) ? account.userCode : null);
+  const effectiveUserCode = (account.legacy?.userAccountCode && isHexRfid(account.userCode))
+    ? account.legacy.userAccountCode
+    : account.userCode;
+
   return {
-    userId, userCode: account.userCode, legacyUserAccountCode: account.legacy?.userAccountCode, rfidCard: account.rfidCard, groupId,
+    userId,
+    userCode: effectiveUserCode,
+    rawUserCode: account.userCode,
+    legacyUserAccountCode: account.legacy?.userAccountCode,
+    rfidCard: effectiveRfid,
+    groupId,
     parkingLotId: numberOrString(account.legacy?.parkingLotId || lot?.legacyParkingLotId),
     accountPassword: account.passwordHash,
     ewalletId: wallet.ewalletId,
@@ -201,7 +216,16 @@ function accountModel(kind) {
       const rows = await this.findAll(options);
       return { count, rows };
     },
-    async findOne(options = {}) { return (await this.findAll(options))[0] || null; },
+    async findOne(options = {}) {
+      const rows = await this.findAll(options);
+      if (!rows.length) return null;
+      if (options.where?.rfidCard) {
+        const searchCard = String(options.where.rfidCard).toUpperCase();
+        const exactRfid = rows.find(r => r.rfidCard && String(r.rfidCard).toUpperCase() === searchCard && String(r.rawUserCode).toUpperCase() !== searchCard);
+        if (exactRfid) return exactRfid;
+      }
+      return rows[0] || null;
+    },
     async findByPk(pk) { return this.findOne({ where: kind === 'User' ? { userId: pk } : { id: pk } }); },
     update(values, options = {}) { return updateAccountByLegacy(kind, options.where, values); },
     async destroy(options = {}) {
@@ -265,7 +289,15 @@ const ParkingLot = {
   async findAll(options = {}) { return (await MongoParkingLot.find({}).lean()).map(legacyLot).filter(row => matches(row, options.where)).map(row => decorate(row)); },
   async findOne(options = {}) { return (await this.findAll(options))[0] || null; },
   async findByPk(pk) { return this.findOne({ where: { parkingLotId: pk } }); },
-  async create(values) { const row = await MongoParkingLot.create({ code: values.parkingLotName, capacity: values.capacity, availableSlots: values.capacity, status: values.status || 'OPEN', description: values.description || '', legacyParkingLotId: id(values.parkingLotId) }); return decorate(legacyLot(row.toObject())); },
+  async create(values) {
+    const row = await MongoParkingLot.create({ code: values.parkingLotName, capacity: values.capacity, availableSlots: values.capacity, status: values.status || 'OPEN', description: values.description || '', legacyParkingLotId: id(values.parkingLotId) });
+    try {
+      await createStationEvidencePrefixes(row.code);
+    } catch (error) {
+      console.error(`S3 folder marker provisioning failed for station ${row.code}:`, error.message);
+    }
+    return decorate(legacyLot(row.toObject()));
+  },
   async update(values, options = {}) { const rows = await this.findAll(options); for (const row of rows) await MongoParkingLot.updateOne({ legacyParkingLotId: id(row.parkingLotId) }, { $set: { ...(values.capacity != null && { availableSlots: values.capacity }), ...(values.parkingLotName && { code: values.parkingLotName }), ...(values.status && { status: values.status }), ...(values.description != null && { description: values.description }) } }); return [rows.length]; },
   async destroy(options = {}) { const rows = await this.findAll(options); const result = await MongoParkingLot.deleteMany({ legacyParkingLotId: { $in: rows.map(row => id(row.parkingLotId)) } }); return result.deletedCount; },
 };

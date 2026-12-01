@@ -172,6 +172,32 @@ const getAllTicketUser = async (req, res) => {
   }
 };
 
+const getParkingEvidence = async (req, res) => {
+  try {
+    const userCode = req.user?.userCode || req.user?.sub;
+    const response = await require("../services/employeeService").getParkingEvidence({
+      ref: req.params.ref,
+      userCode,
+    });
+    return res.status(response.EC === 1 ? 200 : 404).json(response);
+  } catch (error) {
+    console.error("Unable to load parking evidence:", error.message);
+    return res.status(500).json({ EM: "Unable to load evidence", EC: -1, DT: null });
+  }
+};
+
+const getAdminParkingEvidence = async (req, res) => {
+  try {
+    const isAdmin = req.user?.role === "Admin" || String(req.user?.groupId) === "1";
+    if (!isAdmin) return res.status(403).json({ EM: "Admin access required", EC: -2, DT: null });
+    const response = await require("../services/employeeService").getAdminParkingEvidence({ ref: req.params.ref });
+    return res.status(response.EC === 1 ? 200 : 404).json(response);
+  } catch (error) {
+    console.error("Unable to load admin parking evidence:", error.message);
+    return res.status(500).json({ EM: "Unable to load evidence", EC: -1, DT: null });
+  }
+};
+
 // Update số tiền cho user
 const updateEwalletUser = async (req, res) => {
   try {
@@ -413,6 +439,16 @@ const cancelUserPackage = async (req, res) => {
   }
 };
 
+const extendUserPackage = async (req, res) => {
+  try {
+    let response = await userServices.extendUserPackage(req.body);
+    return res.status(200).json(response);
+  } catch (error) {
+    console.log("Error at extendUserPackage in userController: ", error);
+    return res.status(500).json({ EM: error.message, EC: -1, DT: null });
+  }
+};
+
 module.exports = {
   getUserInfomation,
   updateUserInfo,
@@ -421,6 +457,8 @@ module.exports = {
   findTicketInPeriodOfTime,
   getListParkingLots,
   getAllTicketUser,
+  getParkingEvidence,
+  getAdminParkingEvidence,
   updateEwalletUser,
   transferEwalletUser,
   checkAccountExist,
@@ -434,4 +472,5 @@ module.exports = {
   getTransactionHistory,
   registerUserPackage,
   cancelUserPackage,
+  extendUserPackage,
 };
