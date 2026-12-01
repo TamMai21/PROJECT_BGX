@@ -77,6 +77,9 @@ const upload = multer({
 // Middleware xử lý sharp: lưu ảnh JPG vào cùng thư mục với ảnh gốc
 const processImagesToJpg = async (req, res, next) => {
     if (!req.files || !req.uploadFolder) {
+        if (req.body?.manualPlate) {
+            return next();
+        }
         return res.status(400).json({
             EM: "Không tìm thấy file upload hoặc thông tin thư mục upload.",
             EC: -1,

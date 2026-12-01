@@ -92,7 +92,9 @@ const handlePaymentUrl = (req, res) => {
     let orderId = moment(new Date()).format("DDHHmmss");
 
     const host = req.headers.host || "localhost:1014";
-    const protocol = req.get("x-forwarded-proto")?.split(",")[0] || req.protocol || "http";
+    const forwardedProto = req.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const isLocal = host.includes("localhost") || host.includes("127.0.0.1") || host.startsWith("192.168.");
+    const protocol = forwardedProto || (isLocal ? (req.protocol || "http") : "https");
     const gatewayUrl = `${protocol}://${host}/order/pay_gateway?amount=${amount}&orderId=${orderId}&userCode=${encodeURIComponent(userCode)}&ewalletId=${encodeURIComponent(ewalletId)}`;
 
     const platform = req.query.platform || req.body.platform;

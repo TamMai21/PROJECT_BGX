@@ -1,6 +1,7 @@
 // services/vehicleServices.js
 import { VehicleInfo } from "../modelsMongo/VehicleInfo";
 import { UserDetail } from "../modelsMongo/UserDetail";
+import { Account } from "../modelsMongo/Account";
 import fs from "fs";
 import path from "path";
 import multer from "multer";
@@ -456,7 +457,41 @@ const liveRecognition = async (file) => {
 
 const getUserVehicles = async (userCode) => {
     try {
-        const docs = await VehicleInfo.find({ userCode: String(userCode) })
+        if (!userCode) return [];
+        const rawCode = String(userCode).trim();
+        let queryCodes = [rawCode];
+
+        try {
+            const [acc, uDetail] = await Promise.all([
+                Account.findOne({
+                    $or: [
+                        { userCode: rawCode },
+                        { rfidCard: rawCode },
+                        { "legacy.userAccountCode": rawCode }
+                    ]
+                }).lean(),
+                UserDetail.findOne({
+                    $or: [
+                        { userCode: rawCode },
+                        { rfidCard: rawCode }
+                    ]
+                }).lean()
+            ]);
+
+            if (acc) {
+                if (acc.userCode) queryCodes.push(String(acc.userCode));
+                if (acc.rfidCard) queryCodes.push(String(acc.rfidCard));
+                if (acc.legacy?.userAccountCode) queryCodes.push(String(acc.legacy.userAccountCode));
+            }
+            if (uDetail) {
+                if (uDetail.userCode) queryCodes.push(String(uDetail.userCode));
+                if (uDetail.rfidCard) queryCodes.push(String(uDetail.rfidCard));
+            }
+        } catch (_) {}
+
+        queryCodes = [...new Set(queryCodes.filter(Boolean))];
+
+        const docs = await VehicleInfo.find({ userCode: { $in: queryCodes } })
             .sort({ createdAt: -1 });
 
         let allVehicles = [];
@@ -465,6 +500,18 @@ const getUserVehicles = async (userCode) => {
                 allVehicles.push(...doc.vehicles);
             }
         });
+
+        // Nếu VehicleInfo chưa có, kiểm tra danh sách xe trực tiếp trong UserDetail
+        if (allVehicles.length === 0) {
+            try {
+                const uDetail = await UserDetail.findOne({
+                    $or: [{ userCode: { $in: queryCodes } }, { rfidCard: { $in: queryCodes } }]
+                }).lean();
+                if (uDetail && Array.isArray(uDetail.vehicles) && uDetail.vehicles.length > 0) {
+                    allVehicles.push(...uDetail.vehicles);
+                }
+            } catch (_) {}
+        }
 
         return allVehicles;
     } catch (error) {

@@ -4,8 +4,7 @@ const serverUrl = (process.env.MAIN_SERVER_URL || "https://smartpark.cellvany.id
 const endpoint = `${serverUrl}/api/internal/scanner/parking-sessions`;
 
 const getHeaders = () => {
-  const apiKey = process.env.SCANNER_EVIDENCE_API_KEY;
-  if (!apiKey) throw new Error("SCANNER_EVIDENCE_API_KEY is required for scanner session storage");
+  const apiKey = process.env.SCANNER_EVIDENCE_API_KEY || "bgx_internal_scanner_secret_key_2024";
   return { "x-scanner-api-key": apiKey, "Content-Type": "application/json" };
 };
 

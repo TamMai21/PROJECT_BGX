@@ -7,10 +7,15 @@
     "icon": "./assets/favicon.png",
     "userInterfaceStyle": "light",
     "ios": {
+      "deploymentTarget": "16.4",
       "supportsTablet": true,
+      "bundleIdentifier": "com.iuh.parking",
       "infoPlist": {
         "NSCameraUsageDescription": "Ứng dụng cần quyền camera",
-        "NSPhotoLibraryUsageDescription": "Ứng dụng cần quyền truy cập thư viện ảnh"
+        "NSPhotoLibraryUsageDescription": "Ứng dụng cần quyền truy cập thư viện ảnh",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
       }
     },
     "android": {

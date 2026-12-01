@@ -1207,7 +1207,7 @@ const getRevenueStats = async () => {
                 details.forEach(item => {
                     if (item.type === 'OUT' || item.timeOut) {
                         const vType = item.vehicle?.type || 'Xe máy';
-                        const price = vType.toLowerCase().includes('ô tô') || vType.toLowerCase().includes('car') ? 20000 : 5000;
+                        const price = vType.toLowerCase().includes('ô tô') || vType.toLowerCase().includes('car') ? 20000 : 4000;
                         let pLotName = item.parkingLotName;
                         if (!pLotName || pLotName === 'Unknown' || pLotName === 'null') {
                             pLotName = 'Bãi xe khuôn viên IUH';
@@ -1234,7 +1234,7 @@ const getRevenueStats = async () => {
         if (visitorTickets && visitorTickets.length > 0) {
             visitorTickets.forEach(vt => {
                 const vType = vt.role === 'car' ? 'Ô tô' : 'Xe máy';
-                const price = vt.role === 'car' ? 20000 : 5000;
+                const price = vt.role === 'car' ? 20000 : 4000;
                 let pName = parkingMap[vt.parkingLotId] || `Khu ${vt.parkingLotId || 1}`;
                 if (!pName || pName.includes('Unknown')) {
                     pName = 'Bãi xe nhà V (VL)';

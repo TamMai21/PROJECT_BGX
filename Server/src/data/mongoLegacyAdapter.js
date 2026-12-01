@@ -216,7 +216,16 @@ function accountModel(kind) {
       const rows = await this.findAll(options);
       return { count, rows };
     },
-    async findOne(options = {}) { return (await this.findAll(options))[0] || null; },
+    async findOne(options = {}) {
+      const rows = await this.findAll(options);
+      if (!rows.length) return null;
+      if (options.where?.rfidCard) {
+        const searchCard = String(options.where.rfidCard).toUpperCase();
+        const exactRfid = rows.find(r => r.rfidCard && String(r.rfidCard).toUpperCase() === searchCard && String(r.rawUserCode).toUpperCase() !== searchCard);
+        if (exactRfid) return exactRfid;
+      }
+      return rows[0] || null;
+    },
     async findByPk(pk) { return this.findOne({ where: kind === 'User' ? { userId: pk } : { id: pk } }); },
     update(values, options = {}) { return updateAccountByLegacy(kind, options.where, values); },
     async destroy(options = {}) {

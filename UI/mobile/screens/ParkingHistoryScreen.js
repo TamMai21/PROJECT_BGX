@@ -9,7 +9,7 @@ import {
     ActivityIndicator,
     RefreshControl
 } from 'react-native';
-import { MaterialIcons, FontAwesome5 } from '@expo/vector-icons';
+import { MaterialIcons, FontAwesome5, Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSelector, useDispatch } from 'react-redux';
 import { fetchParkingData } from '../redux/slice/userSlice';
@@ -118,6 +118,19 @@ const ParkingHistoryScreen = ({ navigation }) => {
         });
     };
 
+    // Format biển số xe chuẩn Việt Nam (12b116888 -> 12B1-168.88)
+    const formatLicensePlate = (plate) => {
+        if (!plate || plate === 'N/A') return 'N/A';
+        const clean = String(plate).trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (/^[0-9]{2}[A-Z][0-9A-Z]?[0-9]{5}$/.test(clean)) {
+            return `${clean.slice(0, 4)}-${clean.slice(4, 7)}.${clean.slice(7)}`;
+        }
+        if (/^[0-9]{2}[A-Z][0-9A-Z]?[0-9]{4}$/.test(clean)) {
+            return `${clean.slice(0, 4)}-${clean.slice(4)}`;
+        }
+        return clean;
+    };
+
     // Flatten detailInOut into history items với useMemo
     const historyItems = useMemo(() => {
         return tickets.flatMap(ticket => {
@@ -159,6 +172,9 @@ const ParkingHistoryScreen = ({ navigation }) => {
                     packageName,
                     isPackagePayment,
                     status: isParking ? 'parking' : 'completed',
+                    ref: detail.ref || ticket.ref || null,
+                    isManual: Boolean(detail.isManual || detail.entryMethod === "MANUAL" || String(detail.ref || "").startsWith("MANUAL_")),
+                    entryMethod: detail.entryMethod || "RFID",
                     detail
                 };
             });
@@ -224,7 +240,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
                 vehiclePlate: item.vehiclePlate,
                 vehicleType: item.vehicleType,
                 paymentMethod: item.isPackagePayment
-                    ? `🎫 ${item.packageName || (item.paymentMethod && item.paymentMethod !== 'Ví điện tử' && item.paymentMethod !== 'Tiền mặt / QR' ? item.paymentMethod : 'Gói xe thành viên')}`
+                    ? (item.packageName || (item.paymentMethod && item.paymentMethod !== 'Ví điện tử' && item.paymentMethod !== 'Tiền mặt / QR' ? item.paymentMethod : 'Gói xe thành viên'))
                     : (item.paymentMethod || 'Ví điện tử SmartPark'),
                 ticketId: item.ticketId || item.id,
             }
@@ -241,16 +257,25 @@ const ParkingHistoryScreen = ({ navigation }) => {
                 <View style={styles.historyItemLeft}>
                     <View style={[
                         styles.iconContainer,
-                        { backgroundColor: item.status === 'parking' ? '#FFF3E0' : '#E3F2FD' }
+                        { backgroundColor: item.status === 'parking' ? '#FFF7ED' : '#F1F5F9' }
                     ]}>
-                        <FontAwesome5
-                            name={getVehicleIcon(item.vehicleTypeEn)}
-                            size={20}
-                            color={item.status === 'parking' ? '#F57C00' : '#1565C0'}
+                        <Ionicons
+                            name={item.vehicleTypeEn === 'Car' ? 'car-outline' : 'bicycle-outline'}
+                            size={22}
+                            color={item.status === 'parking' ? '#EA580C' : '#1E293B'}
                         />
                     </View>
                     <View style={styles.headerInfo}>
-                        <Text style={styles.vehiclePlate}>{item.vehiclePlate}</Text>
+                        <View style={styles.plateRow}>
+                            <View style={styles.plateBadgeBox}>
+                                <Text style={styles.vehiclePlate}>{formatLicensePlate(item.vehiclePlate)}</Text>
+                            </View>
+                            {item.isManual && (
+                                <View style={styles.manualPill}>
+                                    <Text style={styles.manualPillText}>Nhập tay</Text>
+                                </View>
+                            )}
+                        </View>
                         <Text style={styles.vehicleType}>{item.vehicleType}</Text>
                     </View>
                 </View>
@@ -272,7 +297,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
             <View style={styles.historyDetails}>
                 <View style={styles.detailRow}>
                     <View style={styles.detailLeft}>
-                        <FontAwesome5 name="parking" size={14} color="#757575" />
+                        <Ionicons name="location-outline" size={16} color="#64748B" />
                         <Text style={styles.detailLabel}>Bãi đỗ</Text>
                     </View>
                     <Text style={styles.detailValue} numberOfLines={1}>
@@ -282,7 +307,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
 
                 <View style={styles.detailRow}>
                     <View style={styles.detailLeft}>
-                        <FontAwesome5 name="sign-in-alt" size={16} color="#757575" />
+                        <Ionicons name="log-in-outline" size={16} color="#64748B" />
                         <Text style={styles.detailLabel}>Thời gian vào</Text>
                     </View>
                     <Text style={styles.detailValue}>{item.checkInTime}</Text>
@@ -290,7 +315,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
 
                 <View style={styles.detailRow}>
                     <View style={styles.detailLeft}>
-                        <FontAwesome5 name="sign-out-alt" size={16} color="#757575" />
+                        <Ionicons name="log-out-outline" size={16} color="#64748B" />
                         <Text style={styles.detailLabel}>Thời gian ra</Text>
                     </View>
                     <Text style={[
@@ -303,7 +328,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
 
                 <View style={styles.detailRow}>
                     <View style={styles.detailLeft}>
-                        <FontAwesome5 name="clock" size={16} color="#757575" />
+                        <Ionicons name="time-outline" size={16} color="#64748B" />
                         <Text style={styles.detailLabel}>Thời lượng</Text>
                     </View>
                     <Text style={styles.detailValue}>{item.duration}</Text>
@@ -316,7 +341,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
                         {(item.paymentMethod || item.isPackagePayment) && (
                             <View style={styles.detailRow}>
                                 <View style={styles.detailLeft}>
-                                    <MaterialIcons name="credit-card" size={18} color="#757575" />
+                                    <Ionicons name="card-outline" size={16} color="#64748B" />
                                     <Text style={styles.detailLabel}>Phương thức</Text>
                                 </View>
                                 <Text style={[
@@ -324,7 +349,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
                                     item.isPackagePayment && { color: '#2E7D32', fontWeight: '600' }
                                 ]}>
                                     {item.isPackagePayment
-                                        ? `🎫 ${item.packageName || (item.paymentMethod && item.paymentMethod !== 'Ví điện tử' && item.paymentMethod !== 'Tiền mặt / QR' ? item.paymentMethod : 'Gói xe thành viên')}`
+                                        ? (item.packageName || (item.paymentMethod && item.paymentMethod !== 'Ví điện tử' && item.paymentMethod !== 'Tiền mặt / QR' ? item.paymentMethod : 'Gói xe thành viên'))
                                         : item.paymentMethod}
                                 </Text>
                             </View>
@@ -332,7 +357,7 @@ const ParkingHistoryScreen = ({ navigation }) => {
                         {/* Phí gửi xe */}
                         <View style={[styles.detailRow, styles.priceRow]}>
                             <View style={styles.detailLeft}>
-                                <MaterialIcons name="payments" size={18} color="#1565C0" />
+                                <Ionicons name="wallet-outline" size={16} color="#1565C0" />
                                 <Text style={styles.priceLabel}>Phí gửi xe</Text>
                             </View>
                             {renderPriceSection(item)}
@@ -341,8 +366,8 @@ const ParkingHistoryScreen = ({ navigation }) => {
                 )}
 
                 <View style={styles.viewDetailFooter}>
-                    <Text style={styles.viewDetailText}>Xem chi tiết & báo cáo sự cố</Text>
-                    <MaterialIcons name="chevron-right" size={18} color="#1565C0" />
+                    <Text style={styles.viewDetailText}>Xem chi tiết & minh chứng</Text>
+                    <Ionicons name="chevron-forward" size={16} color="#1565C0" />
                 </View>
             </View>
         </TouchableOpacity>
@@ -556,21 +581,51 @@ const styles = StyleSheet.create({
         flex: 1 
     },
     iconContainer: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
+        width: 38,
+        height: 38,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 12,
+        marginRight: 10,
     },
     headerInfo: { 
         flex: 1 
     },
+    plateRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginBottom: 3,
+    },
+    plateBadgeBox: {
+        backgroundColor: '#FFFFFF',
+        borderColor: '#1E293B',
+        borderWidth: 1.5,
+        borderRadius: 6,
+        paddingHorizontal: 7,
+        paddingVertical: 2,
+    },
     vehiclePlate: { 
-        fontSize: 16, 
-        fontWeight: '700', 
-        color: '#212121', 
-        marginBottom: 2 
+        fontSize: 14, 
+        fontWeight: '800', 
+        color: '#0F172A',
+        fontFamily: 'monospace',
+        letterSpacing: 0.5,
+    },
+    manualPill: {
+        backgroundColor: '#FEF3C7',
+        borderColor: '#FCD34D',
+        borderWidth: 1,
+        borderRadius: 10,
+        paddingHorizontal: 6,
+        paddingVertical: 1,
+        marginLeft: 6,
+    },
+    manualPillText: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: '#92400E',
     },
     vehicleType: { 
         fontSize: 13, 

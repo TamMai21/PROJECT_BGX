@@ -9,8 +9,8 @@ const hmac = (key, value, encoding) => crypto.createHmac('sha256', key).update(v
 function createPresignedEvidenceUrl(objectKey, expiresIn = 900, method = 'GET') {
   const bucket = process.env.BUCKET_NAME || process.env.AWS_S3_BUCKET;
   const region = process.env.BUCKET_REGION || process.env.AWS_REGION || 'ap-southeast-1';
-  const accessKey = process.env.AWS_ACCESS_KEY_ID;
-  const secretKey = process.env.AWS_SECRET_ACCESS_KEY;
+  const accessKey = process.env.AWS_ACCESS_KEY_ID || process.env.ACCESS_KEY;
+  const secretKey = process.env.AWS_SECRET_ACCESS_KEY || process.env.SECRET_KEY;
   if (!bucket || !accessKey || !secretKey) {
     throw new Error('S3 evidence credentials or bucket configuration is missing');
   }

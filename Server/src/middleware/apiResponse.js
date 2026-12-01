@@ -59,7 +59,10 @@ const normalizeLegacyPayload = (payload) => {
 
   if (Object.prototype.hasOwnProperty.call(payload, "EC")) {
     const message = payload.EM || undefined;
-    if (Number(payload.EC) === 1) {
+    const ecNum = Number(payload.EC);
+    const hasValidData = payload.DT && (Array.isArray(payload.DT) ? payload.DT.length > 0 : typeof payload.DT === 'object' && Object.keys(payload.DT).length > 0);
+    const isSuccessMessage = !/lỗi|error|fail|thất bại|không tìm thấy|not found/i.test(message || '');
+    if (ecNum === 1 || (ecNum === 0 && hasValidData && isSuccessMessage)) {
       return {
         data: sanitizeResponseData(payload.DT),
         ...(message ? { message } : {}),
@@ -67,7 +70,7 @@ const normalizeLegacyPayload = (payload) => {
     }
     return {
       error: {
-        code: Number(payload.EC) < 0 ? "INTERNAL_ERROR" : "BUSINESS_ERROR",
+        code: ecNum < 0 ? "INTERNAL_ERROR" : "BUSINESS_ERROR",
         message: message || "Yêu cầu không thành công",
       },
     };

@@ -246,7 +246,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 45, 0),
         type: 'OUT',
         vehicle: { plate: '59T1-461.01', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: 'GÓI TIẾT KIỆM (30 NGÀY)',
         rfidCard: 'F464DE00',
@@ -264,7 +264,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 10, 0),
         type: 'OUT',
         vehicle: { plate: '51F-069.48', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: 'GÓI TIẾT KIỆM (30 NGÀY)',
         rfidCard: 'F464DE00',
@@ -282,7 +282,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 25, 0),
         type: 'OUT',
         vehicle: { plate: '68D1-234.56', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Tiền mặt / QR',
         packageName: null,
         rfidCard: 'Thẻ vãng lai',
@@ -300,7 +300,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 40, 0),
         type: 'OUT',
         vehicle: { plate: '59P2-334.88', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Tiền mặt / QR',
         packageName: null,
         rfidCard: 'Thẻ vãng lai',
@@ -318,7 +318,7 @@ async function seedData() {
         timeOut: null, // Đang trong bãi
         type: 'IN',
         vehicle: { plate: '60F2-123.99', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Tiền mặt / QR',
         packageName: null,
         rfidCard: 'Thẻ vãng lai',
@@ -336,7 +336,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 30, 0),
         type: 'OUT',
         vehicle: { plate: '50N1-888.22', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '20000000',
@@ -355,7 +355,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 15, 0),
         type: 'OUT',
         vehicle: { plate: '51F-999.01', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Tiền mặt / QR',
         packageName: null,
         rfidCard: 'Thẻ vãng lai',
@@ -373,7 +373,7 @@ async function seedData() {
         timeOut: null, // Đang gửi
         type: 'IN',
         vehicle: { plate: '86B3-999.99', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: 'GÓI TIẾT KIỆM (30 NGÀY)',
         rfidCard: 'F464DE00',
@@ -393,7 +393,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 55, 0),
         type: 'OUT',
         vehicle: { plate: '72F1-952.31', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '5D54C101',
@@ -411,7 +411,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0),
         type: 'OUT',
         vehicle: { plate: '60B3-445.67', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '35A1EE73',
@@ -465,7 +465,7 @@ async function seedData() {
         timeOut: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 40, 0),
         type: 'OUT',
         vehicle: { plate: '67L2-789.01', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '3B64F2D4',
@@ -486,7 +486,7 @@ async function seedData() {
         timeOut: new Date(now.getTime() - 1 * 86400000 + 11 * 3600000),
         type: 'OUT',
         vehicle: { plate: '59T1-461.01', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: 'F464DE00',
@@ -504,7 +504,7 @@ async function seedData() {
         timeOut: new Date(now.getTime() - 1 * 86400000 + 17 * 3600000),
         type: 'OUT',
         vehicle: { plate: '84E1-332.11', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Tiền mặt / QR',
         packageName: null,
         rfidCard: 'Thẻ vãng lai',
@@ -523,7 +523,7 @@ async function seedData() {
         timeOut: new Date(now.getTime() - 2 * 86400000 + 16 * 3600000),
         type: 'OUT',
         vehicle: { plate: '51F-069.48', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: 'F464DE00',
@@ -560,7 +560,7 @@ async function seedData() {
         timeOut: new Date(now.getTime() - 3 * 86400000 + 12 * 3600000),
         type: 'OUT',
         vehicle: { plate: '59B2-987.65', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '21212121',
@@ -579,7 +579,7 @@ async function seedData() {
         timeOut: new Date(now.getTime() - 4 * 86400000 + 11 * 3600000),
         type: 'OUT',
         vehicle: { plate: '50N1-888.22', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '20000000',
@@ -598,7 +598,7 @@ async function seedData() {
         timeOut: new Date(now.getTime() - 5 * 86400000 + 17 * 3600000),
         type: 'OUT',
         vehicle: { plate: '72F1-952.31', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '5D54C101',
@@ -617,7 +617,7 @@ async function seedData() {
         timeOut: new Date(now.getTime() - 6 * 86400000 + 11 * 3600000),
         type: 'OUT',
         vehicle: { plate: '60B3-445.67', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '35A1EE73',
@@ -638,7 +638,7 @@ async function seedData() {
         timeOut: new Date(2026, 9, 20, 16, 30, 0),
         type: 'OUT',
         vehicle: { plate: '59T1-461.01', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: 'F464DE00',
@@ -675,7 +675,7 @@ async function seedData() {
         timeOut: new Date(2026, 8, 15, 17, 0, 0),
         type: 'OUT',
         vehicle: { plate: '59T1-461.01', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: 'F464DE00',
@@ -713,7 +713,7 @@ async function seedData() {
         timeOut: new Date(2026, 6, 25, 12, 0, 0),
         type: 'OUT',
         vehicle: { plate: '60B3-445.67', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '35A1EE73',
@@ -732,7 +732,7 @@ async function seedData() {
         timeOut: new Date(2026, 5, 18, 17, 0, 0),
         type: 'OUT',
         vehicle: { plate: '72F1-952.31', type: 'Xe máy' },
-        cost: 5000,
+        cost: 4000,
         paymentMethod: 'Ví điện tử SmartPark',
         packageName: null,
         rfidCard: '5D54C101',
@@ -742,15 +742,53 @@ async function seedData() {
     }
   ];
 
+  // Nhóm các bản ghi theo userCode và stationId để đảm bảo đúng thiết kế chuẩn: 1 document cho mỗi (userCode, stationId)
+  const groupedRecords = {};
   for (const item of sampleRecords) {
-    await db.collection('historyInOut').insertOne({
-      userCode: item.userCode,
-      stationId: item.stationId,
-      detailInOut: [item.detail],
-      isSeededRecord: true,
-      createdAt: item.detail.timeIn,
-      updatedAt: item.detail.timeOut || item.detail.timeIn
+    const key = `${item.userCode}__${item.stationId}`;
+    if (!groupedRecords[key]) {
+      groupedRecords[key] = {
+        userCode: item.userCode,
+        stationId: item.stationId,
+        detailInOut: [],
+        createdAt: item.detail.timeIn,
+        updatedAt: item.detail.timeOut || item.detail.timeIn,
+        isSeededRecord: true
+      };
+    }
+    groupedRecords[key].detailInOut.push(item.detail);
+    if (new Date(item.detail.timeIn) < new Date(groupedRecords[key].createdAt)) {
+      groupedRecords[key].createdAt = item.detail.timeIn;
+    }
+    const itemOut = item.detail.timeOut || item.detail.timeIn;
+    if (new Date(itemOut) > new Date(groupedRecords[key].updatedAt)) {
+      groupedRecords[key].updatedAt = itemOut;
+    }
+  }
+
+  for (const group of Object.values(groupedRecords)) {
+    const existing = await db.collection('historyInOut').findOne({
+      userCode: group.userCode,
+      stationId: group.stationId
     });
+
+    if (existing) {
+      const existingDetails = existing.detailInOut || [];
+      const seen = new Set(existingDetails.map(d => `${(d.vehicle?.plate || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}_${d.timeIn ? new Date(d.timeIn).toISOString() : ''}`));
+      const toAdd = group.detailInOut.filter(d => !seen.has(`${(d.vehicle?.plate || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()}_${d.timeIn ? new Date(d.timeIn).toISOString() : ''}`));
+
+      if (toAdd.length > 0) {
+        await db.collection('historyInOut').updateOne(
+          { _id: existing._id },
+          {
+            $push: { detailInOut: { $each: toAdd } },
+            $set: { updatedAt: group.updatedAt }
+          }
+        );
+      }
+    } else {
+      await db.collection('historyInOut').insertOne(group);
+    }
   }
   console.log(`Successfully seeded ${sampleRecords.length} rich history & transaction records!`);
 

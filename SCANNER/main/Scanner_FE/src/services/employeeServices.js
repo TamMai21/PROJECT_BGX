@@ -105,7 +105,9 @@ const getParkingEvidence = async (ref) => {
 };
 export const haandleGetParkingLotInfo = (id) => {
   try {
-    return axios.get(`/api/parking-lot/${id}`);
+    return axios.get(`/api/parking-lot/${id}`, {
+      headers: { Accept: 'application/json, text/plain, */*' }
+    });
   } catch (error) {
     console.log("Error at haandleGetParkingLotInfo: ", error);
   }

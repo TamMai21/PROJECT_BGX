@@ -15,7 +15,9 @@ const detailInOut = new mongoose.Schema(
         cost: { type: Number, default: 4000 },
         paymentMethod: { type: String, default: "Ví điện tử" },
         packageName: { type: String, default: null },
-        ref: { type: String, default: null, index: true }
+        ref: { type: String, default: null, index: true },
+        isManual: { type: Boolean, default: false },
+        entryMethod: { type: String, default: "RFID" }
     },
     { _id: false }
 );

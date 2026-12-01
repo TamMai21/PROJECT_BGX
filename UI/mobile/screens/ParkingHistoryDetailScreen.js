@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -9,10 +9,13 @@ import {
   Share,
   Alert,
   Modal,
-  TextInput
+  TextInput,
+  Image,
+  ActivityIndicator,
 } from 'react-native';
 import { MaterialIcons, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { getParkingEvidence } from '../services/userServices';
 
 const ParkingHistoryDetailScreen = ({ route, navigation }) => {
   const { parkingRecord = {} } = route.params || {};
@@ -23,6 +26,37 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
   const [reportNote, setReportNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [reportSuccess, setReportSuccess] = useState(false);
+
+  // Trạng thái hình ảnh minh chứng đối soát (AWS S3)
+  const [evidence, setEvidence] = useState(null);
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [evidenceError, setEvidenceError] = useState('');
+  const [selectedImage, setSelectedImage] = useState(null);
+
+  const ticketRef = parkingRecord.ref || parkingRecord.detail?.ref;
+
+  useEffect(() => {
+    if (ticketRef) {
+      loadEvidence(ticketRef);
+    }
+  }, [ticketRef]);
+
+  const loadEvidence = async (ref) => {
+    setEvidenceLoading(true);
+    setEvidenceError('');
+    try {
+      const res = await getParkingEvidence(ref);
+      if (res?.EC === 1 && res?.DT) {
+        setEvidence(res.DT);
+      } else {
+        setEvidenceError(res?.EM || 'Chưa có ảnh minh chứng cho lượt xe này.');
+      }
+    } catch (err) {
+      setEvidenceError('Không thể tải ảnh minh chứng.');
+    } finally {
+      setEvidenceLoading(false);
+    }
+  };
 
   // Format số tiền VNĐ
   const formatCurrency = (amount) => {
@@ -281,6 +315,152 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
               </View>
             </View>
 
+            <View style={styles.divider} />
+
+            {/* Thông tin Minh chứng hình ảnh (Camera AI & AWS S3) */}
+            <View style={styles.infoSection}>
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionTitle}>HÌNH ẢNH ĐỐI SOÁT (CAMERA AI)</Text>
+                {Boolean(parkingRecord.isManual || parkingRecord.entryMethod === "MANUAL" || String(ticketRef || "").startsWith("MANUAL_")) && (
+                  <View style={styles.manualBadge}>
+                    <Ionicons name="pencil" size={11} color="#D97706" />
+                    <Text style={styles.manualBadgeText}>Nhập thủ công</Text>
+                  </View>
+                )}
+              </View>
+
+              {ticketRef ? (
+                <Text style={styles.evidenceRefText}>
+                  Mã phiên: <Text style={{ fontFamily: 'monospace', color: '#1565C0' }}>{ticketRef}</Text>
+                </Text>
+              ) : null}
+
+              {evidenceLoading ? (
+                <View style={styles.evidenceLoadingBox}>
+                  <ActivityIndicator size="small" color="#1565C0" />
+                  <Text style={styles.evidenceLoadingText}>Đang nạp ảnh đối soát từ AWS S3...</Text>
+                </View>
+              ) : evidence ? (
+                <View style={styles.evidenceContainer}>
+                  {/* Lúc vào */}
+                  <View style={styles.evidencePhaseBlock}>
+                    <View style={styles.evidencePhaseHeader}>
+                      <FontAwesome5 name="sign-in-alt" size={13} color="#2E7D32" />
+                      <Text style={styles.evidencePhaseTitle}>Hình ảnh lúc xe vào cổng</Text>
+                    </View>
+                    <View style={styles.evidenceImageGrid}>
+                      <View style={styles.evidenceImageItem}>
+                        <Text style={styles.evidenceImageLabel}>Ảnh biển số xe vào:</Text>
+                        {evidence.in?.plate ? (
+                          <TouchableOpacity 
+                            style={styles.evidenceThumbWrapper} 
+                            activeOpacity={0.85} 
+                            onPress={() => setSelectedImage(evidence.in.plate)}
+                          >
+                            <Image source={{ uri: evidence.in.plate }} style={styles.evidenceThumb} resizeMode="cover" />
+                            <View style={styles.zoomIconOverlay}>
+                              <Ionicons name="expand" size={12} color="#fff" />
+                            </View>
+                          </TouchableOpacity>
+                        ) : (
+                          <View style={styles.evidenceNoImageBox}>
+                            <MaterialIcons name="image-not-supported" size={22} color="#9E9E9E" />
+                            <Text style={styles.evidenceNoImageText}>Không có ảnh biển số</Text>
+                          </View>
+                        )}
+                      </View>
+
+                      <View style={styles.evidenceImageItem}>
+                        <Text style={styles.evidenceImageLabel}>Ảnh tài xế vào:</Text>
+                        {evidence.in?.face ? (
+                          <TouchableOpacity 
+                            style={styles.evidenceThumbWrapper} 
+                            activeOpacity={0.85} 
+                            onPress={() => setSelectedImage(evidence.in.face)}
+                          >
+                            <Image source={{ uri: evidence.in.face }} style={styles.evidenceThumb} resizeMode="cover" />
+                            <View style={styles.zoomIconOverlay}>
+                              <Ionicons name="expand" size={12} color="#fff" />
+                            </View>
+                          </TouchableOpacity>
+                        ) : (
+                          <View style={styles.evidenceNoImageBox}>
+                            <MaterialIcons name="person-off" size={22} color="#9E9E9E" />
+                            <Text style={styles.evidenceNoImageText}>Không có ảnh tài xế</Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Lúc ra */}
+                  <View style={[styles.evidencePhaseBlock, { marginTop: 12 }]}>
+                    <View style={styles.evidencePhaseHeader}>
+                      <FontAwesome5 name="sign-out-alt" size={13} color="#1565C0" />
+                      <Text style={styles.evidencePhaseTitle}>Hình ảnh lúc xe ra cổng</Text>
+                    </View>
+                    {isCompleted ? (
+                      <View style={styles.evidenceImageGrid}>
+                        <View style={styles.evidenceImageItem}>
+                          <Text style={styles.evidenceImageLabel}>Ảnh biển số xe ra:</Text>
+                          {evidence.out?.plate ? (
+                            <TouchableOpacity 
+                              style={styles.evidenceThumbWrapper} 
+                              activeOpacity={0.85} 
+                              onPress={() => setSelectedImage(evidence.out.plate)}
+                            >
+                              <Image source={{ uri: evidence.out.plate }} style={styles.evidenceThumb} resizeMode="cover" />
+                              <View style={styles.zoomIconOverlay}>
+                                <Ionicons name="expand" size={12} color="#fff" />
+                              </View>
+                            </TouchableOpacity>
+                          ) : (
+                            <View style={styles.evidenceNoImageBox}>
+                              <MaterialIcons name="image-not-supported" size={22} color="#9E9E9E" />
+                              <Text style={styles.evidenceNoImageText}>Chưa có ảnh biển số ra</Text>
+                            </View>
+                          )}
+                        </View>
+
+                        <View style={styles.evidenceImageItem}>
+                          <Text style={styles.evidenceImageLabel}>Ảnh tài xế ra:</Text>
+                          {evidence.out?.face ? (
+                            <TouchableOpacity 
+                              style={styles.evidenceThumbWrapper} 
+                              activeOpacity={0.85} 
+                              onPress={() => setSelectedImage(evidence.out.face)}
+                            >
+                              <Image source={{ uri: evidence.out.face }} style={styles.evidenceThumb} resizeMode="cover" />
+                              <View style={styles.zoomIconOverlay}>
+                                <Ionicons name="expand" size={12} color="#fff" />
+                              </View>
+                            </TouchableOpacity>
+                          ) : (
+                            <View style={styles.evidenceNoImageBox}>
+                              <MaterialIcons name="person-off" size={22} color="#9E9E9E" />
+                              <Text style={styles.evidenceNoImageText}>Chưa có ảnh tài xế ra</Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.ongoingEvidenceBanner}>
+                        <Ionicons name="time-outline" size={16} color="#F57C00" />
+                        <Text style={styles.ongoingEvidenceText}>Xe đang gửi trong bãi - Chưa phát sinh hình ảnh lượt ra</Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.evidenceEmptyBox}>
+                  <Ionicons name="images-outline" size={26} color="#BDBDBD" />
+                  <Text style={styles.evidenceEmptyText}>
+                    {evidenceError || (ticketRef ? 'Chưa tải được hình ảnh đối soát.' : 'Lượt gửi này không có mã phiên đối soát.')}
+                  </Text>
+                </View>
+              )}
+            </View>
+
           </View>
 
           {/* Nút Báo cáo sự cố / Khiếu nại */}
@@ -396,6 +576,27 @@ const ParkingHistoryDetailScreen = ({ route, navigation }) => {
             )}
 
           </View>
+        </View>
+      </Modal>
+
+      {/* Modal phóng to ảnh minh chứng */}
+      <Modal
+        visible={Boolean(selectedImage)}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setSelectedImage(null)}
+      >
+        <View style={styles.imageModalOverlay}>
+          <TouchableOpacity style={styles.imageModalCloseBtn} onPress={() => setSelectedImage(null)}>
+            <Ionicons name="close-circle" size={36} color="#fff" />
+          </TouchableOpacity>
+          {selectedImage && (
+            <Image
+              source={{ uri: selectedImage }}
+              style={styles.imageModalFull}
+              resizeMode="contain"
+            />
+          )}
         </View>
       </Modal>
 
@@ -727,6 +928,167 @@ const styles = StyleSheet.create({
     color: '#616161',
     textAlign: 'center',
     lineHeight: 18,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  manualBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FCD34D',
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+    gap: 4,
+  },
+  manualBadgeText: {
+    color: '#92400E',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  evidenceRefText: {
+    fontSize: 11,
+    color: '#64748B',
+    marginBottom: 10,
+  },
+  evidenceLoadingBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 18,
+    gap: 8,
+  },
+  evidenceLoadingText: {
+    color: '#1565C0',
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  evidenceContainer: {
+    marginTop: 2,
+  },
+  evidencePhaseBlock: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  evidencePhaseHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  evidencePhaseTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#1E293B',
+  },
+  evidenceImageGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  evidenceImageItem: {
+    flex: 1,
+  },
+  evidenceImageLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  evidenceThumbWrapper: {
+    position: 'relative',
+    borderRadius: 8,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#E2E8F0',
+  },
+  evidenceThumb: {
+    width: '100%',
+    height: 105,
+    borderRadius: 8,
+  },
+  zoomIconOverlay: {
+    position: 'absolute',
+    right: 6,
+    bottom: 6,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 10,
+    padding: 3,
+  },
+  evidenceNoImageBox: {
+    height: 105,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+  },
+  evidenceNoImageText: {
+    fontSize: 10,
+    color: '#94A3B8',
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  ongoingEvidenceBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFBEB',
+    borderColor: '#FDE68A',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 10,
+    gap: 8,
+  },
+  ongoingEvidenceText: {
+    fontSize: 12,
+    color: '#B45309',
+    fontWeight: '500',
+    flex: 1,
+  },
+  evidenceEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 18,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  evidenceEmptyText: {
+    fontSize: 12,
+    color: '#94A3B8',
+    marginTop: 6,
+    textAlign: 'center',
+    paddingHorizontal: 16,
+  },
+  imageModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.92)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  imageModalCloseBtn: {
+    position: 'absolute',
+    top: 48,
+    right: 20,
+    zIndex: 10,
+    padding: 6,
+  },
+  imageModalFull: {
+    width: '94%',
+    height: '75%',
   },
 });
 
