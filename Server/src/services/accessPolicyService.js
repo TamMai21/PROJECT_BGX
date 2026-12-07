@@ -83,6 +83,8 @@ const SYSTEM_ENDPOINT_CATALOG = [
   { url: "/admin/parkinglot/update", category: "Admin", description: "Cập nhật thông tin bãi giữ xe" },
   { url: "/admin/parkinglot/delete/:id", category: "Admin", description: "Xóa bãi giữ xe" },
   { url: "/admin/parkinglot/vehicles/:code", category: "Admin", description: "Xem danh sách xe hiện đang trong bãi theo mã" },
+  { url: "/admin/in-out-history", category: "Admin", description: "Xem lịch sử xe ra vào toàn hệ thống" },
+  { url: "/admin/parkingEvidence/:ref", category: "Admin", description: "Xem ảnh minh chứng đối soát xe vào/ra (Admin)" },
   { url: "/admin/revenueStats", category: "Admin", description: "Xem thống kê báo cáo doanh thu" },
   { url: "/admin/ewallets", category: "Admin", description: "Quản lý danh sách ví điện tử toàn hệ thống" },
   { url: "/admin/ewallet/recharge", category: "Admin", description: "Nạp tiền thủ công vào ví người dùng" },

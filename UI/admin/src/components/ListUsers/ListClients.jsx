@@ -547,7 +547,8 @@ const ListClients = (props) => {
         }
         const isHex = typeof target.userCode === 'string' && /^[0-9A-Fa-f]{8}$/.test(target.userCode) && /[A-Fa-f]/.test(target.userCode);
         const uCode = (target.legacyUserAccountCode && isHex) ? target.legacyUserAccountCode : (target.userCode || '');
-        const rfid = target.rfidCard || (isHex ? target.userCode : '');
+        const rawRfid = target.rfidCard || (isHex ? target.userCode : '');
+        const rfid = (rawRfid && !String(rawRfid).toLowerCase().includes('chưa')) ? rawRfid : '';
 
         const initialData = {
             userCode: uCode || '',
@@ -1401,10 +1402,10 @@ const ListClients = (props) => {
                                     </Form.Label>
                                     <input
                                         type="text"
-                                        value={userDataEdit.rfidCard || ''}
-                                        readOnly
-                                        className="form-control bg-light font-monospace fw-bold text-success"
-                                        placeholder="Chưa gán thẻ"
+                                        value={userDataEdit.rfidCard && !String(userDataEdit.rfidCard).toLowerCase().includes('chưa') ? userDataEdit.rfidCard : ''}
+                                        onChange={(event) => handleOnchangeInputEdit(event.target.value.toUpperCase(), 'rfidCard')}
+                                        className="form-control font-monospace fw-bold text-success"
+                                        placeholder="Nhập / quét mã thẻ RFID"
                                     />
                                 </div>
                             </div>

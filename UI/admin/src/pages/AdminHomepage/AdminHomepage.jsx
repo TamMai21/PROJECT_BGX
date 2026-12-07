@@ -39,18 +39,16 @@ const AdminHomepage = () => {
             ]);
 
             // 1. KPI 1: Tổng số người dùng
-            const usersCount = 
-                usersRes?.data?.totalRows || 
-                usersRes?.data?.dataUsers?.length || 
-                usersRes?.DT?.totalRows || 
-                usersRes?.DT?.dataUsers?.length || 
-                (Array.isArray(usersRes?.data) ? usersRes.data.length : 12);
+            const usersCount =
+                usersRes?.data?.totalRows ??
+                usersRes?.data?.dataUsers?.length ??
+                usersRes?.DT?.totalRows ??
+                usersRes?.DT?.dataUsers?.length ??
+                (Array.isArray(usersRes?.data) ? usersRes.data.length : 0);
 
             // 2. KPI 2: Số phương tiện đã đăng ký
             const vehiclesList = vehiclesRes?.data || vehiclesRes?.DT || [];
-            const vehiclesCount = Array.isArray(vehiclesList) && vehiclesList.length > 0 
-                ? vehiclesList.length 
-                : 9;
+            const vehiclesCount = Array.isArray(vehiclesList) ? vehiclesList.length : 0;
 
             // 3. KPI 3: Tỷ lệ lấp đầy bãi xe thời gian thực
             const lots = parkingRes?.data || parkingRes?.DT || [];
@@ -59,24 +57,16 @@ const AdminHomepage = () => {
 
             if (Array.isArray(lots) && lots.length > 0) {
                 lots.forEach(lot => {
-                    const cap = parseInt(lot.capacity || lot.totalSpot || 500, 10);
+                    const cap = parseInt(lot.capacity ?? lot.totalSpot ?? 0, 10) || 0;
                     capacity += cap;
-                    // Nếu có số xe đang đỗ thực tế
-                    const occ = parseInt(lot.currentVehicles || lot.occupiedSpot || 0, 10);
+                    const occ = parseInt(lot.currentVehicles ?? lot.occupiedSpot ?? 0, 10) || 0;
                     occupied += occ;
                 });
-            } else {
-                capacity = 5995;
             }
 
-            // Đảm bảo tối thiểu có xe đang trong bãi theo thực tế lượt gửi (ví dụ: xe 72F1-952.31)
-            if (occupied === 0) {
-                occupied = 1;
-            }
-
-            const calcOccupancyRate = capacity > 0 
-                ? ((occupied / capacity) * 100).toFixed(1) 
-                : 0;
+            const calcOccupancyRate = capacity > 0
+                ? ((occupied / capacity) * 100).toFixed(1)
+                : '0.0';
 
             // 4. KPI 4: Tổng doanh thu trong ngày
             const revenueList = revenueRes?.data || revenueRes?.DT || [];
@@ -97,13 +87,6 @@ const AdminHomepage = () => {
                         }
                     }
                 });
-
-                // Nếu là ngày đầu thử nghiệm chưa có nhiều lượt xe hôm nay, tính theo các lượt giao dịch gần nhất
-                if (todayRev === 0) {
-                    todayRev = 15000;
-                }
-            } else {
-                todayRev = 15000;
             }
 
             // 5. Luồng hoạt động thời gian thực (Recent Activities)
@@ -124,7 +107,7 @@ const AdminHomepage = () => {
                 totalRegisteredVehicles: vehiclesCount,
                 occupancyRate: calcOccupancyRate,
                 todayRevenue: todayRev,
-                totalCapacity: capacity || 5995,
+                totalCapacity: capacity,
                 totalOccupied: occupied,
                 parkingLots: Array.isArray(lots) ? lots : [],
                 recentActivities: activities,
@@ -428,11 +411,11 @@ const AdminHomepage = () => {
                                                         </Badge>
                                                     </div>
                                                     <div className="d-flex justify-content-between text-secondary mb-1" style={{ fontSize: "0.72rem" }}>
-                                                        <span>Đã đỗ: <b className="text-primary">{occupied}</b> xe ({rate}%)</span>
+                                                        <span>Đã đỗ: <b className="text-primary">{occupied}</b> xe ({occupied > 0 && rate === 0 ? "<0.1%" : `${rate}%`})</span>
                                                         <span>Trống: <b className="text-success">{available}</b> / {capacity}</span>
                                                     </div>
                                                     <ProgressBar 
-                                                        now={Math.max(rate, 2)} 
+                                                        now={occupied > 0 ? Math.max(rate, 2) : 0} 
                                                         variant={rate > 80 ? "danger" : (rate > 50 ? "warning" : "primary")} 
                                                         style={{ height: "4px" }} 
                                                         className="rounded-pill"

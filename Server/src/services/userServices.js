@@ -566,33 +566,36 @@ const updateEwalletUser = async (data) => {
       console.log("Error logging transaction to HistoryTransaction Mongo:", mongoErr?.message);
     }
 
-    // Gửi thông báo nạp tiền thành công
-    try {
-      let targetUserCode = data.userCode;
-      if (!targetUserCode) {
-        const uAcc = await db.UserAccount.findOne({
-          where: { ewalletId: userEwalletId },
-        });
-        if (uAcc) {
-          targetUserCode = uAcc.userCode;
+    // Chỉ gửi thông báo nạp tiền khi số tiền cộng dương (amount > 0);
+    // khi trừ tiền mua/gia hạn gói (amount < 0), luồng đăng ký gói đã tự gửi thông báo riêng.
+    if (amount > 0) {
+      try {
+        let targetUserCode = data.userCode;
+        if (!targetUserCode) {
+          const uAcc = await db.UserAccount.findOne({
+            where: { ewalletId: userEwalletId },
+          });
+          if (uAcc) {
+            targetUserCode = uAcc.userCode;
+          }
         }
-      }
-      if (!targetUserCode) {
-        targetUserCode = userEwalletId;
-      }
+        if (!targetUserCode) {
+          targetUserCode = userEwalletId;
+        }
 
-      const axios = require("axios");
-      const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
-      if (targetUserCode) {
-        axios.post(`${notifyServer}/api/notifications`, {
-          userId: targetUserCode,
-          title: "Nạp tiền ví thành công!",
-          message: `Ví IUH Parking Pay vừa được cộng +${amount.toLocaleString("vi-VN")} VNĐ qua VNPAY.`,
-          type: "deposit"
-        }).catch(err => console.log("Error posting deposit notification:", err?.message));
+        const axios = require("axios");
+        const notifyServer = process.env.NOTIFICATION_API_URL || "http://localhost:1000";
+        if (targetUserCode) {
+          axios.post(`${notifyServer}/api/notifications`, {
+            userId: targetUserCode,
+            title: "Nạp tiền ví thành công!",
+            message: `Ví IUH Parking Pay vừa được cộng +${amount.toLocaleString("vi-VN")} VNĐ qua VNPAY.`,
+            type: "deposit"
+          }).catch(err => console.log("Error posting deposit notification:", err?.message));
+        }
+      } catch (notifErr) {
+        console.log("Error building deposit notification:", notifErr?.message);
       }
-    } catch (notifErr) {
-      console.log("Error building deposit notification:", notifErr?.message);
     }
 
     return {
