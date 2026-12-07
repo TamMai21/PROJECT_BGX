@@ -112,6 +112,22 @@ const fetchParkingLotVehicles = (code) => {
     }
 };
 
+const fetchAdminInOutHistory = () => {
+    try {
+        return axios.get('/api/admin/in-out-history');
+    } catch (error) {
+        console.log('Error at fetchAdminInOutHistory in adminServices: ', error);
+    }
+};
+
+const fetchAdminParkingEvidence = (ref) => {
+    try {
+        return axios.get(`/api/admin/parkingEvidence/${encodeURIComponent(ref)}`);
+    } catch (error) {
+        console.log('Error at fetchAdminParkingEvidence in adminServices: ', error);
+    }
+};
+
 
 
 const addNewAUser = (userData) => {
@@ -332,6 +348,8 @@ export {
     updateParkingLot,
     deleteParkingLot,
     fetchParkingLotVehicles,
+    fetchAdminInOutHistory,
+    fetchAdminParkingEvidence,
     addNewAUser,
     addNewAEmployee,
     addListUsers,

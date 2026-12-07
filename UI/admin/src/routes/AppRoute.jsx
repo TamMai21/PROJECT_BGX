@@ -9,6 +9,7 @@ import AdminParkingLot from "../pages/AdminParkingLot/AdminParkingLot";
 import AdminRevenue from "../pages/AdminRevenue/AdminRevenue";
 import AdminEWallet from "../pages/AdminEWallet/AdminEWallet";
 import AdminVehicles from "../pages/AdminVehicles/AdminVehicles";
+import AdminInOutHistory from "../pages/AdminInOutHistory/AdminInOutHistory";
 import AdminMembershipManage from "../pages/AdminMembershipManage/AdminMembershipManage";
 import AdminAccessPolicies from "../pages/AdminAccessPolicies/AdminAccessPolicies";
 import NotFound from "../pages/NotFound/NotFound";
@@ -27,6 +28,7 @@ const AppRoute = () => {
             <Route path="/admin/revenue" element={<PrivateRoute><AdminRevenue /></PrivateRoute>} />
             <Route path="/admin/ewallet" element={<PrivateRoute><AdminEWallet /></PrivateRoute>} />
             <Route path="/admin/vehicles" element={<PrivateRoute><AdminVehicles /></PrivateRoute>} />
+            <Route path="/admin/in-out-history" element={<PrivateRoute><AdminInOutHistory /></PrivateRoute>} />
             <Route path="/admin/membership-manage" element={<PrivateRoute><AdminMembershipManage /></PrivateRoute>} />
             <Route path="/admin/access-policies" element={<PrivateRoute><AdminAccessPolicies /></PrivateRoute>} />
             <Route path="/admin/infomation" element={<PrivateRoute><AdminInfo /></PrivateRoute>} />
