@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 
 import db from '../../data/index'
 import { UserDetail } from '../../modelsMongo/UserDetail'
+import { Account } from '../../modelsMongo/Account'
 import { EmployeeDetail } from '../../modelsMongo/EmployeeDetail'
 import { VehicleInfo } from '../../modelsMongo/VehicleInfo'
 import { HistoryInOut } from '../../modelsMongo/HistoryInOut'
@@ -10,6 +11,7 @@ import { HistoryRecharge } from '../../modelsMongo/HistoryRecharge'
 import { HistoryTransaction } from '../../modelsMongo/HistoryTransaction'
 import { ParkingSession } from '../../modelsMongo/ParkingSession'
 import { MongoParkingLot } from '../../modelsMongo/MongoParkingLot'
+import { getMergedActiveInSessions, buildLotAliasMap } from './admin_parkingLotServices'
 import { checkUserCodeIsExist } from '../loginService'
 import { model } from 'mongoose'
 import { where } from 'sequelize'
@@ -998,6 +1000,30 @@ const updateUserInfo = async (data) => {
         }
 
         const isNV = oldUserCode.toString().startsWith('NV');
+        const hasRfidField = Object.prototype.hasOwnProperty.call(data.userData || {}, 'rfidCard');
+        const rawRfid = hasRfidField && data.userData.rfidCard !== null && data.userData.rfidCard !== undefined
+            ? String(data.userData.rfidCard).trim().toUpperCase()
+            : '';
+        const normalizedRfid = rawRfid === '' ? null : rawRfid;
+
+        // Check duplicate RFID card across other accounts/users before updating
+        if (hasRfidField && normalizedRfid) {
+            const upperOldCode = oldUserCode.toString().trim().toUpperCase();
+            const [dupAcc, dupUser, dupEmp] = await Promise.all([
+                Account.findOne({ rfidCard: normalizedRfid, userCode: { $ne: upperOldCode } }).lean(),
+                UserDetail.findOne({ rfidCard: normalizedRfid, userCode: { $ne: oldUserCode } }).lean(),
+                EmployeeDetail.findOne({ rfidCard: normalizedRfid, userCode: { $ne: oldUserCode } }).lean()
+            ]);
+            const dup = dupAcc || dupUser || dupEmp;
+            if (dup) {
+                return {
+                    EM: `Mã thẻ RFID ${normalizedRfid} đã được gán cho người dùng ${dup.userCode}`,
+                    EC: 0,
+                    DT: []
+                };
+            }
+        }
+
         const updateFields = {
             userCode: data.userData.userCode || oldUserCode,
             name: data.userData.name,
@@ -1007,6 +1033,9 @@ const updateUserInfo = async (data) => {
             dateOfBirth: data.userData.dateOfBirth,
             address: data.userData.address
         };
+        if (hasRfidField) {
+            updateFields.rfidCard = normalizedRfid;
+        }
 
         // 1. Update in MongoDB
         let mongoResult = null;
@@ -1021,6 +1050,29 @@ const updateUserInfo = async (data) => {
                 { userCode: oldUserCode },
                 updateFields,
                 { new: true }
+            );
+        }
+
+        // Sync Account & VehicleInfo in MongoDB
+        const accountSet = {
+            'profile.name': updateFields.name,
+            'profile.phoneNumber': updateFields.phoneNumber,
+            'profile.email': updateFields.email,
+            'profile.gender': updateFields.gender,
+            'profile.dateOfBirth': updateFields.dateOfBirth,
+            'profile.address': updateFields.address
+        };
+        if (hasRfidField) {
+            accountSet.rfidCard = normalizedRfid;
+        }
+        await Account.findOneAndUpdate(
+            { userCode: oldUserCode.toString().trim().toUpperCase() },
+            { $set: accountSet }
+        );
+        if (hasRfidField) {
+            await VehicleInfo.updateMany(
+                { userCode: oldUserCode },
+                { $set: { 'vehicles.$[].rfidCard': normalizedRfid } }
             );
         }
 
@@ -1454,12 +1506,12 @@ const formatVNLicensePlate = (plate) => {
 
 const getListRegisteredVehicles = async () => {
     try {
-        const [vehicleDocs, userDetails, activeSessions, lots] = await Promise.all([
+        const [vehicleDocs, userDetails, lots] = await Promise.all([
             VehicleInfo.find({}).lean(),
             UserDetail.find({}).lean(),
-            ParkingSession.find({ status: 'IN' }).lean(),
             MongoParkingLot.find({}).lean()
         ]);
+        const activeSessions = await getMergedActiveInSessions(lots);
 
         const userDetailMap = {};
         if (Array.isArray(userDetails)) {
@@ -1468,13 +1520,8 @@ const getListRegisteredVehicles = async () => {
             });
         }
 
-        const lotNameMap = {};
-        if (Array.isArray(lots)) {
-            lots.forEach(lot => {
-                lotNameMap[lot.code] = lot.name || `Khu bãi ${lot.code}`;
-            });
-        }
-        lotNameMap['M001'] = 'Bãi xe nhà V (VL)';
+        const { lotNameMap } = buildLotAliasMap(lots || []);
+        lotNameMap['M001'] = lotNameMap['M001'] || 'Bãi xe nhà V (VL)';
 
         // Map plate to active session
         const activePlateMap = {};
@@ -1483,8 +1530,8 @@ const getListRegisteredVehicles = async () => {
                 if (s.licensePlate) {
                     const cleanP = s.licensePlate.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
                     activePlateMap[cleanP] = {
-                        lotCode: s.parkingLotCode,
-                        lotName: lotNameMap[s.parkingLotCode] || `Khu bãi ${s.parkingLotCode}`,
+                        lotCode: s.lotCode,
+                        lotName: lotNameMap[s.lotCode] || `Khu bãi ${s.lotCode}`,
                         enteredAt: s.enteredAt
                     };
                 }
@@ -1510,9 +1557,6 @@ const getListRegisteredVehicles = async () => {
                     if (activeSess) {
                         currentStation = activeSess.lotCode;
                         currentStationName = activeSess.lotName;
-                    } else if (v.inStation && v.inStation !== 'null') {
-                        currentStation = v.inStation === 'M001' ? 'VL' : v.inStation;
-                        currentStationName = lotNameMap[v.inStation] || `Khu ${v.inStation}`;
                     }
 
                     flatVehicles.push({
@@ -1545,51 +1589,6 @@ const getListRegisteredVehicles = async () => {
                         registrationDate: v.registrationDate || new Date()
                     });
                 });
-            });
-        }
-
-        // If registered vehicles collection is small, supplement with registered vehicle records from system users
-        if (flatVehicles.length < 5) {
-            const mockVehicles = [
-                { plate: '51F-069.48', type: 'Ô tô', brand: 'Toyota', model: 'Corolla Cross', color: 'Trắng', uCode: 'F464DE00', rfid: 'F464DE00', owner: 'Trần Thanh Tùng', station: 'VR', stationName: 'Bãi xe nhà V (VR)' },
-                { plate: '30F-123.45', type: 'Ô tô', brand: 'Toyota', model: 'Camry 2.5Q', color: 'Đen', uCode: '20000000', rfid: '20000000', owner: 'Văn Tuấn', station: null, stationName: null },
-                { plate: '59B2-987.65', type: 'Xe máy', brand: 'Yamaha', model: 'Exciter 155', color: 'Xanh GP', uCode: '21212121', rfid: '21212121', owner: 'Khánh', station: 'VL', stationName: 'Bãi xe nhà V (VL)' },
-                { plate: '59T1-461.01', type: 'Xe máy', brand: 'Honda', model: 'SH 150i', color: 'Đỏ', uCode: '5D54C101', rfid: '5D54C101', owner: 'Đại Du', station: 'VL', stationName: 'Bãi xe nhà V (VL)' },
-                { plate: '72F1-952.31', type: 'Xe máy', brand: 'Honda', model: 'Vision', color: 'Đỏ Đô', uCode: '35A1EE73', rfid: '35A1EE73', owner: 'Sơn', station: 'T', stationName: 'Bãi xe sân thượng (T)' }
-            ];
-
-            mockVehicles.forEach((mv, idx) => {
-                if (!flatVehicles.some(v => v.licensePlate === mv.plate)) {
-                    flatVehicles.push({
-                        id: `MVEH-${idx + 1}`,
-                        userCode: mv.uCode,
-                        rfidCard: mv.rfid || userDetailMap[mv.uCode]?.rfidCard || mv.uCode,
-                        ownerName: mv.owner,
-                        address: 'TP. Hồ Chí Minh',
-                        licensePlate: mv.plate,
-                        rawLicensePlate: mv.plate,
-                        vehicleType: mv.type,
-                        brand: mv.brand,
-                        modelCode: mv.model,
-                        color: mv.color,
-                        capacity: mv.type === 'Ô tô' ? 2000 : 150,
-                        engineNumber: `ENG-${100000 + idx}`,
-                        chassisNumber: `CHS-${900000 + idx}`,
-                        firstRegistrationDate: new Date('2024-01-15'),
-                        issuingAuthority: 'Phòng CSGT Công An TP.HCM',
-                        issuedDate: new Date('2024-01-20'),
-                        url: [
-                            'https://placehold.co/400x250/2563eb/ffffff?text=CA+VET+MAT+TRUOC',
-                            'https://placehold.co/400x250/1e293b/ffffff?text=CA+VET+MAT+SAU',
-                            'https://placehold.co/400x250/047857/ffffff?text=BIEN+SO+XE'
-                        ],
-                        status: 'active',
-                        docStatus: 'APPROVED',
-                        inStation: mv.station,
-                        inStationName: mv.stationName,
-                        registrationDate: new Date('2024-01-15')
-                    });
-                }
             });
         }
 

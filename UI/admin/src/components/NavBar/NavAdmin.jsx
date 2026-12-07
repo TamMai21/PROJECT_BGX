@@ -9,7 +9,7 @@ const NavAdmin = () => {
     const currentPath = location.pathname;
 
     const isUserGroupActive = ['/admin/listUser', '/admin/listEmployee', '/admin/ewallet', '/admin/access-policies'].includes(currentPath);
-    const isParkingGroupActive = ['/admin/parkinglot', '/admin/vehicles'].includes(currentPath);
+    const isParkingGroupActive = ['/admin/parkinglot', '/admin/vehicles', '/admin/in-out-history'].includes(currentPath);
 
     return (
         <div className="admin-sub-navbar border-bottom bg-white py-2 shadow-xs">
@@ -105,10 +105,18 @@ const NavAdmin = () => {
 
                             <Dropdown.Item
                                 onClick={() => navigate('/admin/vehicles')}
-                                className={`rounded-3 py-2 px-3 fw-medium d-flex align-items-center gap-2 ${currentPath === '/admin/vehicles' ? 'active bg-primary text-white' : ''}`}
+                                className={`rounded-3 py-2 px-3 fw-medium d-flex align-items-center gap-2 mb-1 ${currentPath === '/admin/vehicles' ? 'active bg-primary text-white' : ''}`}
                             >
                                 <i className="bi bi-car-front-fill text-info"></i>
                                 <span>Phương tiện đăng ký</span>
+                            </Dropdown.Item>
+
+                            <Dropdown.Item
+                                onClick={() => navigate('/admin/in-out-history')}
+                                className={`rounded-3 py-2 px-3 fw-medium d-flex align-items-center gap-2 ${currentPath === '/admin/in-out-history' ? 'active bg-primary text-white' : ''}`}
+                            >
+                                <i className="bi bi-clock-history text-success"></i>
+                                <span>Lịch sử xe ra vào</span>
                             </Dropdown.Item>
                         </Dropdown.Menu>
                     </Dropdown>

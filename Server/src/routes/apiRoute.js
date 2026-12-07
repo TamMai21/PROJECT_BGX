@@ -182,6 +182,7 @@ const initApiRoutes = (app) => {
   router.put("/admin/parkinglot/update", adminController.updateParkingLot);
   router.delete("/admin/parkinglot/delete/:id", adminController.deleteParkingLot);
   router.get("/admin/parkinglot/vehicles/:code", adminController.getParkingLotVehicles);
+  router.get("/admin/in-out-history", adminController.getAdminInOutHistory);
   router.get("/admin/revenueStats", adminController.getRevenueStats);
   router.get("/admin/ewallets", adminController.getListEWallets);
   router.post("/admin/ewallet/recharge", adminController.adminRechargeEWallet);

@@ -574,6 +574,16 @@ const getParkingLotVehicles = async (req, res) => {
     }
 };
 
+const getAdminInOutHistory = async (req, res) => {
+    try {
+        const response = await adminParkingLotServices.getAdminInOutHistory();
+        return res.status(200).json(response);
+    } catch (error) {
+        console.log('Error at getAdminInOutHistory in adminController: ', error);
+        return res.status(500).json({ EM: 'Lỗi server khi lấy lịch sử ra vào', EC: -1, DT: [] });
+    }
+};
+
 module.exports = {
     getAdminInfo,
     getListUser,
@@ -593,6 +603,7 @@ module.exports = {
     updateParkingLot,
     deleteParkingLot,
     getParkingLotVehicles,
+    getAdminInOutHistory,
     getFaceImage,
     getRevenueStats,
     getListEWallets,
