@@ -110,19 +110,37 @@ const AdminRevenue = () => {
         return { totalRevenue, totalCount, motorRevenue, carRevenue, packageRevenue, avgPrice };
     }, [filteredTransactions]);
 
-    // Chart daily aggregated data
+    // Chart daily aggregated data (sorted chronologically by YYYY-MM-DD)
     const chartData = useMemo(() => {
         const map = {};
         filteredTransactions.forEach(t => {
-            const dateStr = new Date(t.timeOut || t.timeIn).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
-            map[dateStr] = (map[dateStr] || 0) + (t.price || 0);
+            const rawTime = t.timeOut || t.timeIn || t.createdAt;
+            if (!rawTime) return;
+            const d = new Date(rawTime);
+            if (Number.isNaN(d.getTime())) return;
+
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            const isoKey = `${yyyy}-${mm}-${dd}`;
+
+            if (!map[isoKey]) {
+                map[isoKey] = {
+                    isoKey,
+                    date: `${dd}-${mm}`,
+                    total: 0
+                };
+            }
+            map[isoKey].total += Number(t.price || 0);
         });
 
-        const sortedKeys = Object.keys(map).reverse().slice(-14);
-        return sortedKeys.map(key => ({
-            date: key,
-            "Doanh thu": map[key]
-        }));
+        return Object.values(map)
+            .sort((a, b) => a.isoKey.localeCompare(b.isoKey))
+            .slice(-14)
+            .map(item => ({
+                date: item.date,
+                "Doanh thu": item.total
+            }));
     }, [filteredTransactions]);
 
     const formatVNPlate = (plate) => {
