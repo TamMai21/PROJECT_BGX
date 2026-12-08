@@ -4,6 +4,12 @@ import db from '../../data/index'
 import { UserDetail } from '../../modelsMongo/UserDetail'
 import { EmployeeDetail } from '../../modelsMongo/EmployeeDetail'
 import { VehicleInfo } from '../../modelsMongo/VehicleInfo'
+import { Vehicle } from '../../modelsMongo/Vehicle'
+import {
+    normalizeLicensePlate,
+    areLicensePlatesEqual,
+    buildNormalizedPlateRegex
+} from '../../shared/licensePlate'
 import { HistoryInOut } from '../../modelsMongo/HistoryInOut'
 import { VisitorTickets } from '../../modelsMongo/VisitorTickets'
 import { HistoryRecharge } from '../../modelsMongo/HistoryRecharge'
@@ -1387,7 +1393,7 @@ const getListRegisteredVehicles = async () => {
             ];
 
             mockVehicles.forEach((mv, idx) => {
-                if (!flatVehicles.some(v => v.licensePlate === mv.plate)) {
+                if (!flatVehicles.some(v => areLicensePlatesEqual(v.licensePlate, mv.plate))) {
                     flatVehicles.push({
                         id: `MVEH-${idx + 1}`,
                         userCode: mv.uCode,
@@ -1433,9 +1439,12 @@ const updateVehicleStatus = async (data) => {
             return { EM: 'Biển số xe không hợp lệ', EC: 0, DT: null };
         }
 
-        let doc = await VehicleInfo.findOne({ "vehicles.licensePlate": licensePlate });
+        const plateRegex = buildNormalizedPlateRegex(licensePlate);
+        let doc = await VehicleInfo.findOne({
+            "vehicles.licensePlate": plateRegex || String(licensePlate).toLowerCase()
+        });
         if (doc) {
-            let targetVehicle = doc.vehicles.find(v => v.licensePlate === licensePlate);
+            let targetVehicle = doc.vehicles.find(v => areLicensePlatesEqual(v.licensePlate, licensePlate));
             if (targetVehicle) {
                 targetVehicle.status = status || 'active';
                 await doc.save();
@@ -1466,6 +1475,28 @@ const updateRegisteredVehicle = async (data) => {
             return { EM: 'Không tìm thấy phương tiện', EC: 0, DT: null };
         }
 
+        const previousPlate = vehicle.licensePlate;
+        let normalizedNewPlate = null;
+        if (updateData.licensePlate !== undefined) {
+            normalizedNewPlate = normalizeLicensePlate(updateData.licensePlate);
+            if (!normalizedNewPlate) {
+                return { EM: 'Biển số xe không hợp lệ', EC: 0, DT: null };
+            }
+            if (!areLicensePlatesEqual(normalizedNewPlate, previousPlate)) {
+                const plateRegex = buildNormalizedPlateRegex(normalizedNewPlate);
+                const duplicateDoc = await VehicleInfo.findOne({
+                    'vehicles.licensePlate': plateRegex || normalizedNewPlate
+                });
+                const isDuplicate = duplicateDoc?.vehicles?.some(
+                    v => String(v._id) !== String(vehicle._id) && areLicensePlatesEqual(v.licensePlate, normalizedNewPlate)
+                );
+                if (isDuplicate) {
+                    return { EM: `Biển số ${updateData.licensePlate} đã tồn tại trong hệ thống`, EC: 0, DT: null };
+                }
+            }
+            vehicle.licensePlate = normalizedNewPlate;
+        }
+
         const allowedFields = [
             'ownerName', 'address', 'engineNumber', 'chassisNumber', 'brand',
             'modelCode', 'color', 'capacity', 'firstRegistrationDate',
@@ -1478,8 +1509,27 @@ const updateRegisteredVehicle = async (data) => {
         });
 
         await doc.save();
+
+        if (normalizedNewPlate && !areLicensePlatesEqual(normalizedNewPlate, previousPlate)) {
+            try {
+                const previousRegex = buildNormalizedPlateRegex(previousPlate);
+                await Vehicle.updateOne(
+                    {
+                        userCode: String(userCode).toUpperCase(),
+                        licensePlate: previousRegex || normalizeLicensePlate(previousPlate)
+                    },
+                    { $set: { licensePlate: normalizedNewPlate } }
+                );
+            } catch (syncErr) {
+                console.log('Notice: Vehicle collection sync skipped:', syncErr?.message);
+            }
+        }
+
         return { EM: 'Cập nhật phương tiện thành công', EC: 1, DT: vehicle };
     } catch (error) {
+        if (error?.code === 11000) {
+            return { EM: 'Biển số xe đã tồn tại trong hệ thống', EC: 0, DT: null };
+        }
         console.log('Error at updateRegisteredVehicle in admin_userServices: ', error);
         return { EM: 'Lỗi khi cập nhật phương tiện', EC: -1, DT: null };
     }

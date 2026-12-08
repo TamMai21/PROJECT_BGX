@@ -13,6 +13,7 @@ import parkingLotService from "./parkingLotService";
 import axios from "axios";
 const { getParkingEvidenceRedis } = require("../config/parkingEvidenceRedis");
 const { createPresignedEvidenceUrl } = require("./s3EvidenceService");
+const { buildNormalizedPlateRegex } = require("../shared/licensePlate");
 
 const getUserInfoFromPlateVehicle = async (data) => {
   try {
@@ -33,7 +34,7 @@ const getUserInfoFromPlateVehicle = async (data) => {
       // Lấy thông tin khách vãng lai
       let dataCustomerMongo = await VisitorTickets.findOne({
         $and: [
-          { licensePlate: data.licensePlate },
+          { licensePlate: buildNormalizedPlateRegex(data.licensePlate) || data.licensePlate },
           { $expr: { $eq: ["$createdAt", "$updatedAt"] } },
         ],
       });
@@ -1026,7 +1027,7 @@ const getTicketByLicensePlate = async (data) => {
     // Danh sách vé vãng lai
     let allTicketMG = await VisitorTickets.find({
       parkingLotId: userWithParkingLot.parkingLotId,
-      licensePlate: data.licensePlate,
+      licensePlate: buildNormalizedPlateRegex(data.licensePlate) || data.licensePlate,
     });
 
     //("allTicketMG: ", allTicketMG);
@@ -1141,7 +1142,7 @@ const getTicketByLicensePlateInArea = async (data) => {
     // Danh sách vé vãng lai
     let allTicketMG = await VisitorTickets.find({
       parkingLotId: userWithParkingLot.parkingLotId,
-      licensePlate: data.licensePlate,
+      licensePlate: buildNormalizedPlateRegex(data.licensePlate) || data.licensePlate,
       $expr: { $eq: ["$createdAt", "$updatedAt"] },
     });
 
@@ -1251,7 +1252,7 @@ const getTicketByLicensePlateOutArea = async (data) => {
     // Danh sách vé vãng lai
     let allTicketMG = await VisitorTickets.find({
       parkingLotId: userWithParkingLot.parkingLotId,
-      licensePlate: data.licensePlate,
+      licensePlate: buildNormalizedPlateRegex(data.licensePlate) || data.licensePlate,
       $expr: { $ne: ["$createdAt", "$updatedAt"] },
     });
 

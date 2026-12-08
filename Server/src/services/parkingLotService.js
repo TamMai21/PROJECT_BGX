@@ -1,5 +1,7 @@
 
 import db from "../data/index";
+import { VehicleInfo } from "../modelsMongo/VehicleInfo";
+import { buildNormalizedPlateRegex } from "../shared/licensePlate";
 
 const handleGetParkingLotById = async (id) => {
     try {
@@ -61,8 +63,9 @@ const handleUpdateSlot = async ({ id, type, numberPlate }) => {
                 parkingLot.capacity = parkingLot.capacity - 1;
                 if (numberPlate) {
                     try {
+                        const plateRegex = buildNormalizedPlateRegex(numberPlate);
                         await VehicleInfo.updateOne(
-                            { "vehicles.licensePlate": numberPlate },
+                            { "vehicles.licensePlate": plateRegex || String(numberPlate).toLowerCase() },
                             { $set: { "vehicles.$.inStation": id } }
                         );
                     } catch (e) {
@@ -76,8 +79,9 @@ const handleUpdateSlot = async ({ id, type, numberPlate }) => {
             parkingLot.capacity = parkingLot.capacity + 1;
             if (numberPlate) {
                 try {
+                    const plateRegex = buildNormalizedPlateRegex(numberPlate);
                     await VehicleInfo.updateOne(
-                        { "vehicles.licensePlate": numberPlate },
+                        { "vehicles.licensePlate": plateRegex || String(numberPlate).toLowerCase() },
                         { $set: { "vehicles.$.inStation": null } }
                     );
                 } catch (e) {

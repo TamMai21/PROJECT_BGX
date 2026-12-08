@@ -1,6 +1,11 @@
 // services/vehicleServices.js
 import { VehicleInfo } from "../modelsMongo/VehicleInfo";
 import { UserDetail } from "../modelsMongo/UserDetail";
+import {
+    normalizeLicensePlate,
+    areLicensePlatesEqual,
+    buildNormalizedPlateRegex
+} from "../shared/licensePlate";
 import fs from "fs";
 import path from "path";
 import multer from "multer";
@@ -73,14 +78,7 @@ const extractPlateText = async (imageFile) => {
 };
 
 
-const normalizeLicensePlate = (licensePlate) => {
-    if (!licensePlate) return '';
-
-    return licensePlate
-        .trim()                           // Xóa khoảng trắng đầu cuối
-        .toLowerCase()                    // Chuyển thành chữ thường
-        .replace(/[^a-z0-9]/g, '');      // Xóa tất cả ký tự đặc biệt, chỉ giữ chữ và số
-};
+// normalizeLicensePlate is imported from ../shared/licensePlate
 
 
 const ensureDirectoryExists = (dirPath) => {
@@ -190,8 +188,9 @@ const registerVehicle = async (vehicleData, files) => {
 
         // BƯỚC 2: Kiểm tra biển số đã tồn tại trong database
 
+        const plateRegex = buildNormalizedPlateRegex(normalizedInputPlate);
         const existingVehicleInfo = await VehicleInfo.findOne({
-            'vehicles.licensePlate': normalizedInputPlate
+            'vehicles.licensePlate': plateRegex || normalizedInputPlate
         });
 
         if (existingVehicleInfo) {
@@ -378,12 +377,14 @@ const findVehiclesForPlates = async (plates) => {
     const foundVehicles = [];
     for (const rawPlate of plates) {
         const plateText = normalizeLicensePlate(rawPlate);
+        const plateRegex = buildNormalizedPlateRegex(plateText);
+        const matcher = plateRegex || plateText;
         const vehicle = await VehicleInfo.findOne({
             $or: [
-                { licensePlate: plateText },
-                { extractedPlate: plateText },
-                { 'vehicles.licensePlate': plateText },
-                { 'vehicles.extractedPlate': plateText }
+                { licensePlate: matcher },
+                { extractedPlate: matcher },
+                { 'vehicles.licensePlate': matcher },
+                { 'vehicles.extractedPlate': matcher }
             ]
         });
         if (vehicle) foundVehicles.push({ plateText, vehicle });
@@ -842,8 +843,9 @@ const checkVehicleIn = async (licensePlate) => {
     try {
         // Kiểm tra xe có trong bãi không
         const normalizedPlate = normalizeLicensePlate(licensePlate);
+        const plateRegex = buildNormalizedPlateRegex(normalizedPlate);
         const vehicle = await VehicleInfo.findOne({
-            "vehicles.licensePlate": normalizedPlate,
+            "vehicles.licensePlate": plateRegex || normalizedPlate,
             "vehicles.status": "active",
             "vehicles.inStation": null, // Xe chưa vào bãi
         });
@@ -883,10 +885,11 @@ const checkVehicleIn = async (licensePlate) => {
 const findUserByLicensePlate = async (licensePlate) => {
     try {
         const normalizedPlate = normalizeLicensePlate(licensePlate);
+        const plateRegex = buildNormalizedPlateRegex(normalizedPlate);
         const vehicleDocument = await VehicleInfo.findOne({
             vehicles: {
                 $elemMatch: {
-                    licensePlate: normalizedPlate,
+                    licensePlate: plateRegex || normalizedPlate,
                     status: "active"
                 }
             }
@@ -900,7 +903,7 @@ const findUserByLicensePlate = async (licensePlate) => {
             userCode: vehicleDocument.userCode
         }).lean();
         const vehicleData = vehicleDocument.vehicles.find(
-            (vehicle) => normalizeLicensePlate(vehicle.licensePlate) === normalizedPlate && vehicle.status === "active"
+            (vehicle) => areLicensePlatesEqual(vehicle.licensePlate, normalizedPlate) && vehicle.status === "active"
         );
 
         return {
@@ -921,8 +924,9 @@ const checkVehicleOut = async (licensePlate) => {
     try {
         // Kiểm tra xe có trong bãi không
         const normalizedPlate = normalizeLicensePlate(licensePlate);
+        const plateRegex = buildNormalizedPlateRegex(normalizedPlate);
         const vehicle = await VehicleInfo.findOne({
-            "vehicles.licensePlate": normalizedPlate,
+            "vehicles.licensePlate": plateRegex || normalizedPlate,
             "vehicles.status": "active",
             "vehicles.inStation": { $ne: null },
         });

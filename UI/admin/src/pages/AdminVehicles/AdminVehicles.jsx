@@ -124,6 +124,10 @@ const AdminVehicles = () => {
 
     const handleSaveVehicle = async () => {
         if (!selectedVehicle) return;
+        if (!String(editData.licensePlate || '').trim()) {
+            toast.error('Vui lòng nhập biển số xe');
+            return;
+        }
         setIsSaving(true);
         try {
             const res = await updateRegisteredVehicle({
@@ -651,6 +655,7 @@ const AdminVehicles = () => {
                     <Modal.Body>
                         <Row className="g-3">
                             {[
+                                ['licensePlate', 'Biển số xe'],
                                 ['ownerName', 'Tên chủ xe'], ['brand', 'Nhãn hiệu'],
                                 ['modelCode', 'Mẫu xe'], ['color', 'Màu sơn'],
                                 ['capacity', 'Dung tích (cc)'], ['engineNumber', 'Số máy'],
