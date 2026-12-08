@@ -14,6 +14,7 @@ async function findActiveSession({ flow = "auto", stationCode, vehicleKey }) {
   const keys = flow === "auto"
     ? [
       activeKey(flow, stationCode, vehicleKey),
+      activeKey(flow, stationCode, normKey),
       `bgx:station:${segment(stationCode)}:vehicle:${segment(vehicleKey)}:active`,
       `${vehicleKey}-${stationCode}`,
     ]
@@ -32,38 +33,58 @@ async function findActiveSession({ flow = "auto", stationCode, vehicleKey }) {
   try {
     const { HistoryInOut } = require("../modelsMongo/HistoryInOut");
     const cleanKey = String(vehicleKey || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+    const targetStation = stationCode != null ? String(stationCode) : '';
     if (cleanKey) {
-      const history = await HistoryInOut.findOne({
+      const histories = await HistoryInOut.find({
+        ...(targetStation ? {
+          $or: [
+            { stationId: targetStation },
+            { "detailInOut.stationary": targetStation }
+          ]
+        } : {}),
         "detailInOut": {
           $elemMatch: {
-            "vehicle.plate": new RegExp(cleanKey, "i"),
             timeOut: null,
             type: "IN"
           }
         }
-      }).lean();
-      if (history && Array.isArray(history.detailInOut)) {
-        const detail = [...history.detailInOut].reverse().find(
+      }).sort({ updatedAt: -1 }).lean();
+
+      let latestMatch = null;
+      for (const history of histories) {
+        if (!Array.isArray(history.detailInOut)) continue;
+        const matchingDetails = history.detailInOut.filter(
           d => d.type === "IN" && !d.timeOut &&
-          String(d.vehicle?.plate || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() === cleanKey
+            (!targetStation || !d.stationary || String(d.stationary) === targetStation) &&
+            String(d.vehicle?.plate || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase() === cleanKey
         );
-        if (detail) {
-          return {
-            record: {
-              sessionId: detail.ref,
-              ref: detail.ref,
-              licensePlate: detail.vehicle?.plate,
-              plate: detail.vehicle?.plate,
-              stationCode: detail.stationary || stationCode,
-              data: [{ plate: detail.vehicle?.plate, vehicle: { type: detail.vehicle?.type || 'Xe máy' } }],
-              dataVehicleAndPeople: {
-                vehicleInfo: [{ plate: detail.vehicle?.plate, vehicle: { type: detail.vehicle?.type || 'Xe máy' } }],
-                userInfo: { userCode: history.userCode }
-              },
-              status: 'IN_PROGRESS'
-            }
-          };
+        for (const detail of matchingDetails) {
+          const detailTs = detail.timeIn ? new Date(detail.timeIn).getTime() : 0;
+          if (!latestMatch || detailTs > latestMatch.detailTs) {
+            latestMatch = { history, detail, detailTs };
+          }
         }
+      }
+
+      if (latestMatch) {
+        const { history, detail } = latestMatch;
+        const fallbackSessionId = detail.ref || `mongo-${history._id}-${new Date(detail.timeIn || Date.now()).getTime()}`;
+        return {
+          record: {
+            sessionId: fallbackSessionId,
+            ref: detail.ref || fallbackSessionId,
+            timeIn: detail.timeIn ? new Date(detail.timeIn).toISOString() : null,
+            licensePlate: detail.vehicle?.plate,
+            plate: detail.vehicle?.plate,
+            stationCode: detail.stationary || stationCode,
+            data: [{ plate: detail.vehicle?.plate, vehicle: { type: detail.vehicle?.type || 'Xe máy' } }],
+            dataVehicleAndPeople: {
+              vehicleInfo: [{ plate: detail.vehicle?.plate, vehicle: { type: detail.vehicle?.type || 'Xe máy' } }],
+              userInfo: { userCode: history.userCode }
+            },
+            status: 'IN_PROGRESS'
+          }
+        };
       }
     }
   } catch (errMongo) {
