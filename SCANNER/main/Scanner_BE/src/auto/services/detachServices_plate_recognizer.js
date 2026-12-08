@@ -121,10 +121,10 @@ const recognizePlate2 = async (req, res) => {
         // console.log('data from FE:', dataFromFe);
 
         const licensePlate = convertLicensePlateFormat(plateFromUpdateScan);
-        const isValidPlate = licensePlate && 
-                             !['unknown', 'unknow'].includes(licensePlate) && 
-                             licensePlate.length >= 6 && licensePlate.length <= 12 &&
-                             /^[0-9]{2}[a-z0-9]{1,3}[0-9]{3,6}$/i.test(licensePlate);
+        const isValidPlate = licensePlate &&
+            !['unknown', 'unknow'].includes(licensePlate) &&
+            licensePlate.length >= 6 && licensePlate.length <= 12 &&
+            /^[0-9]{2}[a-z0-9]{1,3}[0-9]{3,6}$/i.test(licensePlate);
 
         if (!isValidPlate) {
             console.log(`❌ Biển số "${licensePlate}" (gốc: "${dataFromFe?.plateNumber}") không hợp lệ, dừng xử lý.`);
@@ -203,7 +203,7 @@ const recognizePlate2 = async (req, res) => {
             // ========== RA (XE RA CỬA) ==========
             console.log('🔴 === XỬ LÝ XE RA ===');
             console.log('existing server session:', existingSession);
-            const recordData = existingSession;
+            const recordData = { ...existingSession, sessionId };
             console.log(`📋 Thông tin xe VÀO lúc: ${recordData.timeIn}`);
 
             // Data chung để trả về frontend
@@ -270,9 +270,10 @@ const recognizePlate2 = async (req, res) => {
             });
 
             // RA.4: Tính thời gian đỗ xe
-            const timeIn = new Date(recordData.timeIn);
+            const parsedTimeIn = recordData.timeIn ? new Date(recordData.timeIn) : null;
+            const hasValidTimeIn = parsedTimeIn instanceof Date && !Number.isNaN(parsedTimeIn.getTime());
             const timeOut = new Date();
-            const hours = Math.ceil((timeOut - timeIn) / (1000 * 60 * 60));
+            const hours = hasValidTimeIn ? Math.max(1, Math.ceil((timeOut - parsedTimeIn) / (1000 * 60 * 60))) : 0;
             const parkingFee = 4000; // ✅ Phí cố định 4000 VND
 
             console.log(`⏱️ Thời gian đỗ: ${hours} giờ - Phí: ${parkingFee} VNĐ`);
@@ -792,7 +793,7 @@ const recognizePlate = async (req, res) => {
                 dataVehicleAndPeople.type = 'OUT'
                 dataVehicleAndPeople.stationId = req.body.stationCode
 
-                if (existedPlate === detachedPlate) {   //khớp biển
+                if (convertLicensePlateFormat(existedPlate) === convertLicensePlateFormat(detachedPlate)) {   //khớp biển
                     // sau nay co the co them nhan dien khuon mat o trong day
                     let dataFace = {
                         faceBeforeURL: parsedData.frontImagePath,

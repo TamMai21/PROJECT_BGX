@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { Camera, Play, Square, Wifi, WifiOff, Zap, Settings, CheckCircle, Car, X, Video, Monitor, Webcam } from 'lucide-react'
+import { Camera, Square, Wifi, WifiOff, Zap, CheckCircle, Car, X, Video, Monitor, Webcam } from 'lucide-react'
 import { useSelector } from 'react-redux';
 import { base64ToBlob } from '../../util/convertImgFile';
 import { recognizePlateAutomatic } from '../../services/api';
@@ -192,7 +192,6 @@ export default function SmartGateSystem({
     const [error, setError] = useState(null);
     const [totalDetections, setTotalDetections] = useState(0);
     const [lastInferenceTime, setLastInferenceTime] = useState(0);
-    const [showSettings, setShowSettings] = useState(false);
 
     const [imageBack, setImageBack] = useState(null);
     const [stationaryData, setStationaryData] = useState({});
@@ -200,11 +199,6 @@ export default function SmartGateSystem({
     const [availableCameras, setAvailableCameras] = useState([]);
     const [selectedCamera, setSelectedCamera] = useState('0');
     const [showCameraSelector, setShowCameraSelector] = useState(false);
-
-    const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-    const [notificationPermission, setNotificationPermission] = useState(
-        typeof Notification !== 'undefined' ? Notification?.permission : 'default'
-    );
 
     const [catchEventHistory, setCatchEventHistory] = useState([]);
     const [showCatchEventModal, setShowCatchEventModal] = useState(false);
@@ -216,7 +210,7 @@ export default function SmartGateSystem({
     const lastProcessedPlateRef = useRef({ plate: '', time: 0 });
     const [lastPlateResult, setLastPlateResult] = useState(null);
 
-    const [config, setConfig] = useState({
+    const [config] = useState({
         maxFps: 25,
         confidence: 0.25,
         enableSound: true,
@@ -387,13 +381,6 @@ export default function SmartGateSystem({
 
         return () => clearInterval(interval);
     }, [isLocalStreaming, captureFrameAsBase64]);
-
-    useEffect(() => {
-        if (typeof Notification !== 'undefined') {
-            setNotificationPermission(Notification.permission);
-            if (Notification.permission === "granted") setNotificationsEnabled(true);
-        }
-    }, []);
 
     // useEffect(() => {
     //     console.log('run update backImage');
@@ -810,61 +797,6 @@ export default function SmartGateSystem({
         };
     }, [stopServerStream, stopLocalStream, serverUrl]);
 
-    const debugInfo = () => {
-        const info = {
-            socket: !!socket,
-            socketId: socket?.id,
-            connected: isConnected,
-            roomId: roomId,
-            serverStreaming: isServerStreaming,
-            localStreaming: isLocalStreaming,
-            selectedCamera: selectedCamera,
-            availableCameras: availableCameras.length,
-            syncMode: config.syncMode,
-            autoDetectPlate: config.autoDetectPlate,
-            hasFrame: !!receivedFrame,
-            frameLength: receivedFrame?.length || 0,
-            detections: detections.length,
-            notifications: notificationsEnabled,
-            permission: notificationPermission,
-            serverUrl: serverUrl,
-            plateDetectionUrl: plateDetectionUrl,
-            catchEvents: catchEventHistory.length,
-            lastPlate: lastPlateResult?.plate,
-            frameBufferSize: frameBufferRef.current.length
-        };
-        console.log('Debug Info:', info);
-        if (socket) {
-            socket.emit('app_ping', { test: true, timestamp: Date.now() });
-            socket.emit('join', roomId);
-            socket.emit('get_stream_status', { room_id: roomId });
-        }
-        return info;
-    };
-
-    const testCatchEvent = async () => {
-        const mockEventData = {
-            room_id: roomId,
-            count: 2,
-            detections: [
-                {
-                    class_name: "car",
-                    confidence: 0.00,
-                    bbox: [100, 150, 300, 400],
-                    area: 50000
-                },
-                {
-                    class_name: "truck",
-                    confidence: 0.76,
-                    bbox: [400, 200, 600, 500],
-                    area: 60000
-                }
-            ],
-            inference_ms: 45.6
-        };
-        await runCatchEvent(mockEventData);
-    };
-
     return (
         <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-6">
             {isProcessingEvent && (
@@ -878,173 +810,15 @@ export default function SmartGateSystem({
                     </div>
                 </div>
             )}
-            <div className="max-w-7xl mx-auto">
-                <div className="text-center mb-0">
-                    <h1 className="text-4xl font-bold text-slate-800 mb-2 flex items-center justify-center gap-3">
+            <div className="mx-auto" style={{ maxWidth: '1500px' }}>
+                <div className="text-center mb-4">
+                    <h1 className="text-4xl font-bold text-slate-800 flex items-center justify-center gap-3">
                         <Car className="text-blue-600" size={40} />
-                        SmartGate – YOLO + Plate Detection
+                        Nhận diện tự động
                     </h1>
-                    <p className="text-slate-600">Hệ thống phát hiện xe và nhận dạng biển số tự động</p>
-                    <div className="text-sm text-slate-500 mt-2">
-                        YOLO Server: <code className="bg-slate-200 px-2 py-1 rounded">{serverUrl}</code>
-                        {' | '}
-                        Plate Server: <code className="bg-slate-200 px-2 py-1 rounded">{plateDetectionUrl}</code>
-                    </div>
                 </div>
 
                 <canvas ref={canvasRef} style={{ display: 'none' }} />
-
-                <div className="bg-white rounded-xl shadow-sm p-4 mb-6 border border-slate-200">
-                    <div className="flex flex-wrap gap-4 items-center justify-between">
-                        <div className="flex gap-4 items-center flex-wrap">
-                            <div className={`flex items-center gap-2 px-3 py-2 rounded-lg ${isConnected ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
-                                {isConnected ? <Wifi size={16} /> : <WifiOff size={16} />}
-                                <span className="font-medium text-sm">{isConnected ? 'Kết nối' : 'Mất kết nối'}</span>
-                            </div>
-
-                            <div className={`flex items-center gap-2 px-3 py-2 rounded-lg ${config.syncMode ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
-                                <Monitor size={16} />
-                                <span className="font-medium text-sm">{config.syncMode ? 'Đồng bộ ON' : 'Đồng bộ OFF'}</span>
-                            </div>
-
-                            <div className={`flex items-center gap-2 px-3 py-2 rounded-lg bg-blue-50 text-blue-700 border border-blue-200`}>
-                                <Webcam size={16} />
-                                <span className="font-medium text-sm">Camera {parseInt(selectedCamera) + 1}</span>
-                            </div>
-
-                            <div className={`flex items-center gap-2 px-3 py-2 rounded-lg ${config.autoDetectPlate ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
-                                <span className="font-medium text-sm">{config.autoDetectPlate ? 'Auto Plate ON' : 'Auto Plate OFF'}</span>
-                            </div>
-
-                            {isDetectingPlate && (
-                                <div className="flex items-center gap-2 px-3 py-2 bg-yellow-50 text-yellow-700 border border-yellow-200 rounded-lg">
-                                    <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
-                                    <span className="font-medium text-sm">Đang detect biển số...</span>
-                                </div>
-                            )}
-
-                            {(isServerStreaming || isLocalStreaming) && (
-                                <div className="flex items-center gap-2 px-3 py-2 bg-red-50 text-red-700 border border-red-200 rounded-lg">
-                                    <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
-                                    <span className="font-medium text-sm">LIVE</span>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="flex gap-6 text-sm text-slate-600">
-                            <div className="flex items-center gap-1">
-                                <Car size={14} />
-                                <span className="font-medium">{totalDetections}</span>
-                                <span>phát hiện</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                                <span className="font-medium text-orange-600">{catchEventHistory.length}</span>
-                                <span>xe vào</span>
-                            </div>
-                            {lastPlateResult?.plate && (
-                                <div className="flex items-center gap-1">
-                                    <span className="font-medium text-indigo-600">{lastPlateResult.plate}</span>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-
-                <div className="bg-white rounded-xl shadow-sm p-6 mb-6 border border-slate-200">
-                    <div className="flex flex-wrap gap-3 items-center justify-between">
-                        <div className="flex flex-wrap gap-3">
-                            <div className="relative">
-                                <button
-                                    onClick={() => setShowCameraSelector(!showCameraSelector)}
-                                    className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors font-medium"
-                                >
-                                    <Video size={10} />
-                                    Camera {parseInt(selectedCamera) + 1}
-                                </button>
-                                {showCameraSelector && (
-                                    <div className="absolute top-full left-0 mt-2 bg-white border border-slate-200 rounded-lg shadow-lg z-10 min-w-40">
-                                        {availableCameras.map((camera) => (
-                                            <button
-                                                key={camera.index}
-                                                onClick={() => {
-                                                    handleCameraChange(camera.index);
-                                                    setShowCameraSelector(false);
-                                                }}
-                                                className={`w-full text-left px-4 py-2 hover:bg-slate-50 ${selectedCamera === camera.index ? 'bg-indigo-50 text-indigo-700 font-medium' : 'text-slate-700'} first:rounded-t-lg last:rounded-b-lg`}
-                                            >
-                                                <div className="flex items-center gap-2">
-                                                    <Webcam size={16} />
-                                                    <span>{camera.label}</span>
-                                                    {selectedCamera === camera.index && <CheckCircle size={16} className="ml-auto" />}
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-
-                            <button
-                                onClick={startLocalCamera}
-                                disabled={isLocalStreaming}
-                                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
-                            >
-                                <Camera size={10} />
-                                {isLocalStreaming ? 'Camera đang bật' : 'Bật Camera'}
-                            </button>
-
-                            {!config.syncMode && (
-                                <button
-                                    onClick={isServerStreaming ? stopServerStream : startServerStream}
-                                    disabled={!isConnected}
-                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed ${isServerStreaming ? 'bg-red-600 text-white hover:bg-red-700' : 'bg-green-600 text-white hover:bg-green-700'}`}
-                                >
-                                    {isServerStreaming ? <Square size={10} /> : <Play size={10} />}
-                                    {isServerStreaming ? 'Dừng YOLO' : 'Bắt đầu YOLO'}
-                                </button>
-                            )}
-
-                            <button
-                                onClick={captureAndDetectPlate}
-                                disabled={!isLocalStreaming || isDetectingPlate}
-                                className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
-                            >
-                                <Camera size={10} />
-                                {isDetectingPlate ? 'Đang detect...' : 'Detect Biển số'}
-                            </button>
-
-                            <button
-                                onClick={testCatchEvent}
-                                className="flex items-center gap-2 px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 transition-colors font-medium"
-                            >
-                                Test Catch Event
-                            </button>
-
-                            <button
-                                onClick={stopLocalStream}
-                                disabled={!isLocalStreaming}
-                                className="flex items-center gap-2 px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
-                            >
-                                <Square size={10} />
-                                Dừng Camera
-                            </button>
-
-                            <button
-                                onClick={debugInfo}
-                                className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-medium"
-                            >
-                                Debug
-                            </button>
-                        </div>
-
-                        <button
-                            onClick={() => setShowSettings(!showSettings)}
-                            className="flex items-center gap-2 px-3 py-2 text-slate-600 hover:text-slate-800 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
-                        >
-                            <Settings size={10} />
-                            Cài đặt
-                        </button>
-                    </div>
-                </div>
 
                 {showCatchEventModal && latestCatchEvent && (
                     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -1173,331 +947,362 @@ export default function SmartGateSystem({
                     </div>
                 )}
 
-                {showSettings && (
-                    <div className="bg-white rounded-xl shadow-sm p-6 mb-6 border border-slate-200">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-semibold text-slate-800">Cài đặt hệ thống</h3>
-                            <button onClick={() => setShowSettings(false)} className="text-slate-400 hover:text-slate-600 p-1">
-                                <X size={20} />
-                            </button>
-                        </div>
-                        <div className="grid md:grid-cols-2 gap-6">
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-2">
-                                    Max FPS: <span className="text-blue-600 font-semibold">{config.maxFps}</span>
-                                </label>
-                                <input
-                                    type="range" min="10" max="60" value={config.maxFps}
-                                    onChange={(e) => setConfig(prev => ({ ...prev, maxFps: parseInt(e.target.value) }))}
-                                    className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer"
-                                />
-                                <div className="flex justify-between text-xs text-slate-500 mt-1"><span>10</span><span>60</span></div>
-                            </div>
-
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-2">
-                                    Confidence: <span className="text-green-600 font-semibold">{config.confidence}</span>
-                                </label>
-                                <input
-                                    type="range" min="0.1" max="0.9" step="0.05" value={config.confidence}
-                                    onChange={(e) => setConfig(prev => ({ ...prev, confidence: parseFloat(e.target.value) }))}
-                                    className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer"
-                                />
-                                <div className="flex justify-between text-xs text-slate-500 mt-1"><span>0.1</span><span>0.9</span></div>
-                            </div>
-
-                            <div className="md:col-span-2">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-sm font-medium text-slate-700">Âm thanh thông báo</label>
-                                        <button
-                                            onClick={() => setConfig(prev => ({ ...prev, enableSound: !prev.enableSound }))}
-                                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${config.enableSound ? 'bg-blue-600' : 'bg-slate-200'}`}
-                                        >
-                                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${config.enableSound ? 'translate-x-6' : 'translate-x-1'}`} />
-                                        </button>
-                                    </div>
-
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-sm font-medium text-slate-700">Cảnh báo xe vào</label>
-                                        <button
-                                            onClick={() => setConfig(prev => ({ ...prev, enableCatchEventAlert: !prev.enableCatchEventAlert }))}
-                                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${config.enableCatchEventAlert ? 'bg-orange-600' : 'bg-slate-200'}`}
-                                        >
-                                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${config.enableCatchEventAlert ? 'translate-x-6' : 'translate-x-1'}`} />
-                                        </button>
-                                    </div>
-
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-sm font-medium text-slate-700">Đồng bộ camera</label>
-                                        <button
-                                            onClick={() => setConfig(prev => ({ ...prev, syncMode: !prev.syncMode }))}
-                                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${config.syncMode ? 'bg-purple-600' : 'bg-slate-200'}`}
-                                        >
-                                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${config.syncMode ? 'translate-x-6' : 'translate-x-1'}`} />
-                                        </button>
-                                    </div>
-
-                                    <div className="flex items-center justify-between">
-                                        <label className="text-sm font-medium text-slate-700">Tự động detect biển số</label>
-                                        <button
-                                            onClick={() => setConfig(prev => ({ ...prev, autoDetectPlate: !prev.autoDetectPlate }))}
-                                            className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${config.autoDetectPlate ? 'bg-indigo-600' : 'bg-slate-200'}`}
-                                        >
-                                            <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${config.autoDetectPlate ? 'translate-x-6' : 'translate-x-1'}`} />
-                                        </button>
+                <div className="row g-4 mx-0 align-items-start">
+                    <div className="col-lg-9" style={{ minWidth: 0 }}>
+                        <div className="grid lg:grid-cols-2 gap-6 mb-6">
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                                <div className="p-4 border-b border-slate-100">
+                                    <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+                                        <Camera size={20} />
+                                        Video gốc (Camera 1 - Biển số)
+                                    </h3>
+                                    <div className="text-xs text-slate-500 mt-1">
+                                        {isLocalStreaming && localVideoRef.current ?
+                                            `${localVideoRef.current.videoWidth || '?'}x${localVideoRef.current.videoHeight || '?'}px` :
+                                            'Không hoạt động'
+                                        }
+                                        {config.syncMode && <span className="ml-2 text-purple-600">Đồng bộ</span>}
                                     </div>
                                 </div>
-
-                                <div className="mt-4 text-sm text-slate-600 bg-slate-50 p-3 rounded-lg">
-                                    <strong>Tự động detect biển số:</strong> Khi bật, hệ thống sẽ tự động chụp ảnh và nhận dạng biển số mỗi khi phát hiện xe vào.
+                                <div className="relative bg-slate-800 aspect-video">
+                                    <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+                                    {isLocalStreaming && (
+                                        <div className="absolute top-3 left-3 bg-green-600 text-white text-xs font-medium px-2 py-1 rounded-full flex items-center gap-1">
+                                            <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                                            LOCAL LIVE
+                                        </div>
+                                    )}
+                                    <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
+                                        Camera 1
+                                    </div>
+                                    {!isLocalStreaming && (
+                                        <div className="absolute inset-0 flex items-center justify-center text-slate-400">
+                                            <div className="text-center">
+                                                <Camera size={40} className="mx-auto mb-3 opacity-50" />
+                                                <p className="text-lg font-medium">Camera chưa được bật</p>
+                                                <p className="text-sm">Chọn camera và nhấn Bật Camera</p>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                )}
 
-                <div className="grid lg:grid-cols-2 gap-6 mb-6">
-                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                        <div className="p-4 border-b border-slate-100">
-                            <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
-                                <Camera size={20} />
-                                Video gốc (Camera 1 - Biển số)
-                            </h3>
-                            <div className="text-xs text-slate-500 mt-1">
-                                {isLocalStreaming && localVideoRef.current ?
-                                    `${localVideoRef.current.videoWidth || '?'}x${localVideoRef.current.videoHeight || '?'}px` :
-                                    'Không hoạt động'
-                                }
-                                {config.syncMode && <span className="ml-2 text-purple-600">Đồng bộ</span>}
-                            </div>
-                        </div>
-                        <div className="relative bg-slate-800 aspect-video">
-                            <video ref={localVideoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
-                            {isLocalStreaming && (
-                                <div className="absolute top-3 left-3 bg-green-600 text-white text-xs font-medium px-2 py-1 rounded-full flex items-center gap-1">
-                                    <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
-                                    LOCAL LIVE
-                                </div>
-                            )}
-                            <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
-                                Camera 1
-                            </div>
-                            {!isLocalStreaming && (
-                                <div className="absolute inset-0 flex items-center justify-center text-slate-400">
-                                    <div className="text-center">
-                                        <Camera size={40} className="mx-auto mb-3 opacity-50" />
-                                        <p className="text-lg font-medium">Camera chưa được bật</p>
-                                        <p className="text-sm">Chọn camera và nhấn Bật Camera</p>
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                                <div className="p-4 border-b border-slate-100">
+                                    <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+                                        <Zap size={20} />
+                                        Video YOLO (AI Processing Camera 2)
+                                    </h3>
+                                    <div className="text-xs text-slate-500 mt-1">
+                                        {receivedFrame ? 'Nhận dữ liệu từ server' : 'Chờ dữ liệu'}
+                                        {config.syncMode && <span className="ml-2 text-purple-600">Đồng bộ</span>}
                                     </div>
                                 </div>
-                            )}
-                        </div>
-                    </div>
-
-                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                        <div className="p-4 border-b border-slate-100">
-                            <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
-                                <Zap size={20} />
-                                Video YOLO (AI Processing Camera 2)
-                            </h3>
-                            <div className="text-xs text-slate-500 mt-1">
-                                {receivedFrame ? 'Nhận dữ liệu từ server' : 'Chờ dữ liệu'}
-                                {config.syncMode && <span className="ml-2 text-purple-600">Đồng bộ</span>}
+                                <div className="relative bg-slate-800 aspect-video">
+                                    {receivedFrame ? (
+                                        <img src={receivedFrame} alt="YOLO Processed Stream" className="w-full h-full object-cover" />
+                                    ) : (
+                                        <div className="absolute inset-0 flex items-center justify-center text-slate-400">
+                                            <div className="text-center">
+                                                <Zap size={40} className="mx-auto mb-3 opacity-50" />
+                                                <p className="text-lg font-medium">
+                                                    {isConnected ?
+                                                        (isServerStreaming ? 'Chờ khung hình từ server' :
+                                                            config.syncMode ? 'Bật camera để tự động stream' : 'Stream chưa được bắt đầu') :
+                                                        'Chưa kết nối server'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+                                    {isServerStreaming && receivedFrame && (
+                                        <div className="absolute top-3 left-3 bg-red-600 text-white text-xs font-medium px-2 py-1 rounded-full flex items-center gap-1">
+                                            <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                                            YOLO LIVE
+                                        </div>
+                                    )}
+                                    <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
+                                        Camera 2
+                                    </div>
+                                    {detectionCount > 0 && (
+                                        <div className="absolute bottom-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
+                                            {detectionCount} đối tượng
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
-                        <div className="relative bg-slate-800 aspect-video">
-                            {receivedFrame ? (
-                                <img src={receivedFrame} alt="YOLO Processed Stream" className="w-full h-full object-cover" />
-                            ) : (
-                                <div className="absolute inset-0 flex items-center justify-center text-slate-400">
-                                    <div className="text-center">
-                                        <Zap size={40} className="mx-auto mb-3 opacity-50" />
-                                        <p className="text-lg font-medium">
-                                            {isConnected ?
-                                                (isServerStreaming ? 'Chờ khung hình từ server' :
-                                                    config.syncMode ? 'Bật camera để tự động stream' : 'Stream chưa được bắt đầu') :
-                                                'Chưa kết nối server'}
-                                        </p>
+
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 mb-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <div>
+                                    <h3 className="text-lg font-semibold text-slate-800">Ảnh chụp khi nhận diện</h3>
+                                    <p className="text-sm text-slate-500 mt-1">
+                                        {latestCatchEvent
+                                            ? `Lần chụp gần nhất: ${latestCatchEvent.fullTimestamp || latestCatchEvent.timestamp}`
+                                            : 'Ảnh sẽ xuất hiện tại đây khi hệ thống trigger sự kiện xe.'}
+                                    </p>
+                                </div>
+                                {latestCatchEvent?.plate && (
+                                    <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 font-mono font-bold text-blue-800">
+                                        {latestCatchEvent.plate}
+                                    </span>
+                                )}
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-4">
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                    <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                        <Camera size={16} /> Ảnh camera biển số
+                                    </div>
+                                    <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-900">
+                                        {latestCatchEvent?.imageFront ? (
+                                            <img
+                                                src={latestCatchEvent.imageFront}
+                                                alt="Ảnh chụp camera biển số"
+                                                className="h-full w-full object-contain"
+                                            />
+                                        ) : (
+                                            <div className="px-4 text-center text-sm text-slate-400">
+                                                <Camera size={28} className="mx-auto mb-2 opacity-70" />
+                                                Chờ chụp ảnh biển số
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
-                            )}
-                            {isServerStreaming && receivedFrame && (
-                                <div className="absolute top-3 left-3 bg-red-600 text-white text-xs font-medium px-2 py-1 rounded-full flex items-center gap-1">
-                                    <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
-                                    YOLO LIVE
-                                </div>
-                            )}
-                            <div className="absolute top-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
-                                Camera 2
-                            </div>
-                            {detectionCount > 0 && (
-                                <div className="absolute bottom-3 right-3 bg-slate-800/90 text-white text-xs font-medium px-2 py-1 rounded-full">
-                                    {detectionCount} đối tượng
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
 
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 mb-6">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                        <div>
-                            <h3 className="text-lg font-semibold text-slate-800">Ảnh chụp khi nhận diện</h3>
-                            <p className="text-sm text-slate-500 mt-1">
-                                {latestCatchEvent
-                                    ? `Lần chụp gần nhất: ${latestCatchEvent.fullTimestamp || latestCatchEvent.timestamp}`
-                                    : 'Ảnh sẽ xuất hiện tại đây khi hệ thống trigger sự kiện xe.'}
-                            </p>
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                    <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                        <Zap size={16} /> Ảnh camera khuôn mặt
+                                    </div>
+                                    <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-900">
+                                        {latestCatchEvent?.imageBack ? (
+                                            <img
+                                                src={latestCatchEvent.imageBack}
+                                                alt="Ảnh chụp camera khuôn mặt"
+                                                className="h-full w-full object-contain"
+                                            />
+                                        ) : (
+                                            <div className="px-4 text-center text-sm text-slate-400">
+                                                <Webcam size={28} className="mx-auto mb-2 opacity-70" />
+                                                Chờ chụp ảnh khuôn mặt
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        {latestCatchEvent?.plate && (
-                            <span className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 font-mono font-bold text-blue-800">
-                                {latestCatchEvent.plate}
-                            </span>
+
+                        {catchEventHistory.length > 0 && (
+                            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                                <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                                    <Car size={20} className="text-orange-600" />
+                                    Lịch sử sự kiện xe ra/vào ({catchEventHistory.length})
+                                </h3>
+                                <div className="space-y-3 max-h-64 overflow-y-auto">
+                                    {catchEventHistory.map((event) => (
+                                        <div key={event.id} className="flex items-center justify-between p-3 bg-orange-50 rounded-lg border border-orange-200">
+                                            <div className="flex-1">
+                                                <div className="font-medium text-slate-800">
+                                                    {event.vehicleCount} xe - {event.detections.map(d => d.class_name).join(", ")}
+                                                    {event.plate && <span className="ml-2 text-indigo-700 font-bold">| Biển số: {event.plate}</span>}
+                                                </div>
+                                                <div className="text-sm text-slate-500 mt-1">
+                                                    {event.fullTimestamp} | {event.inferenceTime.toFixed(2)}ms | Camera {parseInt(selectedCamera) + 1}
+                                                </div>
+                                                <div className="text-sm text-slate-700 mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                                                    <span><strong>Lượt:</strong> {event.mode || 'Đang xử lý'}</span>
+                                                    <span><strong>Khách hàng:</strong> {event.customerType || 'Đang tra cứu'}</span>
+                                                </div>
+                                                <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                                                    {event.user && <>
+                                                        <span><strong>Họ tên:</strong> {event.user.name || '---'}</span>
+                                                        <span><strong>Mã người dùng:</strong> {event.user.userCode || '---'}</span>
+                                                        <span><strong>SĐT:</strong> {event.user.phoneNumber || '---'}</span>
+                                                        <span><strong>Email:</strong> {event.user.email || '---'}</span>
+                                                        <span><strong>Vai trò:</strong> {event.user.role || '---'}</span>
+                                                        <span><strong>Gói:</strong> {event.user.activePackage?.packageName || 'Không có'}</span>
+                                                    </>}
+                                                </div>
+                                                <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                                                    <span><strong>Vào:</strong> {event.timeIn ? new Date(event.timeIn).toLocaleString('vi-VN') : '---'}</span>
+                                                    <span><strong>Ra:</strong> {event.timeOut ? new Date(event.timeOut).toLocaleString('vi-VN') : '---'}</span>
+                                                    <span><strong>Phương thức:</strong> {event.paymentMethod || '---'}</span>
+                                                    <span><strong>Phí:</strong> {event.fee == null ? '---' : `${Number(event.fee).toLocaleString('vi-VN')} VNĐ`}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="flex gap-2 mt-4">
+                                    <button
+                                        onClick={() => setCatchEventHistory([])}
+                                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
+                                    >
+                                        Xóa lịch sử
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            const csvContent = "data:text/csv;charset=utf-0," +
+                                                "Timestamp,Vehicle Count,Vehicle Types,Plate Number,Inference Time (ms),Camera,Room ID\n" +
+                                                catchEventHistory.map(e =>
+                                                    `"${e.fullTimestamp}",${e.vehicleCount},"${e.detections.map(d => d.class_name).join(', ')}","${e.plate || 'N/A'}",${e.inferenceTime.toFixed(2)},Camera ${parseInt(selectedCamera) + 1},"${e.roomId}"`
+                                                ).join("\n");
+
+                                            const encodedUri = encodeURI(csvContent);
+                                            const link = document.createElement("a");
+                                            link.setAttribute("href", encodedUri);
+                                            link.setAttribute("download", `smartgate_events_${new Date().toISOString().slice(0, 10)}.csv`);
+                                            document.body.appendChild(link);
+                                            link.click();
+                                            document.body.removeChild(link);
+                                        }}
+                                        className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium"
+                                    >
+                                        Xuất CSV
+                                    </button>
+                                </div>
+                            </div>
                         )}
                     </div>
 
-                    <div className="grid md:grid-cols-2 gap-4">
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                <Camera size={16} /> Ảnh camera biển số
+                    <div className="col-lg-3" style={{ minWidth: 0 }}>
+                        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4" style={{ position: 'sticky', top: '1rem' }}>
+                            {/* Điều khiển camera */}
+                            <div className="d-flex flex-column gap-2 pb-3 border-bottom">
+                                <div className="relative">
+                                    <button
+                                        onClick={() => setShowCameraSelector(!showCameraSelector)}
+                                        className="w-100 flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-medium"
+                                    >
+                                        <Video size={14} />
+                                        Camera {parseInt(selectedCamera) + 1}
+                                    </button>
+                                    {showCameraSelector && (
+                                        <div className="absolute top-full left-0 mt-2 w-100 bg-white border border-slate-200 rounded-lg shadow-lg z-10">
+                                            {availableCameras.map((camera) => (
+                                                <button
+                                                    key={camera.index}
+                                                    onClick={() => {
+                                                        handleCameraChange(camera.index);
+                                                        setShowCameraSelector(false);
+                                                    }}
+                                                    className={`w-full text-left px-4 py-2 hover:bg-slate-50 ${selectedCamera === camera.index ? 'bg-blue-50 text-blue-700 font-medium' : 'text-slate-700'} first:rounded-t-lg last:rounded-b-lg`}
+                                                >
+                                                    <div className="flex items-center gap-2">
+                                                        <Webcam size={16} />
+                                                        <span>{camera.label}</span>
+                                                        {selectedCamera === camera.index && <CheckCircle size={16} className="ml-auto" />}
+                                                    </div>
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <button
+                                    onClick={startLocalCamera}
+                                    disabled={isLocalStreaming}
+                                    className="w-100 flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
+                                >
+                                    <Camera size={14} />
+                                    {isLocalStreaming ? 'Camera đang bật' : 'Bật Camera'}
+                                </button>
+
+                                <button
+                                    onClick={stopLocalStream}
+                                    disabled={!isLocalStreaming}
+                                    className="w-100 flex items-center justify-center gap-2 px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 disabled:bg-slate-300 disabled:cursor-not-allowed transition-colors font-medium"
+                                >
+                                    <Square size={14} />
+                                    Dừng Camera
+                                </button>
                             </div>
-                            <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-900">
-                                {latestCatchEvent?.imageFront ? (
-                                    <img
-                                        src={latestCatchEvent.imageFront}
-                                        alt="Ảnh chụp camera biển số"
-                                        className="h-full w-full object-contain"
-                                    />
-                                ) : (
-                                    <div className="px-4 text-center text-sm text-slate-400">
-                                        <Camera size={28} className="mx-auto mb-2 opacity-70" />
-                                        Chờ chụp ảnh biển số
+
+                            {/* Trạng thái hệ thống */}
+                            <div className="py-3 border-bottom">
+                                <div className="flex flex-wrap gap-2">
+                                    <div className={`flex items-center gap-2 px-3 py-1 rounded-lg ${isConnected ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                                        {isConnected ? <Wifi size={14} /> : <WifiOff size={14} />}
+                                        <span className="font-medium text-xs">{isConnected ? 'Kết nối' : 'Mất kết nối'}</span>
                                     </div>
-                                )}
-                            </div>
-                        </div>
 
-                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
-                                <Zap size={16} /> Ảnh camera khuôn mặt
-                            </div>
-                            <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-900">
-                                {latestCatchEvent?.imageBack ? (
-                                    <img
-                                        src={latestCatchEvent.imageBack}
-                                        alt="Ảnh chụp camera khuôn mặt"
-                                        className="h-full w-full object-contain"
-                                    />
-                                ) : (
-                                    <div className="px-4 text-center text-sm text-slate-400">
-                                        <Webcam size={28} className="mx-auto mb-2 opacity-70" />
-                                        Chờ chụp ảnh khuôn mặt
+                                    <div className={`flex items-center gap-2 px-3 py-1 rounded-lg ${config.syncMode ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
+                                        <Monitor size={14} />
+                                        <span className="font-medium text-xs">{config.syncMode ? 'Đồng bộ ON' : 'Đồng bộ OFF'}</span>
                                     </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
 
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-6">
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-center">
-                        <div className="bg-slate-50 rounded-lg p-3">
-                            <div className="text-xs text-slate-500">Mã máy trạm</div>
-                            <div className="font-bold text-slate-800 mt-1">{stationaryId || '---'}</div>
-                        </div>
-                        <div className="bg-slate-50 rounded-lg p-3">
-                            <div className="text-xs text-slate-500">Tên bãi đỗ</div>
-                            <div className="font-bold text-slate-800 mt-1">
-                                {stationaryData?.parkingLotName || stationaryData?.description || '---'}
-                            </div>
-                        </div>
-                        <div className="bg-slate-50 rounded-lg p-3">
-                            <div className="text-xs text-slate-500">Chỗ còn trống</div>
-                            <div className="font-bold text-blue-600 mt-1">{stationaryData?.capacity ?? '---'}</div>
-                        </div>
-                        <div className="bg-slate-50 rounded-lg p-3">
-                            <div className="text-xs text-slate-500">Trạng thái</div>
-                            <div className={`font-bold mt-1 ${stationaryData?.capacity > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                {stationaryData?.capacity == null
-                                    ? '---'
-                                    : (stationaryData.capacity > 0 ? 'Còn chỗ' : 'Đầy chỗ')}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                                    <div className="flex items-center gap-2 px-3 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200">
+                                        <Webcam size={14} />
+                                        <span className="font-medium text-xs">Camera {parseInt(selectedCamera) + 1}</span>
+                                    </div>
 
-                {catchEventHistory.length > 0 && (
-                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-                        <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
-                            <Car size={20} className="text-orange-600" />
-                            Lịch sử sự kiện xe ra/vào ({catchEventHistory.length})
-                        </h3>
-                        <div className="space-y-3 max-h-64 overflow-y-auto">
-                            {catchEventHistory.map((event) => (
-                                <div key={event.id} className="flex items-center justify-between p-3 bg-orange-50 rounded-lg border border-orange-200">
-                                    <div className="flex-1">
-                                        <div className="font-medium text-slate-800">
-                                            {event.vehicleCount} xe - {event.detections.map(d => d.class_name).join(", ")}
-                                            {event.plate && <span className="ml-2 text-indigo-700 font-bold">| Biển số: {event.plate}</span>}
+                                    <div className={`flex items-center gap-2 px-3 py-1 rounded-lg ${config.autoDetectPlate ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
+                                        <span className="font-medium text-xs">{config.autoDetectPlate ? 'Auto Plate ON' : 'Auto Plate OFF'}</span>
+                                    </div>
+
+                                    {isDetectingPlate && (
+                                        <div className="flex items-center gap-2 px-3 py-1 bg-yellow-50 text-yellow-700 border border-yellow-200 rounded-lg">
+                                            <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
+                                            <span className="font-medium text-xs">Đang detect biển số...</span>
                                         </div>
-                                        <div className="text-sm text-slate-500 mt-1">
-                                            {event.fullTimestamp} | {event.inferenceTime.toFixed(2)}ms | Camera {parseInt(selectedCamera) + 1}
+                                    )}
+
+                                    {(isServerStreaming || isLocalStreaming) && (
+                                        <div className="flex items-center gap-2 px-3 py-1 bg-red-50 text-red-700 border border-red-200 rounded-lg">
+                                            <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
+                                            <span className="font-medium text-xs">LIVE</span>
                                         </div>
-                                        <div className="text-sm text-slate-700 mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                                            <span><strong>Lượt:</strong> {event.mode || 'Đang xử lý'}</span>
-                                            <span><strong>Khách hàng:</strong> {event.customerType || 'Đang tra cứu'}</span>
+                                    )}
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600 mt-3">
+                                    <div className="flex items-center gap-1">
+                                        <Car size={14} />
+                                        <span className="font-medium">{totalDetections}</span>
+                                        <span>phát hiện</span>
+                                    </div>
+                                    <div className="flex items-center gap-1">
+                                        <span className="font-medium text-orange-600">{catchEventHistory.length}</span>
+                                        <span>xe vào</span>
+                                    </div>
+                                    {lastPlateResult?.plate && (
+                                        <div className="w-100 text-center mt-1">
+                                            <span className="font-bold text-blue-700">{lastPlateResult.plate}</span>
                                         </div>
-                                        <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                                            {event.user && <>
-                                                <span><strong>Họ tên:</strong> {event.user.name || '---'}</span>
-                                                <span><strong>Mã người dùng:</strong> {event.user.userCode || '---'}</span>
-                                                <span><strong>SĐT:</strong> {event.user.phoneNumber || '---'}</span>
-                                                <span><strong>Email:</strong> {event.user.email || '---'}</span>
-                                                <span><strong>Vai trò:</strong> {event.user.role || '---'}</span>
-                                                <span><strong>Gói:</strong> {event.user.activePackage?.packageName || 'Không có'}</span>
-                                            </>}
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Thông tin trạm */}
+                            <div className="pt-3">
+                                <div className="grid grid-cols-2 gap-2 text-center">
+                                    <div className="bg-slate-50 rounded-lg p-3">
+                                        <div className="text-xs text-slate-500">Mã máy trạm</div>
+                                        <div className="font-bold text-slate-800 mt-1">{stationaryId || '---'}</div>
+                                    </div>
+                                    <div className="bg-slate-50 rounded-lg p-3">
+                                        <div className="text-xs text-slate-500">Tên bãi đỗ</div>
+                                        <div className="font-bold text-slate-800 mt-1">
+                                            {stationaryData?.parkingLotName || stationaryData?.description || '---'}
                                         </div>
-                                        <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                                            <span><strong>Vào:</strong> {event.timeIn ? new Date(event.timeIn).toLocaleString('vi-VN') : '---'}</span>
-                                            <span><strong>Ra:</strong> {event.timeOut ? new Date(event.timeOut).toLocaleString('vi-VN') : '---'}</span>
-                                            <span><strong>Phương thức:</strong> {event.paymentMethod || '---'}</span>
-                                            <span><strong>Phí:</strong> {event.fee == null ? '---' : `${Number(event.fee).toLocaleString('vi-VN')} VNĐ`}</span>
+                                    </div>
+                                    <div className="bg-slate-50 rounded-lg p-3">
+                                        <div className="text-xs text-slate-500">Chỗ còn trống</div>
+                                        <div className="font-bold text-blue-600 mt-1">{stationaryData?.capacity ?? '---'}</div>
+                                    </div>
+                                    <div className="bg-slate-50 rounded-lg p-3">
+                                        <div className="text-xs text-slate-500">Trạng thái</div>
+                                        <div className={`font-bold mt-1 ${stationaryData?.capacity > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                            {stationaryData?.capacity == null
+                                                ? '---'
+                                                : (stationaryData.capacity > 0 ? 'Còn chỗ' : 'Đầy chỗ')}
                                         </div>
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-                        <div className="flex gap-2 mt-4">
-                            <button
-                                onClick={() => setCatchEventHistory([])}
-                                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
-                            >
-                                Xóa lịch sử
-                            </button>
-                            <button
-                                onClick={() => {
-                                    const csvContent = "data:text/csv;charset=utf-0," +
-                                        "Timestamp,Vehicle Count,Vehicle Types,Plate Number,Inference Time (ms),Camera,Room ID\n" +
-                                        catchEventHistory.map(e =>
-                                            `"${e.fullTimestamp}",${e.vehicleCount},"${e.detections.map(d => d.class_name).join(', ')}","${e.plate || 'N/A'}",${e.inferenceTime.toFixed(2)},Camera ${parseInt(selectedCamera) + 1},"${e.roomId}"`
-                                        ).join("\n");
-
-                                    const encodedUri = encodeURI(csvContent);
-                                    const link = document.createElement("a");
-                                    link.setAttribute("href", encodedUri);
-                                    link.setAttribute("download", `smartgate_events_${new Date().toISOString().slice(0, 10)}.csv`);
-                                    document.body.appendChild(link);
-                                    link.click();
-                                    document.body.removeChild(link);
-                                }}
-                                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium"
-                            >
-                                Xuất CSV
-                            </button>
+                            </div>
                         </div>
                     </div>
-                )}
+                </div>
 
                 <div className="text-center text-sm text-slate-500 mt-0 py-4 border-t border-slate-200">
                     <p>SmartGate YOLO + Plate Detection System | Made with React + Socket.IO + Python</p>
