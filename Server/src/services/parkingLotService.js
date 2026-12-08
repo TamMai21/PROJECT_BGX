@@ -1,23 +1,6 @@
 import db from "../data/index";
-import { MongoParkingLot } from "../modelsMongo/MongoParkingLot";
-import { HistoryInOut } from "../modelsMongo/HistoryInOut";
-
-const buildLotQuery = (id) => {
-    const raw = String(id || '').trim();
-    const cleanName = raw.replace(/^Khu\s*/i, '').trim();
-    const queryOr = [
-        { code: raw.toUpperCase() },
-        { code: cleanName.toUpperCase() },
-        { legacyParkingLotId: raw },
-        { legacyParkingLotId: cleanName },
-        { name: cleanName }
-    ];
-    if (cleanName.length > 3) {
-        queryOr.push({ name: new RegExp(cleanName, 'i') });
-        queryOr.push({ description: new RegExp(cleanName, 'i') });
-    }
-    return { $or: queryOr };
-};
+import { VehicleInfo } from "../modelsMongo/VehicleInfo";
+import { buildNormalizedPlateRegex } from "../shared/licensePlate";
 
 const handleGetParkingLotById = async (id) => {
     try {
@@ -118,9 +101,35 @@ const handleUpdateSlot = async ({ id, type, numberPlate }) => {
         let currentVehicles = lot.currentVehicles || 0;
 
         if (type === "IN") {
-            currentVehicles = currentVehicles + 1;
+            if (parkingLot.capacity > 0) {
+                parkingLot.capacity = parkingLot.capacity - 1;
+                if (numberPlate) {
+                    try {
+                        const plateRegex = buildNormalizedPlateRegex(numberPlate);
+                        await VehicleInfo.updateOne(
+                            { "vehicles.licensePlate": plateRegex || String(numberPlate).toLowerCase() },
+                            { $set: { "vehicles.$.inStation": id } }
+                        );
+                    } catch (e) {
+                        console.log('Update VehicleInfo inStation error:', e.message);
+                    }
+                }
+            } else {
+                return { EM: "No available slots", EC: 2, DT: parkingLot };
+            }
         } else if (type === "OUT") {
-            currentVehicles = Math.max(0, currentVehicles - 1);
+            parkingLot.capacity = parkingLot.capacity + 1;
+            if (numberPlate) {
+                try {
+                    const plateRegex = buildNormalizedPlateRegex(numberPlate);
+                    await VehicleInfo.updateOne(
+                        { "vehicles.licensePlate": plateRegex || String(numberPlate).toLowerCase() },
+                        { $set: { "vehicles.$.inStation": null } }
+                    );
+                } catch (e) {
+                    console.log('Update VehicleInfo inStation error:', e.message);
+                }
+            }
         } else {
             return { EM: "Invalid type, must be IN or OUT", EC: -2, DT: {} };
         }

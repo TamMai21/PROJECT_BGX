@@ -14,7 +14,7 @@ const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "qwen2.5:3b";
 const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS) || 120000;
 
 const formatMoney = (value) => `${Number(value || 0).toLocaleString("vi-VN")} đ`;
-const normalizePlate = (value = "") => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const normalizePlate = (value = "") => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const buildResult = (answer, cards = [], actions = []) => ({ answer, cards, actions });
 
@@ -95,7 +95,7 @@ const answerVehicles = async (userCode, message = "") => {
   tickets.forEach((ticket) => {
     const plate = ticket.licensePlate || ticket.vehicle?.plate;
     const key = normalizePlate(plate);
-    if (key && key !== "NA" && key.length >= 4 && !latestTicketByPlate.has(key)) {
+    if (key && key !== "na" && key.length >= 4 && !latestTicketByPlate.has(key)) {
       latestTicketByPlate.set(key, ticket);
     }
   });

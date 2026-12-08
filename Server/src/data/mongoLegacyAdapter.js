@@ -6,6 +6,7 @@ const { Vehicle: MongoVehicle } = require('../modelsMongo/Vehicle');
 const { ParkingSession } = require('../modelsMongo/ParkingSession');
 const { AccessPolicy } = require('../modelsMongo/AccessPolicy');
 const { createStationEvidencePrefixes } = require('../services/s3EvidenceService');
+const { areLicensePlatesEqual } = require('../shared/licensePlate');
 
 const id = value => value == null ? null : String(value);
 const numberOrString = value => value == null ? value : (/^\d+$/.test(String(value)) ? Number(value) : value);
@@ -48,6 +49,9 @@ function matches(row, where) {
     }
     if (key === 'rfidCard') {
       return matchValue(row.rfidCard, expected) || matchValue(row.rawUserCode, expected) || matchValue(row.userCode, expected);
+    }
+    if ((key === 'license_plate' || key === 'licensePlate') && typeof expected === 'string') {
+      return areLicensePlatesEqual(row[key], expected);
     }
     return matchValue(row[key], expected);
   });
