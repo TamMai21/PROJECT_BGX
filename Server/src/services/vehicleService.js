@@ -931,12 +931,15 @@ const checkVehicleIn = async (licensePlate) => {
 const findUserByLicensePlate = async (licensePlate) => {
     try {
         const normalizedPlate = normalizeLicensePlate(licensePlate);
+        if (!normalizedPlate) {
+            return { EC: 0, EM: "Vehicle not found", DT: null };
+        }
         const plateRegex = buildNormalizedPlateRegex(normalizedPlate);
         const vehicleDocument = await VehicleInfo.findOne({
             vehicles: {
                 $elemMatch: {
                     licensePlate: plateRegex || normalizedPlate,
-                    status: "active"
+                    status: /^active$/i
                 }
             }
         }).lean();
@@ -949,7 +952,7 @@ const findUserByLicensePlate = async (licensePlate) => {
             userCode: vehicleDocument.userCode
         }).lean();
         const vehicleData = vehicleDocument.vehicles.find(
-            (vehicle) => areLicensePlatesEqual(vehicle.licensePlate, normalizedPlate) && vehicle.status === "active"
+            (vehicle) => areLicensePlatesEqual(vehicle.licensePlate, normalizedPlate) && String(vehicle.status || "").trim().toLowerCase() === "active"
         );
 
         return {
