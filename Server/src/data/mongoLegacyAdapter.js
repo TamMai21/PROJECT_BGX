@@ -45,10 +45,7 @@ function matches(row, where) {
     if (key === 'and') return (expected || []).every(condition => condition && condition.leftOperand ? true : matches(row, condition));
     if (key === 'not') return !(expected || []).every(condition => condition && condition.leftOperand ? true : matches(row, condition));
     if (key === 'userCode') {
-      return matchValue(row.userCode, expected) || matchValue(row.legacyUserAccountCode, expected) || matchValue(row.rawUserCode, expected) || matchValue(row.rfidCard, expected);
-    }
-    if (key === 'rfidCard') {
-      return matchValue(row.rfidCard, expected) || matchValue(row.rawUserCode, expected) || matchValue(row.userCode, expected);
+      return matchValue(row.userCode, expected) || matchValue(row.legacyUserAccountCode, expected);
     }
     if ((key === 'license_plate' || key === 'licensePlate') && typeof expected === 'string') {
       return areLicensePlatesEqual(row[key], expected);
@@ -103,19 +100,8 @@ async function legacyAccount(account) {
     password: account.passwordHash, ewalletId: wallet.ewalletId, userId, Ewallet: wallet,
     createdAt: account.createdAt, updatedAt: account.updatedAt,
   }, { update: values => updateAccountByLegacy('UserAccount', { userCode: account.userCode }, values) });
-  const isHexRfid = (val) => typeof val === 'string' && /^[0-9A-Fa-f]{8}$/.test(val) && /[A-Fa-f]/.test(val);
-  const effectiveRfid = account.rfidCard || (isHexRfid(account.userCode) ? account.userCode : null);
-  const effectiveUserCode = (account.legacy?.userAccountCode && isHexRfid(account.userCode))
-    ? account.legacy.userAccountCode
-    : account.userCode;
-
   return {
-    userId,
-    userCode: effectiveUserCode,
-    rawUserCode: account.userCode,
-    legacyUserAccountCode: account.legacy?.userAccountCode,
-    rfidCard: effectiveRfid,
-    groupId,
+    userId, userCode: account.userCode, legacyUserAccountCode: account.legacy?.userAccountCode, rfidCard: account.rfidCard, groupId,
     parkingLotId: numberOrString(account.legacy?.parkingLotId || lot?.legacyParkingLotId),
     accountPassword: account.passwordHash,
     ewalletId: wallet.ewalletId,
@@ -134,11 +120,11 @@ async function legacyAccount(account) {
 
 function legacyLot(lot) {
   const totalCap = lot.capacity || 500;
-  const avail = lot.availableSpots !== undefined 
-    ? lot.availableSpots 
+  const avail = lot.availableSpots !== undefined
+    ? lot.availableSpots
     : (lot.availableSlots !== undefined ? lot.availableSlots : totalCap);
-  const currentVehicles = lot.currentVehicles !== undefined 
-    ? lot.currentVehicles 
+  const currentVehicles = lot.currentVehicles !== undefined
+    ? lot.currentVehicles
     : Math.max(0, totalCap - avail);
 
   return {
@@ -173,7 +159,7 @@ async function updateAccountByLegacy(kind, where, values) {
   for (const row of candidates) {
     const account = kind === 'User' ? await Account.findOne({ userCode: row.userCode }).select('+passwordHash +wallet.passwordHash +wallet.securityCodeHash')
       : kind === 'UserAccount' ? await Account.findOne({ userCode: row.userCode }).select('+passwordHash +wallet.passwordHash +wallet.securityCodeHash')
-      : await Account.findOne({ 'wallet.legacyEwalletId': id(row.ewalletId) }).select('+passwordHash +wallet.passwordHash +wallet.securityCodeHash');
+        : await Account.findOne({ 'wallet.legacyEwalletId': id(row.ewalletId) }).select('+passwordHash +wallet.passwordHash +wallet.securityCodeHash');
     if (!account) continue;
     if (kind === 'User') {
       if ('userCode' in values) account.userCode = String(values.userCode).toUpperCase();
@@ -220,16 +206,7 @@ function accountModel(kind) {
       const rows = await this.findAll(options);
       return { count, rows };
     },
-    async findOne(options = {}) {
-      const rows = await this.findAll(options);
-      if (!rows.length) return null;
-      if (options.where?.rfidCard) {
-        const searchCard = String(options.where.rfidCard).toUpperCase();
-        const exactRfid = rows.find(r => r.rfidCard && String(r.rfidCard).toUpperCase() === searchCard && String(r.rawUserCode).toUpperCase() !== searchCard);
-        if (exactRfid) return exactRfid;
-      }
-      return rows[0] || null;
-    },
+    async findOne(options = {}) { return (await this.findAll(options))[0] || null; },
     async findByPk(pk) { return this.findOne({ where: kind === 'User' ? { userId: pk } : { id: pk } }); },
     update(values, options = {}) { return updateAccountByLegacy(kind, options.where, values); },
     async destroy(options = {}) {
@@ -326,7 +303,7 @@ async function legacySessions() {
   });
 }
 const ParkingLot_Vehicle = {
-  async findAll(options = {}) { let rows = (await legacySessions()).filter(row => matches(row, options.where)); if (options.order?.[0]?.[1] === 'DESC') rows.sort((a,b) => new Date(b[options.order[0][0]]) - new Date(a[options.order[0][0]])); return rows.map(row => decorate(row)); },
+  async findAll(options = {}) { let rows = (await legacySessions()).filter(row => matches(row, options.where)); if (options.order?.[0]?.[1] === 'DESC') rows.sort((a, b) => new Date(b[options.order[0][0]]) - new Date(a[options.order[0][0]])); return rows.map(row => decorate(row)); },
   async findOne(options = {}) { return (await this.findAll(options))[0] || null; },
   async create(values) { const vehicles = await legacyVehicles(); const vehicle = vehicles.find(item => String(item.vehicleId) === String(values.vehicleId)); const allLots = await lots(); const lot = allLots.find(item => String(item.legacyParkingLotId) === String(values.parkingLotId)); const row = await ParkingSession.create({ migrationKey: `runtime:${new mongoose.Types.ObjectId()}`, userCode: vehicle?.User?.userCode, licensePlate: vehicle?.licensePlate || 'unknown', parkingLotCode: lot?.code, enteredAt: new Date(), status: 'IN', cost: values.price || 0 }); return decorate((await legacySessions()).find(item => String(item.id) === String(row._id))); },
   async update(values, options = {}) { const rows = await this.findAll(options); for (const row of rows) await ParkingSession.updateOne({ _id: row.id }, { $set: { ...(values.price != null && { cost: values.price }), ...(values.updatedAt && { exitedAt: values.updatedAt, status: 'OUT' }) } }); return [rows.length]; },
@@ -343,12 +320,14 @@ const Role = {
     const unique = new Map([...embedded, ...catalog].map(role => [role.url, role]));
     let rows = [...unique.values()].map(role => ({ id: numberOrString(role.legacyRoleId || role.id), url: role.url, description: role.description }));
     rows = rows.filter(row => matches(row, options.where));
-    if (options.order?.[0]?.[1] === 'DESC') rows.sort((a,b) => Number(b.id || 0) - Number(a.id || 0));
-    return rows.map(row => decorate(row, { destroy: async () => {
-      await mongoose.connection.collection('accessRoles').deleteMany({ url: row.url });
-      await AccessPolicy.updateMany({}, { $pull: { roles: { url: row.url }, permissions: row.url } });
-      return true;
-    }}));
+    if (options.order?.[0]?.[1] === 'DESC') rows.sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+    return rows.map(row => decorate(row, {
+      destroy: async () => {
+        await mongoose.connection.collection('accessRoles').deleteMany({ url: row.url });
+        await AccessPolicy.updateMany({}, { $pull: { roles: { url: row.url }, permissions: row.url } });
+        return true;
+      }
+    }));
   },
   async findOne(options = {}) { return (await this.findAll(options))[0] || null; },
   async bulkCreate(items = []) {
@@ -376,7 +355,7 @@ const Group_Role = {
   },
 };
 
-const transaction = async () => ({ commit: async () => {}, rollback: async () => {} });
+const transaction = async () => ({ commit: async () => { }, rollback: async () => { } });
 module.exports = {
   User, UserAccount, Ewallet, ParkingLot, Vehicle, ParkingLot_Vehicle, Group, Role, Group_Role,
   Sequelize: require('sequelize'),

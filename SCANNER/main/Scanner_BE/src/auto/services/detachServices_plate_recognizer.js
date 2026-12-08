@@ -242,7 +242,7 @@ const recognizePlate2 = async (req, res) => {
             const existedPlate = recordData.licensePlate;
             console.log(`🚗 So sánh biển: VÀO="${existedPlate}" vs RA="${licensePlate}"`);
 
-            if (existedPlate !== licensePlate) {
+            if (convertLicensePlateFormat(existedPlate) !== convertLicensePlateFormat(licensePlate)) {
                 console.log('❌ BIỂN SỐ KHÔNG KHỚP!');
                 return res.status(200).json({
                     EM: "Biển số không khớp!",
