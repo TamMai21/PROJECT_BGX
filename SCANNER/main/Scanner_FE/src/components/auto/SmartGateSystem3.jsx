@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { Camera, Square, Wifi, WifiOff, Zap, CheckCircle, Car, X, Video, Monitor, Webcam } from 'lucide-react'
+import { Camera, Square, Wifi, WifiOff, Zap, CheckCircle, Car, X, Video, Monitor, Webcam, Eye, Trash2 } from 'lucide-react'
 import { useSelector } from 'react-redux';
 import { base64ToBlob } from '../../util/convertImgFile';
 import { recognizePlateAutomatic } from '../../services/api';
@@ -190,7 +190,6 @@ export default function SmartGateSystem({
     const [isLocalStreaming, setIsLocalStreaming] = useState(false);
     const [isServerStreaming, setIsServerStreaming] = useState(false);
     const [error, setError] = useState(null);
-    const [totalDetections, setTotalDetections] = useState(0);
     const [lastInferenceTime, setLastInferenceTime] = useState(0);
 
     const [imageBack, setImageBack] = useState(null);
@@ -203,6 +202,8 @@ export default function SmartGateSystem({
     const [catchEventHistory, setCatchEventHistory] = useState([]);
     const [showCatchEventModal, setShowCatchEventModal] = useState(false);
     const [latestCatchEvent, setLatestCatchEvent] = useState(null);
+    const [selectedHistoryEvent, setSelectedHistoryEvent] = useState(null);
+    const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
 
     const [isDetectingPlate, setIsDetectingPlate] = useState(false);
     const [isProcessingEvent, setIsProcessingEvent] = useState(false);
@@ -317,10 +318,11 @@ export default function SmartGateSystem({
                         }
 
                         const data = await res.json();
+                        const capturedImage = canvas.toDataURL("image/jpeg", 0.85);
                         console.log('Plate detection result:', data);
                         setLastPlateResult(data);
                         setIsDetectingPlate(false);
-                        resolve(data);
+                        resolve({ ...data, capturedImage });
                     } catch (err) {
                         console.error("Lỗi khi detect biển số:", err);
                         setIsDetectingPlate(false);
@@ -402,17 +404,13 @@ export default function SmartGateSystem({
         console.log('runCatchEvent triggered:', eventData);
 
         try {
-            // Chụp imageFront: Ảnh từ Camera Local (biển số xe)
-            const imageFront = captureFrameAsBase64();
-            console.log('imageFront (Camera Local - Biển số):', imageFront ? `✅ Có (${imageFront.substring(0, 30)}...)` : '❌ Không có');
-
             // Chụp imageBack: Ảnh từ YOLO Stream (khuôn mặt lái xe - đang fetch liên tục)
             const imageBackData = receivedFrameRef.current || null;
             console.log('imageBackData (YOLO Stream - Face Recognition):', imageBackData ? `✅ Có (${imageBackData.substring(0, 30)}...)` : '❌ Không có');
 
             // YOLO only suggests a possible vehicle. Confirm a valid plate from
             // the independent plate camera before recording any arrival event.
-            if (!config.autoDetectPlate || !isLocalStreaming || !imageFront) {
+            if (!config.autoDetectPlate || !isLocalStreaming) {
                 console.info('Ignoring YOLO arrival: plate camera/detection is unavailable.');
                 return;
             }
@@ -422,6 +420,14 @@ export default function SmartGateSystem({
                 plateInfo = await captureAndDetectPlate();
             } catch (plateError) {
                 console.error('Plate verification failed; ignoring YOLO arrival:', plateError);
+            }
+
+            // Dùng đúng khung hình vừa nhận diện thành công làm imageFront gửi về Scanner_BE
+            const imageFront = plateInfo?.capturedImage || captureFrameAsBase64();
+            console.log('imageFront (Camera Local - Biển số):', imageFront ? `✅ Có (${imageFront.substring(0, 30)}...)` : '❌ Không có');
+            if (!imageFront) {
+                console.info('Ignoring YOLO arrival: failed to capture plate frame.');
+                return;
             }
 
             const normalizedPlate = String(plateInfo?.plate || '')
@@ -525,8 +531,10 @@ export default function SmartGateSystem({
                     ['ACTIVE', 'APPROVED', 'CANCELLED', 'CANCELED'].includes(String(activePackage.status || '').toUpperCase()) &&
                     activePackage.expiresAt && new Date(activePackage.expiresAt) >= new Date();
                 const newestStationData = await refreshStationaryData();
+                const isSuccessEc = [1, 2, 3].includes(+response.EC);
+                const responseMsg = response?.EM || response?.message || (response?.EC === 1 ? 'Thành công' : 'Thất bại');
                 const eventResult = {
-                    mode: responseData?.mode || null,
+                    mode: responseData?.mode || (isSuccessEc ? null : `Thất bại (${responseMsg})`),
                     user: eventUser,
                     customerType: eventUser ? (packageActive ? 'Hội viên' : 'Có tài khoản') : 'Khách vãng lai',
                     timeIn: responseData?.timeIn || null,
@@ -543,10 +551,11 @@ export default function SmartGateSystem({
                 ));
                 setLatestCatchEvent(prev => prev?.id === eventInfo.id ? { ...prev, ...eventResult } : prev);
 
-                // Lưu lại biển số vừa xử lý thành công để tránh xử lý trùng nếu xe đứng yên
-                lastProcessedPlateRef.current = { plate: normalizedPlate, time: Date.now() };
+                if (isSuccessEc) {
+                    // Chỉ khóa 40s đối với biển số vừa xử lý thành công để tránh xử lý trùng khi xe đứng yên
+                    lastProcessedPlateRef.current = { plate: normalizedPlate, time: Date.now() };
+                }
 
-                const responseMsg = response?.EM || response?.message || (response?.EC === 1 ? 'Thành công' : 'Thất bại');
                 const isOut = responseData?.mode === 'OUT';
 
                 // Toast XANH (Hội viên / Hợp lệ) -> Phát success.mp3
@@ -770,12 +779,6 @@ export default function SmartGateSystem({
 
         // This selector controls only the local camera. YOLO keeps source 0.
     }, [isLocalStreaming, stopLocalStream, startLocalCamera]);
-
-    useEffect(() => {
-        if (detections && detections.length > 0) {
-            setTotalDetections(prev => prev + detections.length);
-        }
-    }, [detections]);
 
     useEffect(() => {
         if (arrival && arrival.inference_ms) {
@@ -1100,49 +1103,70 @@ export default function SmartGateSystem({
                                 </h3>
                                 <div className="space-y-3 max-h-64 overflow-y-auto">
                                     {catchEventHistory.map((event) => (
-                                        <div key={event.id} className="flex items-center justify-between p-3 bg-orange-50 rounded-lg border border-orange-200">
-                                            <div className="flex-1">
+                                        <div key={event.id} className="flex items-start justify-between gap-3 p-3 bg-orange-50 rounded-lg border border-orange-200">
+                                            <div className="flex-1" style={{ minWidth: 0 }}>
                                                 <div className="font-medium text-slate-800">
                                                     {event.vehicleCount} xe - {event.detections.map(d => d.class_name).join(", ")}
-                                                    {event.plate && <span className="ml-2 text-indigo-700 font-bold">| Biển số: {event.plate}</span>}
+                                                    {event.plate && <span className="ml-2 text-blue-700 font-bold"> | Biển số: {event.plate}</span>}
                                                 </div>
                                                 <div className="text-sm text-slate-500 mt-1">
                                                     {event.fullTimestamp} | {event.inferenceTime.toFixed(2)}ms | Camera {parseInt(selectedCamera) + 1}
                                                 </div>
-                                                <div className="text-sm text-slate-700 mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                                                <div className="text-sm text-slate-700 mt-2 flex flex-wrap gap-3">
                                                     <span><strong>Lượt:</strong> {event.mode || 'Đang xử lý'}</span>
                                                     <span><strong>Khách hàng:</strong> {event.customerType || 'Đang tra cứu'}</span>
                                                 </div>
-                                                <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                                                    {event.user && <>
+                                                {event.user && (
+                                                    <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-3">
                                                         <span><strong>Họ tên:</strong> {event.user.name || '---'}</span>
                                                         <span><strong>Mã người dùng:</strong> {event.user.userCode || '---'}</span>
                                                         <span><strong>SĐT:</strong> {event.user.phoneNumber || '---'}</span>
                                                         <span><strong>Email:</strong> {event.user.email || '---'}</span>
                                                         <span><strong>Vai trò:</strong> {event.user.role || '---'}</span>
                                                         <span><strong>Gói:</strong> {event.user.activePackage?.packageName || 'Không có'}</span>
-                                                    </>}
-                                                </div>
-                                                <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                                                    </div>
+                                                )}
+                                                <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-3">
                                                     <span><strong>Vào:</strong> {event.timeIn ? new Date(event.timeIn).toLocaleString('vi-VN') : '---'}</span>
                                                     <span><strong>Ra:</strong> {event.timeOut ? new Date(event.timeOut).toLocaleString('vi-VN') : '---'}</span>
                                                     <span><strong>Phương thức:</strong> {event.paymentMethod || '---'}</span>
                                                     <span><strong>Phí:</strong> {event.fee == null ? '---' : `${Number(event.fee).toLocaleString('vi-VN')} VNĐ`}</span>
                                                 </div>
                                             </div>
+                                            <div className="flex items-center gap-2" style={{ flexShrink: 0 }}>
+                                                <button
+                                                    onClick={() => setSelectedHistoryEvent(event)}
+                                                    className="flex items-center gap-1 px-3 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium"
+                                                >
+                                                    <Eye size={14} />
+                                                    Xem
+                                                </button>
+                                                <button
+                                                    onClick={() => {
+                                                        setCatchEventHistory(prev => prev.filter(item => item.id !== event.id));
+                                                        if (selectedHistoryEvent?.id === event.id) {
+                                                            setSelectedHistoryEvent(null);
+                                                        }
+                                                    }}
+                                                    className="flex items-center gap-1 px-3 py-1 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm font-medium"
+                                                >
+                                                    <Trash2 size={14} />
+                                                    Xóa
+                                                </button>
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
                                 <div className="flex gap-2 mt-4">
                                     <button
-                                        onClick={() => setCatchEventHistory([])}
+                                        onClick={() => setShowClearAllConfirm(true)}
                                         className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
                                     >
-                                        Xóa lịch sử
+                                        Xóa tất cả
                                     </button>
                                     <button
                                         onClick={() => {
-                                            const csvContent = "data:text/csv;charset=utf-0," +
+                                            const csvContent = "data:text/csv;charset=utf-8," +
                                                 "Timestamp,Vehicle Count,Vehicle Types,Plate Number,Inference Time (ms),Camera,Room ID\n" +
                                                 catchEventHistory.map(e =>
                                                     `"${e.fullTimestamp}",${e.vehicleCount},"${e.detections.map(d => d.class_name).join(', ')}","${e.plate || 'N/A'}",${e.inferenceTime.toFixed(2)},Camera ${parseInt(selectedCamera) + 1},"${e.roomId}"`
@@ -1258,17 +1282,11 @@ export default function SmartGateSystem({
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600 mt-3">
                                     <div className="flex items-center gap-1">
                                         <Car size={14} />
-                                        <span className="font-medium">{totalDetections}</span>
-                                        <span>phát hiện</span>
-                                    </div>
-                                    <div className="flex items-center gap-1">
                                         <span className="font-medium text-orange-600">{catchEventHistory.length}</span>
                                         <span>xe vào</span>
                                     </div>
-                                    {lastPlateResult?.plate && (
-                                        <div className="w-100 text-center mt-1">
-                                            <span className="font-bold text-blue-700">{lastPlateResult.plate}</span>
-                                        </div>
+                                    {lastPlateResult?.plate && !['unknown', 'unknow'].includes(String(lastPlateResult.plate).toLowerCase()) && (
+                                        <span className="font-bold text-blue-700">{lastPlateResult.plate}</span>
                                     )}
                                 </div>
                             </div>
@@ -1303,6 +1321,155 @@ export default function SmartGateSystem({
                         </div>
                     </div>
                 </div>
+
+                {selectedHistoryEvent && (
+                    <div
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                            zIndex: 1050,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '1rem'
+                        }}
+                        onClick={() => setSelectedHistoryEvent(null)}
+                    >
+                        <div
+                            className="bg-white rounded-xl w-full p-6 shadow-2xl"
+                            style={{ maxWidth: '880px', maxHeight: '90vh', overflowY: 'auto' }}
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <div className="flex items-center justify-between mb-4">
+                                <h3 className="text-xl font-bold text-slate-800 mb-0">
+                                    Chi tiết sự kiện xe {selectedHistoryEvent.plate ? `- ${selectedHistoryEvent.plate}` : ''}
+                                </h3>
+                                <button
+                                    onClick={() => setSelectedHistoryEvent(null)}
+                                    className="text-slate-400 hover:text-slate-600 p-1"
+                                >
+                                    <X size={20} />
+                                </button>
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-4 mb-4">
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                    <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                        <Camera size={16} /> Ảnh camera biển số
+                                    </div>
+                                    <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-900">
+                                        {selectedHistoryEvent.imageFront ? (
+                                            <img
+                                                src={selectedHistoryEvent.imageFront}
+                                                alt="Ảnh camera biển số"
+                                                className="h-full w-full object-contain"
+                                            />
+                                        ) : (
+                                            <span className="text-sm text-slate-400">Không có ảnh</span>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                                    <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                        <Webcam size={16} /> Ảnh camera khuôn mặt
+                                    </div>
+                                    <div className="flex aspect-video items-center justify-center overflow-hidden rounded-lg bg-slate-900">
+                                        {selectedHistoryEvent.imageBack ? (
+                                            <img
+                                                src={selectedHistoryEvent.imageBack}
+                                                alt="Ảnh camera khuôn mặt"
+                                                className="h-full w-full object-contain"
+                                            />
+                                        ) : (
+                                            <span className="text-sm text-slate-400">Không có ảnh</span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 text-sm text-slate-700 space-y-2 mb-4">
+                                <div className="flex flex-wrap gap-4">
+                                    <span><strong>Biển số:</strong> {selectedHistoryEvent.plate || '---'}</span>
+                                    <span><strong>Lượt:</strong> {selectedHistoryEvent.mode || 'Đang xử lý'}</span>
+                                    <span><strong>Khách hàng:</strong> {selectedHistoryEvent.customerType || 'Đang tra cứu'}</span>
+                                    <span><strong>Thời gian ghi nhận:</strong> {selectedHistoryEvent.fullTimestamp}</span>
+                                </div>
+                                {selectedHistoryEvent.user && (
+                                    <div className="flex flex-wrap gap-4">
+                                        <span><strong>Họ tên:</strong> {selectedHistoryEvent.user.name || '---'}</span>
+                                        <span><strong>Mã người dùng:</strong> {selectedHistoryEvent.user.userCode || '---'}</span>
+                                        <span><strong>SĐT:</strong> {selectedHistoryEvent.user.phoneNumber || '---'}</span>
+                                        <span><strong>Email:</strong> {selectedHistoryEvent.user.email || '---'}</span>
+                                        <span><strong>Vai trò:</strong> {selectedHistoryEvent.user.role || '---'}</span>
+                                        <span><strong>Gói:</strong> {selectedHistoryEvent.user.activePackage?.packageName || 'Không có'}</span>
+                                    </div>
+                                )}
+                                <div className="flex flex-wrap gap-4">
+                                    <span><strong>Vào:</strong> {selectedHistoryEvent.timeIn ? new Date(selectedHistoryEvent.timeIn).toLocaleString('vi-VN') : '---'}</span>
+                                    <span><strong>Ra:</strong> {selectedHistoryEvent.timeOut ? new Date(selectedHistoryEvent.timeOut).toLocaleString('vi-VN') : '---'}</span>
+                                    <span><strong>Phương thức:</strong> {selectedHistoryEvent.paymentMethod || '---'}</span>
+                                    <span><strong>Phí:</strong> {selectedHistoryEvent.fee == null ? '---' : `${Number(selectedHistoryEvent.fee).toLocaleString('vi-VN')} VNĐ`}</span>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end">
+                                <button
+                                    onClick={() => setSelectedHistoryEvent(null)}
+                                    className="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-medium"
+                                >
+                                    Đóng
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {showClearAllConfirm && (
+                    <div
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+                            zIndex: 1050,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '1rem'
+                        }}
+                        onClick={() => setShowClearAllConfirm(false)}
+                    >
+                        <div
+                            className="bg-white rounded-xl w-full p-6 shadow-2xl"
+                            style={{ maxWidth: '420px' }}
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <h3 className="text-lg font-bold text-slate-800 mb-2">Xác nhận xóa tất cả</h3>
+                            <p className="text-sm text-slate-600 mb-4">
+                                Bạn có chắc chắn muốn xóa toàn bộ <strong>{catchEventHistory.length}</strong> mục trong lịch sử sự kiện xe ra/vào không?
+                            </p>
+                            <div className="flex justify-end gap-2">
+                                <button
+                                    onClick={() => setShowClearAllConfirm(false)}
+                                    className="px-4 py-2 bg-slate-200 text-slate-700 rounded-lg hover:bg-slate-300 transition-colors font-medium"
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setCatchEventHistory([]);
+                                        setSelectedHistoryEvent(null);
+                                        setShowClearAllConfirm(false);
+                                    }}
+                                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
+                                >
+                                    Xóa tất cả
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
 
                 <div className="text-center text-sm text-slate-500 mt-0 py-4 border-t border-slate-200">
                     <p>SmartGate YOLO + Plate Detection System | Made with React + Socket.IO + Python</p>
