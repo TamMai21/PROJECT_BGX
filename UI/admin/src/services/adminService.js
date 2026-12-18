@@ -274,9 +274,9 @@ const fetchSupportTicketsAdmin = () => {
     }
 };
 
-const updateSupportTicketStatusAdmin = (ticketCode, status) => {
+const updateSupportTicketStatusAdmin = (ticketCode, status, adminResponse = '') => {
     try {
-        return axios.put('/api/admin/support-tickets/status', { ticketCode, status });
+        return axios.put('/api/admin/support-tickets/status', { ticketCode, status, adminResponse });
     } catch (error) {
         console.log('Error at updateSupportTicketStatusAdmin in adminServices: ', error);
     }

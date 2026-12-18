@@ -12,6 +12,7 @@ const UserSupportTickets = () => {
 
   // Create Modal State
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [selectedTicket, setSelectedTicket] = useState(null);
   const [category, setCategory] = useState('EWALLET');
   const [description, setDescription] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -204,10 +205,11 @@ const UserSupportTickets = () => {
                   <tr>
                     <th style={{ minWidth: '170px' }}>Mã Phiếu</th>
                     <th style={{ width: '140px' }}>Phân Loại</th>
-                    <th style={{ minWidth: '280px' }}>Nội Dung Sự Cố</th>
+                    <th style={{ minWidth: '240px' }}>Nội Dung Sự Cố</th>
+                    <th style={{ minWidth: '240px' }}>Phản Hồi Quản Trị</th>
                     <th style={{ width: '160px' }}>Thời Gian Tạo</th>
                     <th style={{ width: '140px' }}>Trạng Thái</th>
-                    <th className="text-center" style={{ width: '140px' }}>Thao Tác</th>
+                    <th className="text-center" style={{ width: '150px' }}>Thao Tác</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -223,6 +225,24 @@ const UserSupportTickets = () => {
                         <td>{getCategoryBadge(t.category)}</td>
                         <td>
                           <p className="mb-0 text-dark fs-6" style={{ lineHeight: '1.5' }}>{t.description}</p>
+                        </td>
+                        <td>
+                          {t.adminResponse ? (
+                            <div className="p-2 rounded-3 bg-light border-start border-3 border-primary">
+                              <p className="mb-1 text-dark small" style={{ lineHeight: '1.45', whiteSpace: 'pre-wrap' }}>
+                                {t.adminResponse}
+                              </p>
+                              {t.respondedAt && (
+                                <span className="text-muted" style={{ fontSize: '0.75rem' }}>
+                                  Phản hồi lúc: {new Date(t.respondedAt).toLocaleString('vi-VN')}
+                                </span>
+                              )}
+                            </div>
+                          ) : isPending ? (
+                            <span className="text-muted small fst-italic">Đang chờ quản trị viên phản hồi...</span>
+                          ) : (
+                            <span className="text-muted small fst-italic">Chưa có nội dung phản hồi</span>
+                          )}
                         </td>
                         <td className="small text-secondary">
                           <i className="bi bi-clock me-1 text-muted"></i>
@@ -240,7 +260,14 @@ const UserSupportTickets = () => {
                               <i className="bi bi-x-circle me-1"></i> Hủy phiếu
                             </Button>
                           ) : (
-                            <span className="text-muted small fw-medium">---</span>
+                            <Button
+                              variant="outline-primary"
+                              size="sm"
+                              className="rounded-pill fw-semibold px-3 py-1 shadow-xs text-nowrap"
+                              onClick={() => setSelectedTicket(t)}
+                            >
+                              <i className="bi bi-eye me-1"></i> Xem chi tiết
+                            </Button>
                           )}
                         </td>
                       </tr>
@@ -304,6 +331,59 @@ const UserSupportTickets = () => {
               </Button>
             </Modal.Footer>
           </Form>
+        </Modal>
+        {/* Modal Ticket Detail & Admin Response */}
+        <Modal show={Boolean(selectedTicket)} onHide={() => setSelectedTicket(null)} centered className="rounded-4">
+          <Modal.Header closeButton className="border-0 pb-0">
+            <Modal.Title className="fw-bold text-primary d-flex align-items-center gap-2">
+              <i className="bi bi-chat-left-text fs-4"></i>
+              <span>Chi Tiết Phiếu Hỗ Trợ</span>
+            </Modal.Title>
+          </Modal.Header>
+          {selectedTicket && (
+            <>
+              <Modal.Body className="pt-3">
+                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                  <span className="badge bg-primary-subtle text-primary font-monospace fs-6 px-3 py-2 border border-primary-subtle">
+                    {selectedTicket.ticketCode}
+                  </span>
+                  <div className="d-flex align-items-center gap-2">
+                    {getCategoryBadge(selectedTicket.category)}
+                    {renderStatusPill(selectedTicket.status)}
+                  </div>
+                </div>
+
+                <div className="mb-3 p-3 rounded-3 bg-light border">
+                  <div className="small fw-semibold text-secondary mb-1">Nội dung bạn đã gửi:</div>
+                  <div className="text-dark" style={{ whiteSpace: 'pre-wrap' }}>
+                    {selectedTicket.description}
+                  </div>
+                  <div className="text-muted mt-2" style={{ fontSize: '0.8rem' }}>
+                    Gửi lúc: {selectedTicket.createdAt ? new Date(selectedTicket.createdAt).toLocaleString('vi-VN') : '-'}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-3 bg-primary bg-opacity-10 border border-primary-subtle">
+                  <div className="small fw-bold text-primary mb-1">
+                    <i className="bi bi-person-check-fill me-1"></i>Phản hồi từ Ban quản trị:
+                  </div>
+                  <div className="text-dark" style={{ whiteSpace: 'pre-wrap' }}>
+                    {selectedTicket.adminResponse || 'Chưa có nội dung phản hồi từ quản trị viên.'}
+                  </div>
+                  {selectedTicket.respondedAt && (
+                    <div className="text-secondary mt-2" style={{ fontSize: '0.8rem' }}>
+                      Phản hồi lúc: {new Date(selectedTicket.respondedAt).toLocaleString('vi-VN')}
+                    </div>
+                  )}
+                </div>
+              </Modal.Body>
+              <Modal.Footer className="border-0 pt-0">
+                <Button variant="secondary" className="rounded-pill px-4 fw-semibold" onClick={() => setSelectedTicket(null)}>
+                  Đóng
+                </Button>
+              </Modal.Footer>
+            </>
+          )}
         </Modal>
       </Container>
     </div>

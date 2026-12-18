@@ -13,14 +13,14 @@ const NavAdmin = () => {
 
     return (
         <div className="admin-sub-navbar border-bottom bg-white py-2 shadow-xs">
-            <Container>
-                <Nav className="d-flex justify-content-center align-items-center gap-3 flex-wrap">
+            <Container fluid className="px-3">
+                <Nav className="d-flex justify-content-center align-items-center gap-2 flex-wrap">
                     {/* Dashboard */}
                     <NavLink
                         to="/"
                         end
                         className={({ isActive }) =>
-                            `admin-nav-item btn btn-sm rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2 ${
+                            `admin-nav-item btn btn-sm rounded-pill px-3 py-2 fw-semibold d-flex align-items-center gap-2 text-nowrap ${
                                 isActive ? "btn-primary text-white shadow-sm" : "btn-light text-secondary"
                             }`
                         }
@@ -33,7 +33,7 @@ const NavAdmin = () => {
                     <Dropdown>
                         <Dropdown.Toggle
                             as="button"
-                            className={`admin-nav-item btn btn-sm rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2 border-0 ${
+                            className={`admin-nav-item btn btn-sm rounded-pill px-3 py-2 fw-semibold d-flex align-items-center gap-2 text-nowrap border-0 ${
                                 isUserGroupActive ? "btn-primary text-white shadow-sm" : "btn-light text-secondary"
                             }`}
                         >
@@ -85,7 +85,7 @@ const NavAdmin = () => {
                     <Dropdown>
                         <Dropdown.Toggle
                             as="button"
-                            className={`admin-nav-item btn btn-sm rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2 border-0 ${
+                            className={`admin-nav-item btn btn-sm rounded-pill px-3 py-2 fw-semibold d-flex align-items-center gap-2 text-nowrap border-0 ${
                                 isParkingGroupActive ? "btn-primary text-white shadow-sm" : "btn-light text-secondary"
                             }`}
                         >
@@ -125,7 +125,7 @@ const NavAdmin = () => {
                     <NavLink
                         to="/admin/revenue"
                         className={({ isActive }) =>
-                            `admin-nav-item btn btn-sm rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2 ${
+                            `admin-nav-item btn btn-sm rounded-pill px-3 py-2 fw-semibold d-flex align-items-center gap-2 text-nowrap ${
                                 isActive ? "btn-primary text-white shadow-sm" : "btn-light text-secondary"
                             }`
                         }
@@ -138,7 +138,7 @@ const NavAdmin = () => {
                     <NavLink
                         to="/admin/membership-manage"
                         className={({ isActive }) =>
-                            `admin-nav-item btn btn-sm rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2 ${
+                            `admin-nav-item btn btn-sm rounded-pill px-3 py-2 fw-semibold d-flex align-items-center gap-2 text-nowrap ${
                                 isActive ? "btn-primary text-white shadow-sm" : "btn-light text-secondary"
                             }`
                         }
@@ -151,13 +151,17 @@ const NavAdmin = () => {
                     <NavLink
                         to="/admin/support-tickets"
                         className={({ isActive }) =>
-                            `admin-nav-item btn btn-sm rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2 ${
+                            `admin-nav-item btn btn-sm rounded-pill px-3 py-2 fw-semibold d-flex align-items-center gap-2 text-nowrap ${
                                 isActive ? "btn-primary text-white shadow-sm" : "btn-light text-secondary"
                             }`
                         }
                     >
-                        <i className="bi bi-headset text-danger"></i>
-                        <span>Phiếu hỗ trợ người dùng</span>
+                        {({ isActive }) => (
+                            <>
+                                <i className={`bi bi-headset ${isActive ? "text-white" : "text-danger"}`}></i>
+                                <span>Phiếu hỗ trợ</span>
+                            </>
+                        )}
                     </NavLink>
                 </Nav>
             </Container>
