@@ -146,6 +146,19 @@ const NavAdmin = () => {
                         <i className="bi bi-shield-lock-fill text-warning"></i>
                         <span>Quản lý Gói Thành Viên</span>
                     </NavLink>
+
+                    {/* Support Tickets */}
+                    <NavLink
+                        to="/admin/support-tickets"
+                        className={({ isActive }) =>
+                            `admin-nav-item btn btn-sm rounded-pill px-4 py-2 fw-semibold d-flex align-items-center gap-2 ${
+                                isActive ? "btn-primary text-white shadow-sm" : "btn-light text-secondary"
+                            }`
+                        }
+                    >
+                        <i className="bi bi-headset text-danger"></i>
+                        <span>Phiếu hỗ trợ người dùng</span>
+                    </NavLink>
                 </Nav>
             </Container>
         </div>
