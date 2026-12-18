@@ -61,7 +61,7 @@ async function trainFaceFromLocalImage(imagePath) {
         // Đọc ảnh từ đường dẫn local
         const imageBuffer = readImageFile(imagePath);
 
-        // Thêm khuôn mặt vào collection
+        // Thêm khuôn mặt vào collection, luong rfid
         const indexCommand = new IndexFacesCommand({
             CollectionId: COLLECTION_ID,
             Image: {

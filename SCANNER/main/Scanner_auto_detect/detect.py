@@ -329,6 +329,7 @@ class StreamWorker(threading.Thread):
 
     def _run_yolo_async(self, frame_to_process):
         """Chạy YOLO AI trong luồng phụ (Background Thread) - không làm giật lag video stream"""
+        # do thoi gian xu li
         try:
             t0 = time.time()
             results = get_model().predict(

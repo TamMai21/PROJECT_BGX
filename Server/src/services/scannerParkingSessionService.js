@@ -29,6 +29,11 @@ async function findActiveSession({ flow = "auto", stationCode, vehicleKey }) {
     if (value) return { record: JSON.parse(value) };
   }
 
+  // Luồng Auto xác định xe có đang trong bãi hoàn toàn dựa trên Redis activeKey (không fallback lịch sử cũ trong MongoDB).
+  if (flow === "auto") {
+    return { record: null };
+  }
+
   // Fallback: Tra cứu trong MongoDB HistoryInOut nếu Redis không có hoặc hết hạn
   try {
     const { HistoryInOut } = require("../modelsMongo/HistoryInOut");
@@ -100,14 +105,21 @@ async function saveSession({ flow = "auto", stationCode, vehicleKey, session }) 
   await client.set(sessionKey(flow, stationCode, session.sessionId), serialized, { EX: ttlSeconds });
 
   const isCompleted = ['COMPLETED', 'PROCESSED'].includes(String(session.status || '').toUpperCase());
+  const normKey = segment(String(vehicleKey || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase());
   if (isCompleted) {
-    // Khi xe đã ra (COMPLETED): Xóa activeKey để thẻ RFID / biển số xe này sẵn sàng cho lượt VÀO tiếp theo
+    // Khi xe đã ra (COMPLETED): Xóa toàn bộ activeKey trong Redis (giữ nguyên lịch sử trên MongoDB)
     await client.del(activeKey(flow, stationCode, vehicleKey));
-    const normKey = segment(String(vehicleKey || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase());
     await client.del(activeKey(flow, stationCode, normKey));
+    if (flow === "auto") {
+      await client.del(`bgx:station:${segment(stationCode)}:vehicle:${segment(vehicleKey)}:active`);
+      await client.del(`${vehicleKey}-${stationCode}`);
+    }
   } else {
     // Khi xe đang gửi trong bãi (IN_PROGRESS): Lưu activeKey để đối soát khi xe RA
     await client.set(activeKey(flow, stationCode, vehicleKey), serialized, { EX: ttlSeconds });
+    if (normKey && normKey !== segment(vehicleKey)) {
+      await client.set(activeKey(flow, stationCode, normKey), serialized, { EX: ttlSeconds });
+    }
   }
 
   return { sessionId: session.sessionId, status: session.status || null };

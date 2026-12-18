@@ -27,6 +27,29 @@ const logAvailableCameras = (cameras, stage) => {
     console.groupEnd();
 };
 
+const formatVehicleTypeLabel = (rawType) => {
+    const value = String(rawType || '').trim();
+    if (!value) return 'Không xác định';
+    if (/bike|motorbike|motorcycle/i.test(value)) return 'Xe máy';
+    if (/car|auto|oto|ô\s*tô/i.test(value)) return 'Ô tô';
+    return value;
+};
+
+const formatVehicleTypes = (detections = []) => {
+    const labels = (Array.isArray(detections) ? detections : [])
+        .map(d => formatVehicleTypeLabel(d?.class_name))
+        .filter(Boolean);
+    const uniqueLabels = Array.from(new Set(labels));
+    return uniqueLabels.length > 0 ? uniqueLabels.join(', ') : 'Không xác định';
+};
+
+const formatTurnLabel = (mode) => {
+    const normalized = String(mode || '').trim().toUpperCase();
+    if (normalized === 'IN' || normalized === 'VÀO') return 'VÀO';
+    if (normalized === 'OUT' || normalized === 'RA') return 'RA';
+    return mode || 'Đang xử lý';
+};
+
 function useVideoSocket(serverUrl, roomId, maxFps = 25) {
 
     const [socket, setSocket] = useState(null);
@@ -258,7 +281,7 @@ export default function SmartGateSystem({
             const canvas = canvasRef.current;
             const video = localVideoRef.current;
             const context = canvas.getContext("2d");
-
+            // chup frame
             const sourceWidth = video.videoWidth;
             const sourceHeight = video.videoHeight;
             const scale = Math.min(1, 640 / sourceWidth);
@@ -274,7 +297,7 @@ export default function SmartGateSystem({
     }, [isLocalStreaming]);
 
     const captureAndDetectPlate = useCallback(async () => {
-        if (!localVideoRef.current || !canvasRef.current || !isLocalStreaming) {
+        if (!localVideoRef.current || !isLocalStreaming) {
             console.warn('Camera chưa sẵn sàng để chụp ảnh');
             return null;
         }
@@ -282,21 +305,23 @@ export default function SmartGateSystem({
         setIsDetectingPlate(true);
 
         try {
-            const canvas = canvasRef.current;
+            // Dùng canvas riêng tách khỏi canvasRef của vòng lặp stream 200ms để không bị ghi đè/thu nhỏ khung hình khi đang chờ detect
+            const captureCanvas = document.createElement("canvas");
             const video = localVideoRef.current;
-            const context = canvas.getContext("2d");
+            const context = captureCanvas.getContext("2d");
 
             // Scale tối ưu (max width 960px) để OCR ONNX chạy nhanh nhất mà vẫn nét biển số
             const sourceWidth = video.videoWidth || 640;
             const sourceHeight = video.videoHeight || 480;
             const scale = Math.min(1, 960 / sourceWidth);
-            canvas.width = Math.round(sourceWidth * scale);
-            canvas.height = Math.round(sourceHeight * scale);
+            captureCanvas.width = Math.round(sourceWidth * scale);
+            captureCanvas.height = Math.round(sourceHeight * scale);
 
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            context.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+            const capturedImage = captureCanvas.toDataURL("image/jpeg", 0.85);
 
             return new Promise((resolve) => {
-                canvas.toBlob(async (blob) => {
+                captureCanvas.toBlob(async (blob) => {
                     if (!blob) {
                         console.error("Không thể tạo ảnh");
                         setIsDetectingPlate(false);
@@ -318,7 +343,6 @@ export default function SmartGateSystem({
                         }
 
                         const data = await res.json();
-                        const capturedImage = canvas.toDataURL("image/jpeg", 0.85);
                         console.log('Plate detection result:', data);
                         setLastPlateResult(data);
                         setIsDetectingPlate(false);
@@ -464,13 +488,16 @@ export default function SmartGateSystem({
                 imageBack: imageBackData,    // Ảnh từ YOLO processing
                 stationId: stationaryId,
                 station: stationaryData,
+                mode: 'Đang xử lý',
+                status: 'Đang xử lý',
+                isSuccess: null,
                 rawData: eventData
             };
 
             setLatestCatchEvent(eventInfo);
             setCatchEventHistory(prev => [eventInfo, ...prev.slice(0, 9)]);
 
-            const vehicleTypes = eventData.detections?.map(d => d.class_name).join(", ") || "xe không xác định";
+            const vehicleTypes = formatVehicleTypes(eventData.detections);
             const plateText = `\nBiển số: ${normalizedPlate}`;
 
             const alertMessage = `PHÁT HIỆN XE VÀO!\n\n` +
@@ -523,6 +550,10 @@ export default function SmartGateSystem({
                 }
 
                 const responseData = response?.DT || {};
+                if (responseData?.duplicate) {
+                    setCatchEventHistory(prev => prev.filter(item => item.id !== eventInfo.id));
+                    return;
+                }
                 const rawUserInfo = responseData?.userInfo || responseData?.dataUser?.userInfo;
                 const eventUser = rawUserInfo?.userData ||
                     (rawUserInfo && typeof rawUserInfo === 'object' ? rawUserInfo : null);
@@ -533,8 +564,14 @@ export default function SmartGateSystem({
                 const newestStationData = await refreshStationaryData();
                 const isSuccessEc = [1, 2, 3].includes(+response.EC);
                 const responseMsg = response?.EM || response?.message || (response?.EC === 1 ? 'Thành công' : 'Thất bại');
+                const resolvedPlate = responseData?.licensePlate
+                    ? String(responseData.licensePlate).toUpperCase()
+                    : eventInfo.plate;
                 const eventResult = {
-                    mode: responseData?.mode || (isSuccessEc ? null : `Thất bại (${responseMsg})`),
+                    plate: resolvedPlate,
+                    mode: formatTurnLabel(responseData?.mode) || '---',
+                    status: isSuccessEc ? 'Thành công' : `Bị chặn: ${responseMsg}`,
+                    isSuccess: isSuccessEc,
                     user: eventUser,
                     customerType: eventUser ? (packageActive ? 'Hội viên' : 'Có tài khoản') : 'Khách vãng lai',
                     timeIn: responseData?.timeIn || null,
@@ -553,32 +590,32 @@ export default function SmartGateSystem({
 
                 if (isSuccessEc) {
                     // Chỉ khóa 40s đối với biển số vừa xử lý thành công để tránh xử lý trùng khi xe đứng yên
-                    lastProcessedPlateRef.current = { plate: normalizedPlate, time: Date.now() };
+                    lastProcessedPlateRef.current = { plate: resolvedPlate, time: Date.now() };
                 }
 
                 const isOut = responseData?.mode === 'OUT';
 
                 // Toast XANH (Hội viên / Hợp lệ) -> Phát success.mp3
                 if (+response.EC === 1) {
-                    toast.success(`✅ ${captureData.plateNumber} - ${isOut ? 'Xe ra' : 'Xe vào'} thành công!`, { toastId: 'gate-event' });
+                    toast.success(`✅ ${resolvedPlate} - ${isOut ? 'Xe ra' : 'Xe vào'} thành công!`, { toastId: 'gate-event' });
                     if (config.enableSound) playGateAlert('success');
                     return;
                 }
                 // Khách vãng lai ra (Phí 4.000đ - Toast VÀNG) -> Chỉ phát warning.mp3
                 else if (+response.EC === 2) {
-                    toast.warning(`⚠️ ${captureData.plateNumber} - Xe ra (Khách vãng lai - Phí 4.000đ)`, { toastId: 'gate-event' });
+                    toast.warning(`⚠️ ${resolvedPlate} - Xe ra (Khách vãng lai - Phí 4.000đ)`, { toastId: 'gate-event' });
                     if (config.enableSound) playGateAlert('warning');
                     return;
                 }
                 // Khách vãng lai vào (Toast VÀNG) -> Chỉ phát warning.mp3
                 else if (+response.EC === 3) {
-                    toast.warning(`⚠️ ${captureData.plateNumber} - Xe vào thành công (Khách vãng lai)`, { toastId: 'gate-event' });
+                    toast.warning(`⚠️ ${resolvedPlate} - Xe vào thành công (Khách vãng lai)`, { toastId: 'gate-event' });
                     if (config.enableSound) playGateAlert('warning');
                     return;
                 }
-                // Toast ĐỎ (Thất bại / Lỗi) -> Phát error.mp3
+                // Toast ĐỎ (Thất bại / Bị chặn ra) -> Phát error.mp3
                 else {
-                    toast.error(`❌ ${captureData.plateNumber} - ${responseMsg}`, { toastId: 'gate-event' });
+                    toast.error(`❌ ${resolvedPlate} - ${responseMsg}`, { toastId: 'gate-event' });
                     if (config.enableSound) playGateAlert('error');
                     return;
                 }
@@ -922,7 +959,7 @@ export default function SmartGateSystem({
                                                         <div key={idx} className="bg-slate-50 rounded-lg p-3 border border-slate-300">
                                                             <div className="flex items-center justify-between mb-2">
                                                                 <span className="font-semibold text-slate-800 capitalize">
-                                                                    {det.class_name}
+                                                                    {formatVehicleTypeLabel(det.class_name)}
                                                                 </span>
                                                                 <span className="text-sm text-green-700 font-bold bg-green-100 px-3 py-1 rounded-full">
                                                                     {(det.confidence * 100).toFixed(1)}%
@@ -1106,14 +1143,20 @@ export default function SmartGateSystem({
                                         <div key={event.id} className="flex items-start justify-between gap-3 p-3 bg-orange-50 rounded-lg border border-orange-200">
                                             <div className="flex-1" style={{ minWidth: 0 }}>
                                                 <div className="font-medium text-slate-800">
-                                                    {event.vehicleCount} xe - {event.detections.map(d => d.class_name).join(", ")}
+                                                    {event.vehicleCount} xe - {formatVehicleTypes(event.detections)}
                                                     {event.plate && <span className="ml-2 text-blue-700 font-bold"> | Biển số: {event.plate}</span>}
                                                 </div>
                                                 <div className="text-sm text-slate-500 mt-1">
                                                     {event.fullTimestamp} | {event.inferenceTime.toFixed(2)}ms | Camera {parseInt(selectedCamera) + 1}
                                                 </div>
                                                 <div className="text-sm text-slate-700 mt-2 flex flex-wrap gap-3">
-                                                    <span><strong>Lượt:</strong> {event.mode || 'Đang xử lý'}</span>
+                                                    <span><strong>Lượt:</strong> {formatTurnLabel(event.mode)}</span>
+                                                    <span>
+                                                        <strong>Trạng thái:</strong>{' '}
+                                                        <span className={event.isSuccess === true ? 'text-green-700 font-semibold' : event.isSuccess === false ? 'text-red-600 font-semibold' : 'text-slate-600'}>
+                                                            {event.status || 'Đang xử lý'}
+                                                        </span>
+                                                    </span>
                                                     <span><strong>Khách hàng:</strong> {event.customerType || 'Đang tra cứu'}</span>
                                                 </div>
                                                 {event.user && (
@@ -1169,7 +1212,7 @@ export default function SmartGateSystem({
                                             const csvContent = "data:text/csv;charset=utf-8," +
                                                 "Timestamp,Vehicle Count,Vehicle Types,Plate Number,Inference Time (ms),Camera,Room ID\n" +
                                                 catchEventHistory.map(e =>
-                                                    `"${e.fullTimestamp}",${e.vehicleCount},"${e.detections.map(d => d.class_name).join(', ')}","${e.plate || 'N/A'}",${e.inferenceTime.toFixed(2)},Camera ${parseInt(selectedCamera) + 1},"${e.roomId}"`
+                                                    `"${e.fullTimestamp}",${e.vehicleCount},"${formatVehicleTypes(e.detections)}","${e.plate || 'N/A'}",${e.inferenceTime.toFixed(2)},Camera ${parseInt(selectedCamera) + 1},"${e.roomId}"`
                                                 ).join("\n");
 
                                             const encodedUri = encodeURI(csvContent);
@@ -1391,8 +1434,15 @@ export default function SmartGateSystem({
 
                             <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 text-sm text-slate-700 space-y-2 mb-4">
                                 <div className="flex flex-wrap gap-4">
+                                    <span><strong>Loại xe:</strong> {formatVehicleTypes(selectedHistoryEvent.detections)}</span>
                                     <span><strong>Biển số:</strong> {selectedHistoryEvent.plate || '---'}</span>
-                                    <span><strong>Lượt:</strong> {selectedHistoryEvent.mode || 'Đang xử lý'}</span>
+                                    <span><strong>Lượt:</strong> {formatTurnLabel(selectedHistoryEvent.mode)}</span>
+                                    <span>
+                                        <strong>Trạng thái:</strong>{' '}
+                                        <span className={selectedHistoryEvent.isSuccess === true ? 'text-green-700 font-semibold' : selectedHistoryEvent.isSuccess === false ? 'text-red-600 font-semibold' : 'text-slate-600'}>
+                                            {selectedHistoryEvent.status || 'Đang xử lý'}
+                                        </span>
+                                    </span>
                                     <span><strong>Khách hàng:</strong> {selectedHistoryEvent.customerType || 'Đang tra cứu'}</span>
                                     <span><strong>Thời gian ghi nhận:</strong> {selectedHistoryEvent.fullTimestamp}</span>
                                 </div>
