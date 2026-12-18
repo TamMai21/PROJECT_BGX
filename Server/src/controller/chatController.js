@@ -145,7 +145,7 @@ const listSupportTickets = async (req, res) => {
     const tickets = await SupportTicket.find({ userCode })
       .sort({ createdAt: -1 })
       .limit(20)
-      .select("ticketCode category description status createdAt updatedAt")
+      .select("ticketCode category description adminResponse respondedAt status createdAt updatedAt")
       .lean();
     return res.status(200).json({ EC: 1, EM: "Lấy danh sách phiếu thành công.", DT: tickets });
   } catch (error) {
@@ -168,14 +168,18 @@ const listAllSupportTickets = async (req, res) => {
 };
 
 const updateSupportTicketStatus = async (req, res) => {
-  const { ticketCode, status } = req.body || {};
+  const { ticketCode, status, adminResponse } = req.body || {};
   if (!ticketCode || !status) {
     return res.status(400).json({ EC: -1, EM: "Thiếu mã phiếu hoặc trạng thái mới.", DT: null });
+  }
+  const trimmedResponse = String(adminResponse || "").trim();
+  if (!trimmedResponse) {
+    return res.status(400).json({ EC: -1, EM: "Vui lòng nhập nội dung phản hồi cho người dùng.", DT: null });
   }
   try {
     const ticket = await SupportTicket.findOneAndUpdate(
       { ticketCode },
-      { status },
+      { status, adminResponse: trimmedResponse, respondedAt: new Date() },
       { new: true }
     );
     if (!ticket) {

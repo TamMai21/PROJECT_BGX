@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Container, Row, Col, Card, Form, Button, Table, Badge, Spinner } from 'react-bootstrap';
+import { Container, Row, Col, Card, Form, Button, Table, Badge, Spinner, Modal } from 'react-bootstrap';
 import { toast } from 'react-toastify';
 import {
     fetchSupportTicketsAdmin,
@@ -39,6 +39,9 @@ const AdminSupportTickets = () => {
     const [categoryFilter, setCategoryFilter] = useState('ALL');
     const [statusFilter, setStatusFilter] = useState('ALL');
     const [processingCode, setProcessingCode] = useState('');
+    const [replyModalTicket, setReplyModalTicket] = useState(null);
+    const [replyTargetStatus, setReplyTargetStatus] = useState('RESOLVED');
+    const [replyContent, setReplyContent] = useState('');
     const [currentPage, setCurrentPage] = useState(1);
     const pageSize = 10;
 
@@ -122,45 +125,56 @@ const AdminSupportTickets = () => {
         return filteredTickets.slice(start, start + pageSize);
     }, [filteredTickets, currentPage]);
 
-    const handleResolveTicket = async (ticket) => {
+    const openReplyModal = (ticket, targetStatus) => {
         if (!ticket?.ticketCode) return;
+        setReplyModalTicket(ticket);
+        setReplyTargetStatus(targetStatus);
+        setReplyContent('');
+    };
+
+    const closeReplyModal = () => {
+        if (processingCode) return;
+        setReplyModalTicket(null);
+        setReplyContent('');
+    };
+
+    const handleSubmitReply = async (e) => {
+        e.preventDefault();
+        const ticket = replyModalTicket;
+        const trimmedReply = replyContent.trim();
+        if (!ticket?.ticketCode) return;
+        if (!trimmedReply) {
+            toast.warning('Vui lòng nhập nội dung phản hồi trước khi gửi!');
+            return;
+        }
+
         const isEwalletTicket = String(ticket.category || '').toUpperCase() === 'EWALLET';
         setProcessingCode(ticket.ticketCode);
         try {
             let unlockedOk = false;
-            if (isEwalletTicket && ticket.userCode) {
+            if (replyTargetStatus === 'RESOLVED' && isEwalletTicket && ticket.userCode) {
                 const resLock = await updateEWalletStatus({ userCode: ticket.userCode, status: 'Active' });
                 unlockedOk = Boolean(resLock && resLock.ok);
             }
-            await updateSupportTicketStatusAdmin(ticket.ticketCode, 'RESOLVED');
-
-            if (isEwalletTicket && unlockedOk) {
-                toast.success(`Đã mở khóa ví cho tài khoản ${ticket.userCode} và hoàn tất phiếu ${ticket.ticketCode}!`);
-            } else {
-                toast.success(`Đã đánh dấu hoàn tất phiếu hỗ trợ ${ticket.ticketCode}!`);
+            const res = await updateSupportTicketStatusAdmin(ticket.ticketCode, replyTargetStatus, trimmedReply);
+            if (res && Number(res.EC) === -1) {
+                toast.error(res.EM || 'Không thể cập nhật phiếu hỗ trợ.');
+                return;
             }
-            loadTickets();
-        } catch (err) {
-            console.error('Error resolving support ticket:', err);
-            toast.error('Lỗi khi xử lý phiếu hỗ trợ.');
-        } finally {
-            setProcessingCode('');
-        }
-    };
 
-    const handleRejectTicket = async (ticket) => {
-        if (!ticket?.ticketCode) return;
-        if (!window.confirm(`Bạn có chắc chắn muốn TỪ CHỐI phiếu hỗ trợ ${ticket.ticketCode}?`)) {
-            return;
-        }
-        setProcessingCode(ticket.ticketCode);
-        try {
-            await updateSupportTicketStatusAdmin(ticket.ticketCode, 'REJECTED');
-            toast.info(`Đã từ chối phiếu hỗ trợ ${ticket.ticketCode}`);
+            if (replyTargetStatus === 'REJECTED') {
+                toast.info(`Đã từ chối phiếu hỗ trợ ${ticket.ticketCode} kèm nội dung phản hồi.`);
+            } else if (isEwalletTicket && unlockedOk) {
+                toast.success(`Đã mở khóa ví cho tài khoản ${ticket.userCode} và phản hồi phiếu ${ticket.ticketCode}!`);
+            } else {
+                toast.success(`Đã phản hồi và hoàn tất phiếu hỗ trợ ${ticket.ticketCode}!`);
+            }
+            setReplyModalTicket(null);
+            setReplyContent('');
             loadTickets();
         } catch (err) {
-            console.error('Error rejecting support ticket:', err);
-            toast.error('Lỗi khi từ chối phiếu hỗ trợ.');
+            console.error('Error updating support ticket:', err);
+            toast.error('Lỗi khi cập nhật phản hồi phiếu hỗ trợ.');
         } finally {
             setProcessingCode('');
         }
@@ -373,7 +387,12 @@ const AdminSupportTickets = () => {
                                                         className="small text-dark"
                                                         style={{ whiteSpace: 'normal', wordBreak: 'break-word', minWidth: '220px' }}
                                                     >
-                                                        {t.description || t.reason || '---'}
+                                                        <div>{t.description || t.reason || '---'}</div>
+                                                        {t.adminResponse && (
+                                                            <div className="mt-2 p-2 rounded-2 bg-light border-start border-3 border-primary text-secondary">
+                                                                <strong className="text-primary">Phản hồi QTV:</strong> {t.adminResponse}
+                                                            </div>
+                                                        )}
                                                     </td>
                                                     <td className="small text-muted text-nowrap">
                                                         {t.createdAt ? new Date(t.createdAt).toLocaleString('vi-VN') : '-'}
@@ -397,19 +416,19 @@ const AdminSupportTickets = () => {
                                                                     size="sm"
                                                                     disabled={isBusy}
                                                                     className="rounded-3 fw-semibold px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1"
-                                                                    onClick={() => handleResolveTicket(t)}
-                                                                    title={isEwallet ? 'Mở khóa ví cho người dùng & hoàn tất phiếu' : 'Đánh dấu phiếu hỗ trợ đã xử lý'}
+                                                                    onClick={() => openReplyModal(t, 'RESOLVED')}
+                                                                    title={isEwallet ? 'Nhập phản hồi, mở khóa ví & hoàn tất phiếu' : 'Nhập phản hồi & hoàn tất phiếu'}
                                                                 >
                                                                     <i className={isEwallet ? 'bi bi-unlock-fill' : 'bi bi-check2-circle'}></i>
-                                                                    <span>{isEwallet ? 'Mở khóa & Đóng' : 'Đã xử lý'}</span>
+                                                                    <span>{isEwallet ? 'Mở khóa & Đóng' : 'Xử lý & Phản hồi'}</span>
                                                                 </Button>
                                                                 <Button
                                                                     variant="outline-danger"
                                                                     size="sm"
                                                                     disabled={isBusy}
                                                                     className="rounded-3 fw-semibold px-2 py-1 text-nowrap d-inline-flex align-items-center gap-1"
-                                                                    onClick={() => handleRejectTicket(t)}
-                                                                    title="Từ chối yêu cầu này"
+                                                                    onClick={() => openReplyModal(t, 'REJECTED')}
+                                                                    title="Nhập lý do từ chối yêu cầu này"
                                                                 >
                                                                     <i className="bi bi-x-circle-fill"></i>
                                                                     <span>Từ chối</span>
@@ -469,6 +488,73 @@ const AdminSupportTickets = () => {
                         </div>
                     )}
                 </Card>
+
+                {/* Modal Phản Hồi Bắt Buộc Cho Phiếu Hỗ Trợ */}
+                <Modal show={Boolean(replyModalTicket)} onHide={closeReplyModal} centered>
+                    <Modal.Header closeButton={!processingCode} className="border-0 pb-0">
+                        <Modal.Title className="fw-bold d-flex align-items-center gap-2">
+                            <i className={`bi ${replyTargetStatus === 'REJECTED' ? 'bi-x-circle-fill text-danger' : 'bi-reply-fill text-success'}`}></i>
+                            <span>
+                                {replyTargetStatus === 'REJECTED'
+                                    ? `Từ chối phiếu ${replyModalTicket?.ticketCode || ''}`
+                                    : `Phản hồi & xử lý phiếu ${replyModalTicket?.ticketCode || ''}`}
+                            </span>
+                        </Modal.Title>
+                    </Modal.Header>
+                    <Form onSubmit={handleSubmitReply}>
+                        <Modal.Body className="pt-3">
+                            {replyModalTicket && (
+                                <div className="p-3 rounded-3 bg-light border mb-3 small">
+                                    <div className="d-flex justify-content-between align-items-center mb-1">
+                                        <span><strong>Người dùng:</strong> {replyModalTicket.userCode}</span>
+                                        {getCategoryBadge(replyModalTicket.category)}
+                                    </div>
+                                    <div className="text-dark">
+                                        <strong>Yêu cầu:</strong> {replyModalTicket.description || replyModalTicket.reason || '---'}
+                                    </div>
+                                </div>
+                            )}
+                            <Form.Group>
+                                <Form.Label className="fw-semibold text-dark">
+                                    Nội dung phản hồi cho người dùng <span className="text-danger">*</span>
+                                </Form.Label>
+                                <Form.Control
+                                    as="textarea"
+                                    rows={4}
+                                    required
+                                    placeholder={
+                                        replyTargetStatus === 'REJECTED'
+                                            ? 'Nhập lý do từ chối để người dùng biết...'
+                                            : 'Nhập kết quả xử lý / hướng dẫn cho người dùng...'
+                                    }
+                                    value={replyContent}
+                                    onChange={(e) => setReplyContent(e.target.value)}
+                                />
+                            </Form.Group>
+                        </Modal.Body>
+                        <Modal.Footer className="border-0 pt-0">
+                            <Button variant="light" onClick={closeReplyModal} disabled={Boolean(processingCode)}>
+                                Hủy
+                            </Button>
+                            <Button
+                                type="submit"
+                                variant={replyTargetStatus === 'REJECTED' ? 'danger' : 'success'}
+                                className="fw-semibold px-4"
+                                disabled={Boolean(processingCode) || !replyContent.trim()}
+                            >
+                                {processingCode ? (
+                                    <Spinner animation="border" size="sm" />
+                                ) : replyTargetStatus === 'REJECTED' ? (
+                                    'Xác nhận từ chối'
+                                ) : String(replyModalTicket?.category || '').toUpperCase() === 'EWALLET' ? (
+                                    'Mở khóa ví & Gửi phản hồi'
+                                ) : (
+                                    'Gửi phản hồi & Hoàn tất'
+                                )}
+                            </Button>
+                        </Modal.Footer>
+                    </Form>
+                </Modal>
             </Container>
         </div>
     );

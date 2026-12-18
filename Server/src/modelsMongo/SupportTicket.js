@@ -9,6 +9,8 @@ const supportTicketSchema = new mongoose.Schema({
     default: "OTHER",
   },
   description: { type: String, required: true, maxlength: 1000 },
+  adminResponse: { type: String, default: "", maxlength: 1000 },
+  respondedAt: { type: Date, default: null },
   attachments: { type: [String], default: [] },
   status: { type: String, enum: ["OPEN", "PENDING", "IN_PROGRESS", "RESOLVED", "REJECTED", "CLOSED", "CANCELLED"], default: "PENDING" },
   source: { type: String, default: "CHATBOT" },
