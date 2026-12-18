@@ -1,3 +1,4 @@
+// chuan hoa bien so xe tren server chinh
 const normalizeLicensePlate = (licensePlate = "") => {
   if (!licensePlate) return "";
   return String(licensePlate)

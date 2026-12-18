@@ -60,8 +60,10 @@ const storage = multer.diskStorage({
     },
     filename: function (req, file, cb) {
         const timestamp = Date.now();
-        const ext = path.extname(file.originalname);
-        const filename = `plate-${timestamp}${ext}`;
+        const randomSuffix = Math.random().toString(36).slice(2, 6);
+        const ext = path.extname(file.originalname) || '.jpg';
+        const fieldPrefix = file.fieldname || 'plate';
+        const filename = `${fieldPrefix}-${timestamp}-${randomSuffix}${ext}`;
         cb(null, filename);
     }
 });

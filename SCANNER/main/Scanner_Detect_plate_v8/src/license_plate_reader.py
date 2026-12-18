@@ -9,7 +9,7 @@ from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
-
+# tien xu ly
 try:
     from rapidocr_onnxruntime import RapidOCR
 except Exception:
@@ -46,7 +46,7 @@ class PlatePrediction:
     method: str
     vehicle_type: str = "Xe máy"
 
-
+# nguong tin cay
 class LicensePlateReader:
     def __init__(
         self,
@@ -472,7 +472,7 @@ class LicensePlateReader:
     def _ocr_digits(self, crop: np.ndarray, fast_mode: bool = False) -> Tuple[str, float]:
         if crop.size == 0:
             return "", 0.0
-
+# tien xu ly grayscale+histogram+blur+adaptive threshold+upscale
         gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
         enhanced = cv2.equalizeHist(gray)
         blurred = cv2.GaussianBlur(gray, (3, 3), 0)
@@ -537,7 +537,7 @@ class LicensePlateReader:
         return candidates[0][0], candidates[0][1]
 
     def _is_valid_plate_number(self, text: str) -> bool:
-        # Hỗ trợ ký tự A-Z và số, có thể có khoảng trống trước đó
+        # valid bien so, Hỗ trợ ký tự A-Z và số, có thể có khoảng trống trước đó
         # Thường từ 4 đến 15 ký tự -> vd 29G133333 = 9 ký tự
         text = re.sub(r"[^A-Z0-9]", "", text.upper())
         return bool(re.fullmatch(r"\d{2}[A-Z0-9]{1,2}\d{4,6}", text))

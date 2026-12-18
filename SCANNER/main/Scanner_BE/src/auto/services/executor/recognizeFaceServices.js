@@ -110,7 +110,7 @@ async function trainFaceFromLocalImage(imagePath, collectionId = COLLECTION_ID) 
         // Đọc ảnh từ đường dẫn local
         const imageBuffer = readImageFile(imagePath);
 
-        // Thêm khuôn mặt vào collection
+        // Thêm khuôn mặt vào collection, luong autos
         const indexCommand = new IndexFacesCommand({
             CollectionId: collectionId,
             Image: {
@@ -135,6 +135,7 @@ async function trainFaceFromLocalImage(imagePath, collectionId = COLLECTION_ID) 
         } else {
             console.log('⚠️ Không tìm thấy khuôn mặt trong ảnh');
             return {
+                EC: 0,
                 EM: 0,
                 success: false,
                 message: 'Không tìm thấy khuôn mặt trong ảnh'
@@ -233,14 +234,21 @@ async function compareAndRemoveSimilarFace(newImagePath, similarityThreshold = 9
             };
         }
     } catch (error) {
-        console.log('⚠️ [AWS Rekognition Auto] Chưa cấu hình AWS Credentials / Bỏ qua so sánh khuôn mặt khi xe RA:', error.message);
+        const errorName = error?.name || 'RekognitionError';
+        const message = errorName === 'InvalidParameterException'
+            ? 'Không phát hiện khuôn mặt trong ảnh lúc ra'
+            : errorName === 'ResourceNotFoundException'
+                ? `Không tìm thấy dữ liệu khuôn mặt lúc vào (${collectionId})`
+                : `Lỗi xác thực khuôn mặt (${error.message})`;
+        console.error('❌ [AWS Rekognition Auto] Lỗi so sánh khuôn mặt khi xe RA:', errorName, error.message);
         return {
-            EC: 1,
-            message: 'Bỏ qua so sánh khuôn mặt AWS (chưa cấu hình AWS credentials)',
+            EC: -1,
+            message,
             DT: {
-                success: true,
-                matchFound: true,
-                faceRemoved: false
+                success: false,
+                matchFound: false,
+                faceRemoved: false,
+                errorCode: errorName
             }
         };
     }

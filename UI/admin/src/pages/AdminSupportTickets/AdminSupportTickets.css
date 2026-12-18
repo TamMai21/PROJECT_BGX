@@ -1,0 +1,28 @@
+.admin-support-page {
+    background-color: #f8fafc;
+    min-height: 100vh;
+}
+
+.support-metric-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.support-metric-card:hover {
+    transform: translateY(-2px);
+}
+
+.support-metric-card.primary-accent {
+    border-left: 4px solid #0d6efd !important;
+}
+
+.support-metric-card.warning-accent {
+    border-left: 4px solid #ffc107 !important;
+}
+
+.support-metric-card.success-accent {
+    border-left: 4px solid #198754 !important;
+}
+
+.support-metric-card.danger-accent {
+    border-left: 4px solid #dc3545 !important;
+}

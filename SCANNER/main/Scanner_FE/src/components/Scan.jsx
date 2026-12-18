@@ -102,7 +102,7 @@ const Scan = () => {
           const yoloUrl = (!rawYoloUrl || rawYoloUrl.startsWith('/') || rawYoloUrl.includes('/cellvany/')) ? '' : rawYoloUrl;
           await fetch(`${yoloUrl}/api/camera/release`, { method: 'POST' });
           await new Promise(r => setTimeout(r, 200));
-        } catch (e) {}
+        } catch (e) { }
 
         // Xin quyền truy cập camera trước
         const stream = await navigator.mediaDevices.getUserMedia({
@@ -385,7 +385,7 @@ const Scan = () => {
         setUserDetached(response?.DT);
         setCapacityChange(!capacityChange);
         const pStr = response?.DT?.vehicleInfo?.[0]?.plate || response?.DT?.dataUser?.vehicleInfo?.[0]?.plate || response?.DT?.detachedPlate || "Chưa xác định";
-        
+
         // Nếu là Khách Vãng Lai -> Cần bảo vệ thu tiền mặt/QR và bấm nút cho vào
         if (response?.DT?.isGuest || response?.DT?.requireManualConfirm) {
           setScanStatusAlert({
@@ -574,7 +574,7 @@ const Scan = () => {
     return frames;
   };
 
-  // Xử lý khi nhân viên nhập biển số thủ công và bấm Xác nhận (VÀO hoặc RA)
+  // Xử lý khi nhân viên nhập biển số thủ công và bấm Xác nhận (VÀO hoặc RA), phuong an du phong
   const handleManualPlateSubmit = async (targetDirection = "IN") => {
     if (!editedPlate || !editedPlate.trim()) {
       toast.warning("Vui lòng nhập biển số xe!");
@@ -709,7 +709,7 @@ const Scan = () => {
   const handleManualApprove = async (overrideMode) => {
     const targetMode = overrideMode || (cardData?.mode === "OUT" ? "OUT" : "IN");
     const targetPlate = editedPlate || userDetached?.detachedPlate || userDetached?.vehicleInfo?.[0]?.plate || "";
-    
+
     if (!targetPlate) {
       toast.error("Vui lòng nhập/kiểm tra biển số xe!");
       announceVehicleStatus("Xử lý xe thất bại. Vui lòng kiểm tra biển số.");
@@ -740,7 +740,7 @@ const Scan = () => {
         setCapacityChange(!capacityChange);
         toast.success(targetMode === "IN" ? "✅ Đã thu tiền & Duyệt xe VÀO thành công!" : "✅ Cho xe RA thành công!");
         announceVehicleStatus(targetMode === "IN" ? "Xe vào thành công." : "Xe ra thành công.");
-        
+
         // Reset form sau khi duyệt thành công
         resetScanState();
       } else {

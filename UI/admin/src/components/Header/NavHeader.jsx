@@ -37,11 +37,11 @@ const NavHeader = () => {
           pendingTickets.forEach((t) => {
             combinedNotis.push({
               id: `ticket-${t._id || t.ticketCode}`,
-              title: `Phiếu hỗ trợ mở khóa ví (${t.userCode})`,
-              message: t.reason || "Yêu cầu mở khóa ví",
+              title: `Phiếu hỗ trợ ${t.category || "HỆ THỐNG"} (${t.userCode})`,
+              message: t.description || t.reason || "Yêu cầu hỗ trợ từ người dùng",
               createdAt: t.createdAt,
               isRead: false,
-              link: "/admin/ewallet",
+              link: "/admin/support-tickets",
             });
           });
         }
