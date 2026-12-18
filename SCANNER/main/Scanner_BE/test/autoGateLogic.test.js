@@ -47,6 +47,7 @@ const setupHarness = ({
   let currentCompareResult = compareFaceResult;
   let currentTrainResult = trainFaceResult;
   let currentOcrBePlate = ocrBePlate;
+  let userFoundFlag = true;
 
   const originalAxiosPost = axios.post;
   axios.post = async (url, payload) => {
@@ -54,6 +55,9 @@ const setupHarness = ({
       return { data: { EC: 1, plate: currentOcrBePlate } };
     }
     if (String(url).includes("/api/user/findByLicensePlate")) {
+      if (!userFoundFlag) {
+        return { data: { EC: 0, DT: null } };
+      }
       return {
         data: {
           EC: 1,
@@ -137,9 +141,9 @@ const setupHarness = ({
     exports: { getLatestRfidData: () => null },
   };
 
-  const { recognizePlate2, isActiveRedisAutoSession, _resetAutomaticRequestCache } = require(servicePath);
+  const { recognizePlate2, isActiveRedisAutoSession, calculateGuestCarFee, _resetAutomaticRequestCache } = require(servicePath);
 
-  const callRecognize = async ({ fePlate = "12B116888", station = "9", hasBack = true } = {}) => {
+  const callRecognize = async ({ fePlate = "12B116888", station = "9", hasBack = true, detections = [], vehicleTypes = "" } = {}) => {
     const { out, res } = createResStub();
     const req = {
       headers: {},
@@ -148,7 +152,7 @@ const setupHarness = ({
         ...(hasBack ? { imageBack: [{ path: backImg }] } : {}),
       },
       body: {
-        data: JSON.stringify({ stationaryId: station, plateNumber: fePlate }),
+        data: JSON.stringify({ stationaryId: station, plateNumber: fePlate, detections, vehicleTypes }),
       },
     };
     await recognizePlate2(req, res);
@@ -161,10 +165,12 @@ const setupHarness = ({
     slotCalls,
     callRecognize,
     isActiveRedisAutoSession,
+    calculateGuestCarFee,
     resetCache: _resetAutomaticRequestCache,
     setCompareResult: (val) => { currentCompareResult = val; },
     setTrainResult: (val) => { currentTrainResult = val; },
     setOcrBePlate: (val) => { currentOcrBePlate = val; },
+    setUserFound: (found) => { userFoundFlag = found; },
     cleanup: () => {
       axios.post = originalAxiosPost;
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -252,5 +258,61 @@ test("compareAndRemoveSimilarFace returns EC=-1 (never EC=1) when Rekognition th
     RekognitionClient.prototype.send = originalSend;
     delete require.cache[faceServicePath];
     fs.rmSync(tmpFile, { force: true });
+  }
+});
+
+test("car detected on camera skips face verification at entry and exit and calculates tiered guest fees", async () => {
+  const h = setupHarness({
+    ocrBePlate: "59V19379",
+    trainFaceResult: { EC: 0, success: false, message: "Không tìm thấy khuôn mặt trong ảnh" },
+    compareFaceResult: { EC: 0, message: "Không tìm thấy khuôn mặt tương đồng", DT: { success: true, matchFound: false } },
+  });
+  h.setUserFound(false);
+  try {
+    // Tier pricing unit checks
+    const now = new Date("2026-12-18T12:00:00.000Z");
+    assert.equal(h.calculateGuestCarFee(new Date(now.getTime() - 2 * 3600e3), now).parkingFee, 30000);
+    assert.equal(h.calculateGuestCarFee(new Date(now.getTime() - 4 * 3600e3), now).parkingFee, 60000);
+    assert.equal(h.calculateGuestCarFee(new Date(now.getTime() - 8 * 3600e3), now).parkingFee, 60000);
+    assert.equal(h.calculateGuestCarFee(new Date(now.getTime() - 10 * 3600e3), now).parkingFee, 100000);
+    assert.equal(h.calculateGuestCarFee(new Date(now.getTime() - 24 * 3600e3), now).parkingFee, 100000);
+    assert.equal(h.calculateGuestCarFee(new Date(now.getTime() - 25.5 * 3600e3), now).parkingFee, 110000);
+
+    // 1. Guest car IN with CarFront detection (no face check required, even without imageBack)
+    const entryRes = await h.callRecognize({
+      fePlate: "59V19379",
+      station: "9",
+      hasBack: false,
+      detections: [{ class_id: 0, class_name: "CarFront", confidence: 0.79 }],
+      vehicleTypes: "Ô tô",
+    });
+    assert.equal(entryRes.body.EC, 3);
+    assert.equal(entryRes.body.DT.mode, "IN");
+    assert.equal(entryRes.body.DT.isCar, true);
+    assert.equal(entryRes.body.DT.amount, null);
+    assert.equal(h.redisActive.has("9:59v19379"), true);
+
+    // Backdate entry timeIn by 5 hours -> should be 60,000 VND on exit
+    const session = h.redisActive.get("9:59v19379");
+    session.timeIn = new Date(Date.now() - 5 * 3600 * 1000).toISOString();
+    h.redisActive.set("9:59v19379", session);
+    h.resetCache();
+
+    // 2. Guest car OUT with plate match only (face check skipped)
+    const exitRes = await h.callRecognize({
+      fePlate: "59V19379",
+      station: "9",
+      hasBack: true,
+      detections: [{ class_id: 0, class_name: "CarFront", confidence: 0.82 }],
+      vehicleTypes: "Ô tô",
+    });
+    assert.equal(exitRes.body.EC, 2);
+    assert.equal(exitRes.body.DT.mode, "OUT");
+    assert.equal(exitRes.body.DT.isCar, true);
+    assert.equal(exitRes.body.DT.faceSkipped, true);
+    assert.equal(exitRes.body.DT.parkingFee, 60000);
+    assert.equal(h.redisActive.has("9:59v19379"), false);
+  } finally {
+    h.cleanup();
   }
 });

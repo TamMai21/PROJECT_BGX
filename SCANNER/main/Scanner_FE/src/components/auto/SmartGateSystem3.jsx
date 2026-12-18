@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { Camera, Square, Wifi, WifiOff, Zap, CheckCircle, Car, X, Video, Monitor, Webcam, Eye, Trash2 } from 'lucide-react'
+import { Camera, Square, Wifi, WifiOff, Zap, CheckCircle, Car, X, Video, Monitor, Webcam, Eye, Trash2, HelpCircle } from 'lucide-react'
 import { useSelector } from 'react-redux';
 import { base64ToBlob } from '../../util/convertImgFile';
 import { recognizePlateAutomatic } from '../../services/api';
@@ -227,6 +227,7 @@ export default function SmartGateSystem({
     const [latestCatchEvent, setLatestCatchEvent] = useState(null);
     const [selectedHistoryEvent, setSelectedHistoryEvent] = useState(null);
     const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
+    const [showFeeTooltip, setShowFeeTooltip] = useState(false);
 
     const [isDetectingPlate, setIsDetectingPlate] = useState(false);
     const [isProcessingEvent, setIsProcessingEvent] = useState(false);
@@ -594,6 +595,7 @@ export default function SmartGateSystem({
                 }
 
                 const isOut = responseData?.mode === 'OUT';
+                const isCarEvent = Boolean(responseData?.isCar) || /ô\s*tô|car/i.test(vehicleTypes);
 
                 // Toast XANH (Hội viên / Hợp lệ) -> Phát success.mp3
                 if (+response.EC === 1) {
@@ -601,15 +603,18 @@ export default function SmartGateSystem({
                     if (config.enableSound) playGateAlert('success');
                     return;
                 }
-                // Khách vãng lai ra (Phí 4.000đ - Toast VÀNG) -> Chỉ phát warning.mp3
+                // Khách vãng lai ra (Toast VÀNG) -> Chỉ phát warning.mp3
                 else if (+response.EC === 2) {
-                    toast.warning(`⚠️ ${resolvedPlate} - Xe ra (Khách vãng lai - Phí 4.000đ)`, { toastId: 'gate-event' });
+                    const exitFee = responseData?.parkingFee ?? responseData?.totalFee ?? responseData?.amount ?? (isCarEvent ? 30000 : 4000);
+                    const feeText = `${Number(exitFee).toLocaleString('vi-VN')}đ`;
+                    const durationText = isCarEvent && responseData?.parkingDuration ? ` (${responseData.parkingDuration})` : '';
+                    toast.warning(`⚠️ ${resolvedPlate} - Xe ra (Khách vãng lai${isCarEvent ? ' - Ô tô' : ''}${durationText} - Phí ${feeText})`, { toastId: 'gate-event' });
                     if (config.enableSound) playGateAlert('warning');
                     return;
                 }
                 // Khách vãng lai vào (Toast VÀNG) -> Chỉ phát warning.mp3
                 else if (+response.EC === 3) {
-                    toast.warning(`⚠️ ${resolvedPlate} - Xe vào thành công (Khách vãng lai)`, { toastId: 'gate-event' });
+                    toast.warning(`⚠️ ${resolvedPlate} - Xe vào thành công (Khách vãng lai${isCarEvent ? ' - Ô tô' : ''})`, { toastId: 'gate-event' });
                     if (config.enableSound) playGateAlert('warning');
                     return;
                 }
@@ -854,7 +859,72 @@ export default function SmartGateSystem({
                 <div className="text-center mb-4">
                     <h1 className="text-4xl font-bold text-slate-800 flex items-center justify-center gap-3">
                         <Car className="text-blue-600" size={40} />
-                        Nhận diện tự động
+                        <span>Nhận diện tự động</span>
+                        <span
+                            style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}
+                            onMouseEnter={() => setShowFeeTooltip(true)}
+                            onMouseLeave={() => setShowFeeTooltip(false)}
+                        >
+                            <button
+                                type="button"
+                                aria-label="Bảng giá khách vãng lai"
+                                onClick={() => setShowFeeTooltip(prev => !prev)}
+                                style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    width: '28px',
+                                    height: '28px',
+                                    borderRadius: '9999px',
+                                    border: '1px solid #cbd5e1',
+                                    backgroundColor: showFeeTooltip ? '#eff6ff' : '#ffffff',
+                                    color: showFeeTooltip ? '#2563eb' : '#64748b',
+                                    cursor: 'pointer',
+                                    padding: 0
+                                }}
+                            >
+                                <HelpCircle size={18} />
+                            </button>
+                            {showFeeTooltip && (
+                                <div
+                                    style={{
+                                        position: 'absolute',
+                                        top: '100%',
+                                        left: '50%',
+                                        transform: 'translateX(-50%)',
+                                        marginTop: '8px',
+                                        width: '320px',
+                                        backgroundColor: '#ffffff',
+                                        color: '#1e293b',
+                                        border: '1px solid #cbd5e1',
+                                        borderRadius: '12px',
+                                        padding: '12px 14px',
+                                        boxShadow: '0 10px 25px rgba(15, 23, 42, 0.16)',
+                                        fontSize: '13px',
+                                        fontWeight: 400,
+                                        lineHeight: 1.5,
+                                        textAlign: 'left',
+                                        zIndex: 1100
+                                    }}
+                                >
+                                    <div style={{ fontWeight: 700, color: '#0f172a', marginBottom: '6px', borderBottom: '1px solid #e2e8f0', paddingBottom: '4px' }}>
+                                        Cách tính tiền khách vãng lai
+                                    </div>
+                                    <div style={{ marginBottom: '6px' }}>
+                                        <strong>Xe máy:</strong> 4.000đ / lượt
+                                    </div>
+                                    <div>
+                                        <strong>Ô tô (tính theo giờ khi ra):</strong>
+                                        <ul style={{ margin: '4px 0 0 18px', padding: 0, listStyleType: 'disc' }}>
+                                            <li>Dưới 4 giờ: <strong>30.000đ</strong></li>
+                                            <li>Từ 4 – 8 giờ: <strong>60.000đ</strong></li>
+                                            <li>Từ 8 giờ – 1 ngày (24h): <strong>100.000đ</strong></li>
+                                            <li>Sau 24h: <strong>+5.000đ / mỗi giờ</strong></li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            )}
+                        </span>
                     </h1>
                 </div>
 

@@ -32,10 +32,56 @@ const isValidPlateFormat = (plate) => {
     );
 };
 
+const isCarTypeValue = (value) => /car|oto|ô\s*tô/i.test(String(value || ''));
+
+const isCarVehicle = (dataFromFe, existingSession = null) => {
+    const detections = Array.isArray(dataFromFe?.detections) ? dataFromFe.detections : [];
+    const hasCarDetection = detections.some(
+        (d) =>
+            isCarTypeValue(d?.class_name) ||
+            d?.class_id === 0 ||
+            d?.class_id === 2 ||
+            d?.class_id === '0' ||
+            d?.class_id === '2'
+    );
+    return Boolean(
+        hasCarDetection ||
+        isCarTypeValue(dataFromFe?.vehicleTypes) ||
+        existingSession?.isCar === true ||
+        existingSession?.vehicleCategory === 'car'
+    );
+};
+
+const calculateGuestCarFee = (timeIn, timeOut = new Date()) => {
+    const parsedIn = timeIn ? new Date(timeIn) : null;
+    const parsedOut = timeOut instanceof Date ? timeOut : new Date(timeOut);
+    if (!(parsedIn instanceof Date) || Number.isNaN(parsedIn.getTime()) || Number.isNaN(parsedOut.getTime())) {
+        return { durationHours: 0, durationLabel: 'Dưới 4 giờ', parkingFee: 30000 };
+    }
+    const diffMs = Math.max(0, parsedOut.getTime() - parsedIn.getTime());
+    const exactHours = diffMs / (1000 * 60 * 60);
+    let parkingFee = 30000;
+    if (exactHours < 4) {
+        parkingFee = 30000;
+    } else if (exactHours <= 8) {
+        parkingFee = 60000;
+    } else if (exactHours <= 24) {
+        parkingFee = 100000;
+    } else {
+        const extraHours = Math.ceil(exactHours - 24);
+        parkingFee = 100000 + extraHours * 5000;
+    }
+    const totalMinutes = Math.max(1, Math.round(diffMs / (1000 * 60)));
+    const durationLabel = totalMinutes < 60
+        ? `${totalMinutes} phút`
+        : `${Math.floor(totalMinutes / 60)} giờ ${totalMinutes % 60} phút`;
+    return { durationHours: Math.max(1, Math.ceil(exactHours)), durationLabel, parkingFee };
+};
+
 const isActiveRedisAutoSession = (record) => Boolean(
     record &&
     !['COMPLETED', 'PROCESSED'].includes(String(record.status || '').toUpperCase()) &&
-    record.collectionId &&
+    (record.collectionId || record.isCar === true || record.vehicleCategory === 'car') &&
     !String(record.sessionId || '').startsWith('mongo-')
 );
 
@@ -81,6 +127,7 @@ const recognizePlate2 = async (req, res) => {
         const captureDataString = req.body.data;
         const dataFromFe = JSON.parse(captureDataString);
         const stationCode = dataFromFe?.stationaryId;
+        const isCarFromFe = isCarVehicle(dataFromFe);
         if (!data.frontImagePath) {
             return res.status(400).json({
                 EM: 'Missing plate-camera image for automatic event verification',
@@ -88,7 +135,7 @@ const recognizePlate2 = async (req, res) => {
                 DT: []
             });
         }
-        if (!data.backImagePath) {
+        if (!data.backImagePath && !isCarFromFe) {
             return res.status(200).json({
                 EM: 'Thiếu ảnh khuôn mặt từ camera khuôn mặt!',
                 EC: -1,
@@ -210,6 +257,8 @@ const recognizePlate2 = async (req, res) => {
                 userInfo = null;
             }
 
+            const isCar = isCarVehicle(dataFromFe, existingSession) || isCarTypeValue(plateResponse?.data?.vehicle_type);
+
             // ============================================
             // BƯỚC 3: XÁC ĐỊNH VÀO/RA QUA REDIS
             // ============================================
@@ -246,48 +295,52 @@ const recognizePlate2 = async (req, res) => {
 
                 const collectionId = recordData?.collectionId;
 
-                // RA.2: So sánh khuôn mặt B lúc ra với khuôn mặt A trong collection (bắt buộc phải khớp)
-                console.log(`👤 So sánh khuôn mặt với collection "${collectionId}"...`);
-                if (!collectionId || !data.backImagePath) {
-                    console.log('❌ CHẶN XE RA: Thiếu dữ liệu khuôn mặt để đối soát.');
-                    return res.status(200).json({
-                        EM: !data.backImagePath
-                            ? 'Thiếu ảnh khuôn mặt lúc ra! Chặn không cho ra.'
-                            : 'Thiếu dữ liệu khuôn mặt lúc vào để đối soát! Chặn không cho ra.',
-                        EC: -1,
-                        DT: {
-                            mode: 'OUT',
-                            blocked: true,
-                            licensePlate,
-                            existedPlate: recordData.licensePlate,
-                            userInfo: userInfo || null,
-                            timeIn: recordData.timeIn,
-                            plateMatch: true,
-                            faceMatch: false,
-                            isTheSamePerson: false
-                        }
-                    });
-                }
-                // so sanh mat, yeu cau tuong dong tren 90%
-                const responseRecognizeFace = await compareAndRemoveSimilarFace(data.backImagePath, 90, collectionId);
-                console.log(`👤 Nhận diện mặt: ${responseRecognizeFace.EC === 1 ? 'KHỚP ✅' : 'KHÔNG KHỚP ❌'} (${responseRecognizeFace.message || ''})`);
-                if (+responseRecognizeFace?.EC !== 1) {
-                    console.log('❌ CHẶN XE RA: Khuôn mặt lúc ra không khớp với khuôn mặt lúc vào!');
-                    return res.status(200).json({
-                        EM: responseRecognizeFace?.message || 'Khuôn mặt lúc ra không khớp với lúc vào! Chặn không cho ra.',
-                        EC: -1,
-                        DT: {
-                            mode: 'OUT',
-                            blocked: true,
-                            licensePlate,
-                            existedPlate: recordData.licensePlate,
-                            userInfo: userInfo || null,
-                            timeIn: recordData.timeIn,
-                            plateMatch: true,
-                            faceMatch: false,
-                            isTheSamePerson: false
-                        }
-                    });
+                if (isCar) {
+                    console.log('🚗 Xe ô tô RA - Bỏ qua xác thực khuôn mặt, chỉ đối soát biển số.');
+                } else {
+                    // RA.2: So sánh khuôn mặt B lúc ra với khuôn mặt A trong collection (bắt buộc phải khớp)
+                    console.log(`👤 So sánh khuôn mặt với collection "${collectionId}"...`);
+                    if (!collectionId || !data.backImagePath) {
+                        console.log('❌ CHẶN XE RA: Thiếu dữ liệu khuôn mặt để đối soát.');
+                        return res.status(200).json({
+                            EM: !data.backImagePath
+                                ? 'Thiếu ảnh khuôn mặt lúc ra! Chặn không cho ra.'
+                                : 'Thiếu dữ liệu khuôn mặt lúc vào để đối soát! Chặn không cho ra.',
+                            EC: -1,
+                            DT: {
+                                mode: 'OUT',
+                                blocked: true,
+                                licensePlate,
+                                existedPlate: recordData.licensePlate,
+                                userInfo: userInfo || null,
+                                timeIn: recordData.timeIn,
+                                plateMatch: true,
+                                faceMatch: false,
+                                isTheSamePerson: false
+                            }
+                        });
+                    }
+                    // so sanh mat, yeu cau tuong dong tren 90%
+                    const responseRecognizeFace = await compareAndRemoveSimilarFace(data.backImagePath, 90, collectionId);
+                    console.log(`👤 Nhận diện mặt: ${responseRecognizeFace.EC === 1 ? 'KHỚP ✅' : 'KHÔNG KHỚP ❌'} (${responseRecognizeFace.message || ''})`);
+                    if (+responseRecognizeFace?.EC !== 1) {
+                        console.log('❌ CHẶN XE RA: Khuôn mặt lúc ra không khớp với khuôn mặt lúc vào!');
+                        return res.status(200).json({
+                            EM: responseRecognizeFace?.message || 'Khuôn mặt lúc ra không khớp với lúc vào! Chặn không cho ra.',
+                            EC: -1,
+                            DT: {
+                                mode: 'OUT',
+                                blocked: true,
+                                licensePlate,
+                                existedPlate: recordData.licensePlate,
+                                userInfo: userInfo || null,
+                                timeIn: recordData.timeIn,
+                                plateMatch: true,
+                                faceMatch: false,
+                                isTheSamePerson: false
+                            }
+                        });
+                    }
                 }
 
                 // RA.3: So sánh biển số
@@ -321,14 +374,23 @@ const recognizePlate2 = async (req, res) => {
                     flow: 'auto'
                 });
 
-                // RA.4: Tính thời gian đỗ xe
+                // RA.4: Tính thời gian đỗ xe và phí
                 const parsedTimeIn = recordData.timeIn ? new Date(recordData.timeIn) : null;
                 const hasValidTimeIn = parsedTimeIn instanceof Date && !Number.isNaN(parsedTimeIn.getTime());
                 const timeOut = new Date();
-                const hours = hasValidTimeIn ? Math.max(1, Math.ceil((timeOut - parsedTimeIn) / (1000 * 60 * 60))) : 0;
-                const parkingFee = 4000; // ✅ Phí cố định 4000 VND
+                let hours = hasValidTimeIn ? Math.max(1, Math.ceil((timeOut - parsedTimeIn) / (1000 * 60 * 60))) : 0;
+                let parkingDurationText = `${hours} giờ`;
+                let parkingFee = 4000;
 
-                console.log(`⏱️ Thời gian đỗ: ${hours} giờ - Phí: ${parkingFee} VNĐ`);
+                if (!userInfo && isCar) {
+                    const carFee = calculateGuestCarFee(parsedTimeIn, timeOut);
+                    hours = carFee.durationHours;
+                    parkingDurationText = carFee.durationLabel;
+                    parkingFee = carFee.parkingFee;
+                    console.log(`🚗 Khách vãng lai Ô tô - Đỗ ${parkingDurationText} - Phí: ${parkingFee} VNĐ`);
+                } else {
+                    console.log(`⏱️ Thời gian đỗ: ${hours} giờ - Phí: ${parkingFee} VNĐ`);
+                }
 
                 // RA.5: Phi da duoc xu ly mot lan khi xe VAO. Xe RA khong tru tien.
                 console.log('💰 Xe RA - Không trừ tiền (đã thanh toán khi xe vào)');
@@ -343,7 +405,9 @@ const recognizePlate2 = async (req, res) => {
                 console.log(`✅ Đánh dấu phiên đã hoàn tất trên Redis của Server: ${sessionRedisKey}`);
 
                 // RA.7: Face đã được xóa khỏi collection bởi compareAndRemoveSimilarFace
-                console.log(`🗑️ Face đã được xóa khỏi collection "${collectionId}"`);
+                if (!isCar && collectionId) {
+                    console.log(`🗑️ Face đã được xóa khỏi collection "${collectionId}"`);
+                }
 
                 // RA.8: Cập nhật số chỗ đỗ (tăng)
                 console.log('📊 Cập nhật số chỗ đỗ (tăng)...');
@@ -374,7 +438,7 @@ const recognizePlate2 = async (req, res) => {
                         type: 'OUT',
                         stationId: stationCode,
                         userInfo: userInfo || "Khách vãng lai",
-                        parkingDuration: `${hours} giờ`,
+                        parkingDuration: parkingDurationText,
                         parkingFee: parkingFee,
                         ref: recordData.sessionId
                     }, {
@@ -393,6 +457,7 @@ const recognizePlate2 = async (req, res) => {
                 console.log('🟢 === XE RA THÀNH CÔNG ===');
                 recentAutomaticRequests.set(preliminaryKey, Date.now());
                 if (!userInfo) {
+                    const finalGuestFee = isCar ? parkingFee : (recordData.amountPaid ?? parkingFee);
                     return res.status(200).json({
                         EM: "Cho phép xe ra!",
                         EC: 2,
@@ -400,16 +465,20 @@ const recognizePlate2 = async (req, res) => {
                             mode: 'OUT',
                             licensePlate,
                             uid: recordData.uid,
+                            isCar,
+                            vehicleCategory: isCar ? 'car' : 'bike',
                             // userInfo: dataVehicleAndPeople.userInfo,
                             timeIn: recordData.timeIn,
                             timeOut: timeOut.toISOString(),
-                            parkingDuration: `${hours} giờ`,
-                            totalFee: recordData.amountPaid ?? parkingFee,
-                            parkingFee: recordData.amountPaid ?? parkingFee,
+                            parkingDuration: parkingDurationText,
+                            totalFee: finalGuestFee,
+                            parkingFee: finalGuestFee,
+                            amount: finalGuestFee,
                             paymentMethod: recordData.paymentMethod || 'Tiền mặt / QR',
                             // isTheSamePerson: responseRecognizeFace.success,
                             plateMatch: true,
-                            faceMatch: true,
+                            faceMatch: isCar ? null : true,
+                            faceSkipped: isCar,
                             // dataUser: dataVehicleAndPeople
                         }
                     });
@@ -421,16 +490,19 @@ const recognizePlate2 = async (req, res) => {
                         mode: 'OUT',
                         licensePlate,
                         uid: recordData.uid,
+                        isCar,
+                        vehicleCategory: isCar ? 'car' : 'bike',
                         userInfo: dataVehicleAndPeople.userInfo,
                         timeIn: recordData.timeIn,
                         timeOut: timeOut.toISOString(),
-                        parkingDuration: `${hours} giờ`,
+                        parkingDuration: parkingDurationText,
                         totalFee: recordData.amountPaid ?? parkingFee,
                         parkingFee: recordData.amountPaid ?? parkingFee,
                         paymentMethod: recordData.paymentMethod || 'Ví điện tử',
-                        isTheSamePerson: true,
+                        isTheSamePerson: isCar ? null : true,
                         plateMatch: true,
-                        faceMatch: true,
+                        faceMatch: isCar ? null : true,
+                        faceSkipped: isCar,
                         dataUser: dataVehicleAndPeople
                     }
                 });
@@ -454,25 +526,31 @@ const recognizePlate2 = async (req, res) => {
                 const dateStr = `${String(today.getDate()).padStart(2, '0')}-${String(today.getMonth() + 1).padStart(2, '0')}-${today.getFullYear()}`;
 
                 // Collection ID gắn với từng session vào ("DD-MM-YYYY_biển-trạm_sessionId") để tránh lẫn khuôn mặt các lượt khác nhau trong ngày
-                const collectionId = `${dateStr}_${uid}_${sessionId}`.replace(/[^a-zA-Z0-9_.-]/g, '_');
-                console.log(`📁 Collection ID: "${collectionId}"`);
+                let collectionId = isCar ? null : `${dateStr}_${uid}_${sessionId}`.replace(/[^a-zA-Z0-9_.-]/g, '_');
+                let responseSaveFaceImage = { success: true };
 
-                // VÀO.2: Tạo collection và lưu khuôn mặt A vào (bắt buộc có khuôn mặt rõ)
-                console.log(`👤 Tạo collection "${collectionId}" và lưu khuôn mặt...`);
-                await checkOrCreateCollection(collectionId);
-                const responseSaveFaceImage = await trainFaceFromLocalImage(data.backImagePath, collectionId);
-                console.log(`👤 Lưu khuôn mặt: ${responseSaveFaceImage?.success ? 'Thành công ✅' : 'Thất bại ❌'}`);
-                if (!responseSaveFaceImage?.success) {
-                    return res.status(200).json({
-                        EM: responseSaveFaceImage?.message || 'Không phát hiện khuôn mặt lúc vào! Vui lòng nhìn thẳng vào camera.',
-                        EC: -1,
-                        DT: {
-                            mode: 'IN',
-                            blocked: true,
-                            licensePlate,
-                            isSavingFaceSuccess: false
-                        }
-                    });
+                if (isCar) {
+                    console.log('🚗 Xe ô tô VÀO - Bỏ qua tạo collection và lưu khuôn mặt.');
+                } else {
+                    console.log(`📁 Collection ID: "${collectionId}"`);
+
+                    // VÀO.2: Tạo collection và lưu khuôn mặt A vào (bắt buộc có khuôn mặt rõ)
+                    console.log(`👤 Tạo collection "${collectionId}" và lưu khuôn mặt...`);
+                    await checkOrCreateCollection(collectionId);
+                    responseSaveFaceImage = await trainFaceFromLocalImage(data.backImagePath, collectionId);
+                    console.log(`👤 Lưu khuôn mặt: ${responseSaveFaceImage?.success ? 'Thành công ✅' : 'Thất bại ❌'}`);
+                    if (!responseSaveFaceImage?.success) {
+                        return res.status(200).json({
+                            EM: responseSaveFaceImage?.message || 'Không phát hiện khuôn mặt lúc vào! Vui lòng nhìn thẳng vào camera.',
+                            EC: -1,
+                            DT: {
+                                mode: 'IN',
+                                blocked: true,
+                                licensePlate,
+                                isSavingFaceSuccess: false
+                            }
+                        });
+                    }
                 }
 
                 imageS3Paths = await uploadParkingImages({
@@ -495,6 +573,9 @@ const recognizePlate2 = async (req, res) => {
                     sessionId,
                     flow: 'auto',
                     status: 'IN_PROGRESS',
+                    isCar,
+                    vehicleCategory: isCar ? 'car' : 'bike',
+                    vehicleTypes: dataFromFe?.vehicleTypes || (isCar ? 'Ô tô' : 'Xe máy'),
                     userCode: userInfo ? userInfo?.userData?.userCode : "KHACH VANG LAI",
                     timeIn: timeInNow,
                     frontImagePath: imageS3Paths.frontImagePath,
@@ -533,7 +614,9 @@ const recognizePlate2 = async (req, res) => {
                     console.log('⚠️ Khách vãng lai - Không trừ tiền');
                 }
 
-                vehicleData.amountPaid = isPackageActive ? 0 : 4000;
+                vehicleData.amountPaid = isPackageActive
+                    ? 0
+                    : (!userInfo && isCar ? null : 4000);
                 vehicleData.paymentMethod = isPackageActive
                     ? (userInfo?.userData?.activePackage?.packageName || 'Gói hội viên')
                     : (userInfo ? 'Ví điện tử' : 'Tiền mặt / QR');
@@ -593,9 +676,11 @@ const recognizePlate2 = async (req, res) => {
                             mode: 'IN',
                             licensePlate,
                             uid,
+                            isCar,
+                            vehicleCategory: isCar ? 'car' : 'bike',
                             userInfo: 'Khách vãng lai',
                             timeIn: timeInNow,
-                            amount: 4000,
+                            amount: isCar ? null : 4000,
                             paymentMethod: 'Tiền mặt / QR',
                             // isSavingFaceSuccess: responseSaveFaceImage.success,
                             // deducted: responseDeduct.status === 200,
@@ -611,9 +696,12 @@ const recognizePlate2 = async (req, res) => {
                         mode: 'IN',
                         licensePlate,
                         uid,
+                        isCar,
+                        vehicleCategory: isCar ? 'car' : 'bike',
                         userInfo: dataVehicleAndPeople.userInfo,
                         timeIn: timeInNow,
-                        isSavingFaceSuccess: responseSaveFaceImage.success,
+                        isSavingFaceSuccess: isCar ? null : responseSaveFaceImage.success,
+                        faceSkipped: isCar,
                         deducted: responseDeduct.status === 200,
                         amount: isPackageActive ? 0 : 4000,
                         paymentMethod: vehicleData.paymentMethod,
@@ -989,5 +1077,7 @@ module.exports = {
     recognizePlate2,
     isValidPlateFormat,
     isActiveRedisAutoSession,
+    isCarVehicle,
+    calculateGuestCarFee,
     _resetAutomaticRequestCache,
 };
