@@ -1,30 +1,39 @@
 const fs = require('fs');
-const { RekognitionClient, CreateCollectionCommand, IndexFacesCommand, SearchFacesByImageCommand, DeleteFacesCommand } = require('@aws-sdk/client-rekognition');
-const { log } = require('console');
+const { RekognitionClient, CreateCollectionCommand } = require('@aws-sdk/client-rekognition');
+const { indexMultiFaces, verifyExitMultiFaces } = require('../multiFaceEngine');
 
+const DEFAULT_SCAN_REGION = process.env.REKOGNITION_REGION || process.env.AWS_REGION || process.env.BUCKET_REGION || 'ap-southeast-2';
+const rekognitionCredentials = {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID || process.env.ACCESS_KEY,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || process.env.SECRET_KEY,
+};
 const rekognitionClient = new RekognitionClient({
-    region: process.env.AWS_REGION || process.env.BUCKET_REGION || 'ap-southeast-2',
-    credentials: {
-        accessKeyId: process.env.AWS_ACCESS_KEY_ID || process.env.ACCESS_KEY,
-        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || process.env.SECRET_KEY
-    }
+    region: DEFAULT_SCAN_REGION,
+    credentials: rekognitionCredentials,
 });
+const clientsByRegion = new Map([[DEFAULT_SCAN_REGION, rekognitionClient]]);
+
+const getRekognitionClient = (region) => {
+    const targetRegion = region || DEFAULT_SCAN_REGION;
+    if (!clientsByRegion.has(targetRegion)) {
+        clientsByRegion.set(targetRegion, new RekognitionClient({
+            region: targetRegion,
+            credentials: rekognitionCredentials,
+        }));
+    }
+    return clientsByRegion.get(targetRegion);
+};
+
 const COLLECTION_ID = 'face-recognition-collection';
 
-/**
- * Tạo collection nếu chưa tồn tại
- */
-async function createCollectionIfNotExists() {
+async function createCollectionIfNotExists(collectionId = COLLECTION_ID, region = DEFAULT_SCAN_REGION) {
     try {
-        const command = new CreateCollectionCommand({
-            CollectionId: COLLECTION_ID
-        });
-        await rekognitionClient.send(command);
-        console.log(`Collection ${COLLECTION_ID} đã được tạo thành công.`);
+        const client = getRekognitionClient(region);
+        await client.send(new CreateCollectionCommand({ CollectionId: collectionId }));
+        console.log(`Collection ${collectionId} đã được tạo thành công (${region}).`);
     } catch (error) {
-        // Nếu collection đã tồn tại, bỏ qua lỗi
         if (error.name === 'ResourceAlreadyExistsException') {
-            console.log(`Collection ${COLLECTION_ID} đã tồn tại.`);
+            console.log(`Collection ${collectionId} đã tồn tại.`);
         } else {
             console.log('⚠️ [AWS Rekognition] Chưa cấu hình AWS Credentials / Bỏ qua train khuôn mặt:', error.message);
             throw error;
@@ -32,153 +41,73 @@ async function createCollectionIfNotExists() {
     }
 }
 
-/**
- * Đọc dữ liệu ảnh từ đường dẫn local
- * @param {string} imagePath - Đường dẫn tới file ảnh
- * @returns {Buffer} - Dữ liệu ảnh dạng Buffer
- */
 function readImageFile(imagePath) {
-    try {
-        return fs.readFileSync(imagePath);
-    } catch (error) {
-        console.error(`Lỗi khi đọc file ảnh ${imagePath}:`, error);
-        throw error;
-    }
+    return fs.readFileSync(imagePath);
 }
 
-/**
- * Hàm 1: Train khuôn mặt từ ảnh local
- * Thêm khuôn mặt từ ảnh vào collection
- * @param {string} imagePath - Đường dẫn tới file ảnh local
- * @returns {Object} - Thông tin khuôn mặt đã thêm
- */
-async function trainFaceFromLocalImage(imagePath) {
+async function trainFaceFromLocalImage(imagePath, collectionId = COLLECTION_ID, region = DEFAULT_SCAN_REGION) {
     try {
-        // Tạo collection nếu chưa tồn tại
-        await createCollectionIfNotExists();
-        console.log('trainFaceFromLocalImage with path: ', imagePath);
-
-        // Đọc ảnh từ đường dẫn local
-        const imageBuffer = readImageFile(imagePath);
-
-        // Thêm khuôn mặt vào collection, luong rfid
-        const indexCommand = new IndexFacesCommand({
-            CollectionId: COLLECTION_ID,
-            Image: {
-                Bytes: imageBuffer
-            },
-            DetectionAttributes: ['ALL'],
-            MaxFaces: 1, // Chỉ train 1 khuôn mặt từ ảnh
-            ExternalImageId: `face_${Date.now()}` // ID duy nhất cho khuôn mặt
+        const client = getRekognitionClient(region);
+        console.log(`trainFaceFromLocalImage (multi-face) path: ${imagePath} | collection: ${collectionId} (${region})`);
+        return await indexMultiFaces({
+            client,
+            imagePath,
+            collectionId,
+            region,
+            maxFaces: 3,
         });
-
-        const indexResult = await rekognitionClient.send(indexCommand);
-
-        if (indexResult.FaceRecords && indexResult.FaceRecords.length > 0) {
-            console.log('Đã thêm khuôn mặt vào collection:', indexResult.FaceRecords[0].Face.FaceId);
-            return {
-                EC: 1,
-                success: true,
-                faceId: indexResult.FaceRecords[0].Face.FaceId,
-                faceDetails: indexResult.FaceRecords[0].FaceDetail
-            };
-        } else {
-            console.log('Không tìm thấy khuôn mặt trong ảnh');
-            return {
-                EM: 0,
-                success: false,
-                message: 'Không tìm thấy khuôn mặt trong ảnh'
-            };
-        }
     } catch (error) {
         console.log('⚠️ Bỏ qua train khuôn mặt AWS:', error.message);
         return {
             EC: -1,
             success: false,
-            message: error.message
+            message: error.message,
         };
     }
 }
 
-/**
- * Hàm 2: So sánh ảnh mới với dataset và loại bỏ nếu trùng khớp
- * @param {string} newImagePath - Đường dẫn tới file ảnh mới cần kiểm tra
- * @param {number} similarityThreshold - Ngưỡng tương đồng (0-100)
- * @returns {Object} - Kết quả so sánh và thông tin nếu có khuôn mặt bị loại bỏ
- */
-async function compareAndRemoveSimilarFace(newImagePath, similarityThreshold = 95) {
+async function verifyExitFaces({
+    imagePath,
+    similarityThreshold = 95,
+    collectionId = COLLECTION_ID,
+    region = DEFAULT_SCAN_REGION,
+    primaryFaceId = null,
+    secondaryFaceIds = [],
+    autoCleanupOnMatch = false,
+}) {
     try {
-        // Đọc ảnh từ đường dẫn local
-        const imageBuffer = readImageFile(newImagePath);
-        console.log('readImageFile with path in compareAndRemoveSimilarFace: ', newImagePath);
-
-        // Tìm kiếm khuôn mặt trong collection
-        const searchCommand = new SearchFacesByImageCommand({
-            CollectionId: COLLECTION_ID,
-            Image: {
-                Bytes: imageBuffer
-            },
-            MaxFaces: 1,
-            FaceMatchThreshold: similarityThreshold
+        const client = getRekognitionClient(region);
+        console.log(`🔍 Scan kiểm tra khuôn mặt lúc ra: ${imagePath} | collection: ${collectionId} (${region})`);
+        return await verifyExitMultiFaces({
+            client,
+            imagePath,
+            similarityThreshold,
+            collectionId,
+            region,
+            primaryFaceId,
+            secondaryFaceIds,
+            autoCleanupOnMatch,
         });
-
-        const searchResult = await rekognitionClient.send(searchCommand);
-
-        // Kiểm tra kết quả tìm kiếm
-        if (searchResult.FaceMatches && searchResult.FaceMatches.length > 0) {
-            const bestMatch = searchResult.FaceMatches[0];
-            const matchedFaceId = bestMatch.Face.FaceId;
-            const similarity = bestMatch.Similarity;
-
-            console.log(`Tìm thấy khuôn mặt tương đồng với độ tương đồng ${similarity}%`);
-
-            // Nếu độ tương đồng vượt ngưỡng, loại bỏ khuôn mặt khỏi collection
-            if (similarity >= similarityThreshold) {
-                // Xóa khuôn mặt khỏi collection
-                const deleteCommand = new DeleteFacesCommand({
-                    CollectionId: COLLECTION_ID,
-                    FaceIds: [matchedFaceId]
-                });
-
-                await rekognitionClient.send(deleteCommand);
-                console.log(`Đã xóa khuôn mặt ${matchedFaceId} khỏi collection`);
-
-                return {
-                    EC: 1,
-                    message: `Nhận diện gương mặt trùng khớp: ${similarity}%`,
-                    DT: {
-                        success: true,
-                        matchFound: true,
-                        faceRemoved: true,
-                        similarity: similarity,
-                        removedFaceId: matchedFaceId
-                    }
-                };
-            }
-
+    } catch (error) {
+        const errorName = error?.name || '';
+        const isCredentialError = /Credentials|UnrecognizedClient|InvalidSignature|ExpiredToken/i.test(errorName + ' ' + error?.message);
+        if (collectionId !== COLLECTION_ID && !isCredentialError) {
+            const message = errorName === 'InvalidParameterException'
+                ? 'Không phát hiện khuôn mặt trong ảnh lúc ra'
+                : errorName === 'ResourceNotFoundException'
+                    ? `Không tìm thấy dữ liệu khuôn mặt lúc vào (${collectionId})`
+                    : `Lỗi xác thực khuôn mặt (${error.message})`;
+            console.error('❌ [AWS Rekognition Scan] Lỗi so sánh khuôn mặt khi xe RA:', errorName, error.message);
             return {
-                EC: 0,
-                message: `Nhận diện gương mặt không hoàn toàn trùng khớp: ${similarity}%`,
+                EC: -1,
+                message,
                 DT: {
-                    success: true,
-                    matchFound: true,
+                    success: false,
+                    matchFound: false,
                     faceRemoved: false,
-                    similarity: similarity,
-                    matchedFaceId: matchedFaceId
-                }
-            };
-        } else {
-            console.log('Không tìm thấy khuôn mặt tương đồng trong collection');
-            return {
-                EC: 0,
-                message: 'Không tìm thấy khuôn mặt tương đồng',
-                DT: {
-                    success: true,
-                    matchFound: false
-                }
+                },
             };
         }
-    } catch (error) {
         console.log('⚠️ [AWS Rekognition] Chưa cấu hình AWS Credentials / Bỏ qua so sánh khuôn mặt khi xe RA:', error.message);
         return {
             EC: 1,
@@ -186,13 +115,33 @@ async function compareAndRemoveSimilarFace(newImagePath, similarityThreshold = 9
             DT: {
                 success: true,
                 matchFound: true,
-                faceRemoved: false
-            }
+                faceRemoved: false,
+            },
         };
     }
 }
 
+async function compareAndRemoveSimilarFace(
+    newImagePath,
+    similarityThreshold = 95,
+    collectionId = COLLECTION_ID,
+    region = DEFAULT_SCAN_REGION,
+    options = {}
+) {
+    return verifyExitFaces({
+        imagePath: newImagePath,
+        similarityThreshold,
+        collectionId,
+        region,
+        primaryFaceId: options.primaryFaceId || null,
+        secondaryFaceIds: options.secondaryFaceIds || [],
+        autoCleanupOnMatch: options.autoCleanupOnMatch !== undefined ? options.autoCleanupOnMatch : true,
+    });
+}
+
 module.exports = {
     trainFaceFromLocalImage,
-    compareAndRemoveSimilarFace
+    verifyExitFaces,
+    compareAndRemoveSimilarFace,
+    DEFAULT_SCAN_REGION,
 };
