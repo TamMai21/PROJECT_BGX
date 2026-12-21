@@ -64,3 +64,29 @@ export const recognizePlateAutomatic = async (data) => {
     };
   }
 };
+
+export const confirmAutoExit = async ({ confirmToken, approve = true }) => {
+  try {
+    return await axiosAuto.post('/auto/confirm-exit', { confirmToken, approve });
+  } catch (error) {
+    console.error('Lỗi tại confirmAutoExit:', error);
+    return error?.response?.data || {
+      EC: -1,
+      EM: error?.message || 'Xác nhận xe ra thất bại',
+      DT: null
+    };
+  }
+};
+
+export const confirmScanExit = async ({ confirmToken, approve = true }) => {
+  try {
+    return await axios.post('/rfid/confirm-exit', { confirmToken, approve });
+  } catch (error) {
+    console.error('Lỗi tại confirmScanExit:', error);
+    return error?.response?.data || {
+      EC: -1,
+      EM: error?.message || 'Xác nhận xe ra (RFID) thất bại',
+      DT: null
+    };
+  }
+};

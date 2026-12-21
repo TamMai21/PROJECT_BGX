@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { Camera, Square, Wifi, WifiOff, Zap, CheckCircle, Car, X, Video, Monitor, Webcam, Eye, Trash2, HelpCircle } from 'lucide-react'
 import { useSelector } from 'react-redux';
 import { base64ToBlob } from '../../util/convertImgFile';
-import { recognizePlateAutomatic } from '../../services/api';
+import { recognizePlateAutomatic, confirmAutoExit } from '../../services/api';
 import { haandleGetParkingLotInfo } from '../../services/employeeServices';
 import { toast } from 'react-toastify';
 import { announceVehicleStatus, playGateAlert } from '../../util/vehicleAudio';
@@ -228,10 +228,13 @@ export default function SmartGateSystem({
     const [selectedHistoryEvent, setSelectedHistoryEvent] = useState(null);
     const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
     const [showFeeTooltip, setShowFeeTooltip] = useState(false);
+    const [pendingConfirmExit, setPendingConfirmExit] = useState(null);
+    const [isConfirmingExit, setIsConfirmingExit] = useState(false);
 
     const [isDetectingPlate, setIsDetectingPlate] = useState(false);
     const [isProcessingEvent, setIsProcessingEvent] = useState(false);
     const isProcessingRef = useRef(false);
+    const pendingConfirmRef = useRef(false);
     const lastProcessedPlateRef = useRef({ plate: '', time: 0 });
     const [lastPlateResult, setLastPlateResult] = useState(null);
 
@@ -420,8 +423,8 @@ export default function SmartGateSystem({
 
     // SỬA
     const runCatchEvent = useCallback(async (eventData) => {
-        if (isProcessingRef.current) {
-            console.log('runCatchEvent đang bận xử lý, bỏ qua trigger arrival');
+        if (isProcessingRef.current || pendingConfirmRef.current) {
+            console.log('runCatchEvent đang bận xử lý hoặc chờ xác nhận, bỏ qua trigger arrival');
             return;
         }
         isProcessingRef.current = true;
@@ -596,6 +599,32 @@ export default function SmartGateSystem({
 
                 const isOut = responseData?.mode === 'OUT';
                 const isCarEvent = Boolean(responseData?.isCar) || /ô\s*tô|car/i.test(vehicleTypes);
+
+                // Cảnh báo VÀNG + Popup xác nhận khi mặt người lái lúc ra khác lúc vào (ví dụ đi 2 người lúc vào, đổi lái lúc ra)
+                if (+response.EC === 4 || (responseData?.requireManualConfirm && responseData?.faceWarning)) {
+                    pendingConfirmRef.current = true;
+                    setCatchEventHistory(prev => prev.map(item =>
+                        item.id === eventInfo.id ? { ...item, status: 'Chờ xác nhận (Lệch mặt người lái)', isSuccess: null } : item
+                    ));
+                    setLatestCatchEvent(prev => prev?.id === eventInfo.id ? { ...prev, status: 'Chờ xác nhận (Lệch mặt người lái)', isSuccess: null } : prev);
+                    setPendingConfirmExit({
+                        eventId: eventInfo.id,
+                        confirmToken: responseData.confirmToken,
+                        plate: resolvedPlate,
+                        message: responseMsg,
+                        matchType: responseData.matchType,
+                        similarity: responseData.similarity,
+                        customerType: eventUser ? (packageActive ? 'Hội viên' : 'Có tài khoản') : 'Khách vãng lai',
+                        user: eventUser,
+                        fee: responseData?.totalFee ?? responseData?.parkingFee ?? null,
+                        isCar: isCarEvent,
+                        imageFront,
+                        imageBack: imageBackData,
+                    });
+                    toast.warning(`⚠️ ${resolvedPlate} - ${responseMsg}`, { toastId: 'gate-event' });
+                    if (config.enableSound) playGateAlert('warning');
+                    return;
+                }
 
                 // Toast XANH (Hội viên / Hợp lệ) -> Phát success.mp3
                 if (+response.EC === 1) {
@@ -1585,6 +1614,141 @@ export default function SmartGateSystem({
                                     className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium"
                                 >
                                     Xóa tất cả
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {pendingConfirmExit && (
+                    <div
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+                            zIndex: 1060,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            padding: '1rem'
+                        }}
+                    >
+                        <div
+                            className="bg-white rounded-xl w-full p-6 shadow-2xl border-2 border-yellow-400"
+                            style={{ maxWidth: '720px' }}
+                        >
+                            <div className="flex items-center justify-between mb-3 pb-2 border-b border-yellow-200">
+                                <h3 className="text-xl font-bold text-yellow-700 mb-0">
+                                    ⚠️ Cảnh báo khuôn mặt người điều khiển - {pendingConfirmExit.plate}
+                                </h3>
+                            </div>
+
+                            <div className="p-3 mb-4 rounded-lg bg-yellow-50 border border-yellow-300 text-sm text-yellow-900">
+                                <div className="font-semibold mb-1">{pendingConfirmExit.message}</div>
+                                <div>
+                                    <strong>Khách hàng:</strong> {pendingConfirmExit.customerType}
+                                    {pendingConfirmExit.user?.name ? ` (${pendingConfirmExit.user.name})` : ''}
+                                    {pendingConfirmExit.fee != null ? ` | Phí: ${Number(pendingConfirmExit.fee).toLocaleString('vi-VN')} VNĐ` : ''}
+                                </div>
+                            </div>
+
+                            <div className="grid md:grid-cols-2 gap-4 mb-4">
+                                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                                    <div className="text-xs font-semibold text-slate-600 mb-1">Ảnh biển số</div>
+                                    <div className="aspect-video bg-slate-900 rounded overflow-hidden flex items-center justify-center">
+                                        {pendingConfirmExit.imageFront ? (
+                                            <img src={pendingConfirmExit.imageFront} alt="Biển số" className="h-full w-full object-contain" />
+                                        ) : <span className="text-xs text-slate-400">Không có ảnh</span>}
+                                    </div>
+                                </div>
+                                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
+                                    <div className="text-xs font-semibold text-slate-600 mb-1">Ảnh camera khuôn mặt</div>
+                                    <div className="aspect-video bg-slate-900 rounded overflow-hidden flex items-center justify-center">
+                                        {pendingConfirmExit.imageBack ? (
+                                            <img src={pendingConfirmExit.imageBack} alt="Khuôn mặt" className="h-full w-full object-contain" />
+                                        ) : <span className="text-xs text-slate-400">Không có ảnh</span>}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end gap-3">
+                                <button
+                                    type="button"
+                                    disabled={isConfirmingExit}
+                                    onClick={async () => {
+                                        setIsConfirmingExit(true);
+                                        try {
+                                            const res = await confirmAutoExit({ confirmToken: pendingConfirmExit.confirmToken, approve: false });
+                                            const msg = res?.EM || 'Đã chặn lượt xe ra.';
+                                            setCatchEventHistory(prev => prev.map(item =>
+                                                item.id === pendingConfirmExit.eventId
+                                                    ? { ...item, status: `Bị chặn: ${msg}`, isSuccess: false }
+                                                    : item
+                                            ));
+                                            setLatestCatchEvent(prev => prev?.id === pendingConfirmExit.eventId
+                                                ? { ...prev, status: `Bị chặn: ${msg}`, isSuccess: false }
+                                                : prev);
+                                            toast.error(`❌ ${pendingConfirmExit.plate} - ${msg}`, { toastId: 'gate-event' });
+                                            if (config.enableSound) playGateAlert('error');
+                                        } finally {
+                                            setIsConfirmingExit(false);
+                                            pendingConfirmRef.current = false;
+                                            setPendingConfirmExit(null);
+                                        }
+                                    }}
+                                    className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-semibold"
+                                >
+                                    ❌ Chặn không cho ra
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isConfirmingExit}
+                                    onClick={async () => {
+                                        setIsConfirmingExit(true);
+                                        try {
+                                            const res = await confirmAutoExit({ confirmToken: pendingConfirmExit.confirmToken, approve: true });
+                                            const dt = res?.DT || {};
+                                            const ok = [1, 2].includes(+res?.EC);
+                                            const newestStationData = await refreshStationaryData();
+                                            setCatchEventHistory(prev => prev.map(item =>
+                                                item.id === pendingConfirmExit.eventId
+                                                    ? {
+                                                        ...item,
+                                                        status: ok ? 'Thành công (Bảo vệ xác nhận)' : `Bị chặn: ${res?.EM || 'Thất bại'}`,
+                                                        isSuccess: ok,
+                                                        timeOut: dt.timeOut || new Date().toISOString(),
+                                                        fee: dt.amount ?? dt.totalFee ?? dt.parkingFee ?? item.fee,
+                                                        station: newestStationData,
+                                                    }
+                                                    : item
+                                            ));
+                                            setLatestCatchEvent(prev => prev?.id === pendingConfirmExit.eventId
+                                                ? {
+                                                    ...prev,
+                                                    status: ok ? 'Thành công (Bảo vệ xác nhận)' : `Bị chặn: ${res?.EM || 'Thất bại'}`,
+                                                    isSuccess: ok,
+                                                    timeOut: dt.timeOut || new Date().toISOString(),
+                                                    fee: dt.amount ?? dt.totalFee ?? dt.parkingFee ?? prev.fee,
+                                                    station: newestStationData,
+                                                }
+                                                : prev);
+                                            if (ok) {
+                                                lastProcessedPlateRef.current = { plate: pendingConfirmExit.plate, time: Date.now() };
+                                                toast.success(`✅ ${pendingConfirmExit.plate} - Đã xác nhận cho xe ra!`, { toastId: 'gate-event' });
+                                                if (config.enableSound) playGateAlert('success');
+                                            } else {
+                                                toast.error(`❌ ${pendingConfirmExit.plate} - ${res?.EM || 'Thất bại'}`, { toastId: 'gate-event' });
+                                                if (config.enableSound) playGateAlert('error');
+                                            }
+                                        } finally {
+                                            setIsConfirmingExit(false);
+                                            pendingConfirmRef.current = false;
+                                            setPendingConfirmExit(null);
+                                        }
+                                    }}
+                                    className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold"
+                                >
+                                    {isConfirmingExit ? 'Đang xử lý...' : '✅ Xác nhận cho xe ra'}
                                 </button>
                             </div>
                         </div>

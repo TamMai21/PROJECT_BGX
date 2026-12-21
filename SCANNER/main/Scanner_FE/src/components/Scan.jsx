@@ -5,6 +5,7 @@ import {
   handleCheckInfoWhenOut,
   handleSaveInfoWhenIn,
   recognizePlate,
+  confirmScanExit,
 } from "../services/api";
 
 import { useSelector } from "react-redux";
@@ -63,6 +64,8 @@ const Scan = () => {
   const [liveTimeStr, setLiveTimeStr] = useState(new Date().toLocaleTimeString('vi-VN'));
   const [isCarMode, setIsCarMode] = useState(false); // Nút switch Cổng Ô tô (bỏ qua quét mặt)
   const [isCameraActive, setIsCameraActive] = useState(false); // Trạng thái bật/tắt camera
+  const [faceWarningConfirm, setFaceWarningConfirm] = useState(null);
+  const [isConfirmingFaceExit, setIsConfirmingFaceExit] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -408,6 +411,25 @@ const Scan = () => {
         toast.success(`Xe vào thành công! Biển số: ${pStr}`);
         announceVehicleStatus("Xe vào thành công.");
 
+      } else if (cardData?.mode === "OUT" && (+response?.EC === 4 || response?.DT?.faceWarning)) {
+        setUserDetached(response?.DT);
+        const pStr = response?.DT?.detachedPlate || response?.DT?.existedPlate || "Chưa xác định";
+        setScanStatusAlert({
+          type: 'warning',
+          title: '🟡 CẢNH BÁO KHUÔN MẶT NGƯỜI ĐIỀU KHIỂN',
+          message: response?.EM || 'Người điều khiển lúc ra khác với lúc vào. Vui lòng xác nhận cho xe ra!',
+          plate: pStr
+        });
+        setFaceWarningConfirm({
+          confirmToken: response?.DT?.confirmToken,
+          plate: pStr,
+          message: response?.EM || 'Người điều khiển lúc ra khác với lúc vào. Vui lòng xác nhận cho xe ra!',
+          userInfo: response?.DT?.userInfo || response?.DT?.dataUser?.userInfo || null,
+        });
+        toast.warning(`⚠️ ${pStr} - ${response?.EM || 'Cảnh báo lệch khuôn mặt người lái!'}`);
+        announceVehicleStatus("Cảnh báo khuôn mặt người điều khiển. Vui lòng xác nhận.");
+        return;
+
       } else if (cardData?.mode === "OUT" && +response?.EC === 1) {
         setUserDetached(response?.DT);
         setCapacityChange(!capacityChange);
@@ -663,6 +685,24 @@ const Scan = () => {
             }, 2500);
           }
         }
+      } else if (+response?.EC === 4 || response?.DT?.faceWarning) {
+        setUserDetached(response?.DT);
+        const pStr = response?.DT?.detachedPlate || response?.DT?.existedPlate || cleanPlate;
+        setScanStatusAlert({
+          type: 'warning',
+          title: '🟡 CẢNH BÁO KHUÔN MẶT NGƯỜI ĐIỀU KHIỂN',
+          message: response?.EM || 'Người điều khiển lúc ra khác với lúc vào. Vui lòng xác nhận cho xe ra!',
+          plate: pStr
+        });
+        setFaceWarningConfirm({
+          confirmToken: response?.DT?.confirmToken,
+          plate: pStr,
+          message: response?.EM || 'Người điều khiển lúc ra khác với lúc vào. Vui lòng xác nhận cho xe ra!',
+          userInfo: response?.DT?.userInfo || response?.DT?.dataUser?.userInfo || null,
+        });
+        toast.warning(`⚠️ ${pStr} - ${response?.EM || 'Cảnh báo lệch khuôn mặt người lái!'}`);
+        announceVehicleStatus("Cảnh báo khuôn mặt người điều khiển. Vui lòng xác nhận.");
+        return;
       } else {
         setScanStatusAlert({
           type: 'danger',
@@ -1479,6 +1519,90 @@ const Scan = () => {
           </div>
         </div>
       </div>
+
+      {faceWarningConfirm && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            zIndex: 1060,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+        >
+          <div className="bg-white rounded-4 p-4 shadow-lg border border-warning border-3 w-100" style={{ maxWidth: '520px' }}>
+            <h5 className="fw-bold text-warning-emphasis mb-2">
+              ⚠️ Cảnh báo khuôn mặt người điều khiển - {faceWarningConfirm.plate}
+            </h5>
+            <div className="alert alert-warning small mb-3">
+              <div className="fw-semibold mb-1">{faceWarningConfirm.message}</div>
+              {faceWarningConfirm.userInfo?.name && (
+                <div><strong>Chủ xe:</strong> {faceWarningConfirm.userInfo.name} ({faceWarningConfirm.userInfo.userCode})</div>
+              )}
+            </div>
+            <div className="d-flex justify-content-end gap-2">
+              <button
+                type="button"
+                className="btn btn-danger fw-semibold"
+                disabled={isConfirmingFaceExit}
+                onClick={async () => {
+                  setIsConfirmingFaceExit(true);
+                  try {
+                    const res = await confirmScanExit({ confirmToken: faceWarningConfirm.confirmToken, approve: false });
+                    toast.error(res?.EM || 'Đã chặn lượt xe ra.');
+                    setScanStatusAlert({
+                      type: 'danger',
+                      title: '🔴 ĐÃ CHẶN XE RA',
+                      message: res?.EM || 'Đã chặn lượt xe ra.',
+                      plate: faceWarningConfirm.plate,
+                    });
+                    setTimeout(() => resetScanState(), 2500);
+                  } finally {
+                    setIsConfirmingFaceExit(false);
+                    setFaceWarningConfirm(null);
+                  }
+                }}
+              >
+                ❌ Chặn không cho ra
+              </button>
+              <button
+                type="button"
+                className="btn btn-success fw-semibold"
+                disabled={isConfirmingFaceExit}
+                onClick={async () => {
+                  setIsConfirmingFaceExit(true);
+                  try {
+                    const res = await confirmScanExit({ confirmToken: faceWarningConfirm.confirmToken, approve: true });
+                    if (+res?.EC === 1) {
+                      setUserDetached(res?.DT);
+                      setCapacityChange(prev => !prev);
+                      toast.success(`✅ Đã xác nhận cho xe ${faceWarningConfirm.plate} RA thành công!`);
+                      announceVehicleStatus("Xe ra thành công.");
+                      setScanStatusAlert({
+                        type: 'success',
+                        title: '🟢 XE RA THÀNH CÔNG',
+                        message: `Đã xác nhận cho xe ${faceWarningConfirm.plate} ra khỏi bãi.`,
+                        plate: faceWarningConfirm.plate,
+                      });
+                      setTimeout(() => resetScanState(), 2500);
+                    } else {
+                      toast.error(res?.EM || 'Xác nhận thất bại');
+                    }
+                  } finally {
+                    setIsConfirmingFaceExit(false);
+                    setFaceWarningConfirm(null);
+                  }
+                }}
+              >
+                {isConfirmingFaceExit ? 'Đang xử lý...' : '✅ Xác nhận cho xe ra'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Chỗ đã xóa */}
     </div>

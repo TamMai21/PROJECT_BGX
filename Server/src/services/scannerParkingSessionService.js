@@ -9,8 +9,32 @@ const activeKey = (flow, stationCode, vehicleKey) => flow === "auto"
 const sessionKey = (flow, stationCode, sessionId) =>
   `bgx:station:${segment(stationCode)}:${flow}:session:${segment(sessionId)}`;
 
+const normalizeKeyValue = (value) =>
+  String(value || "").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+
+const isGuestUserCode = (code) => {
+  const upper = String(code || "").trim().toUpperCase();
+  return !upper || upper === "KHACH VANG LAI" || upper === "GUEST_KHACH_VANGLAI";
+};
+
+const isRegisteredSession = (record) => {
+  if (!record || typeof record !== "object") return false;
+  if (record.isGuest === true || record.isRegisteredUser === false) return false;
+  if (record.isRegisteredUser === true) return true;
+  const code = record.userCode || record.dataVehicleAndPeople?.userInfo?.userCode;
+  if (code && !isGuestUserCode(code)) return true;
+  const nestedCode = record.dataVehicleAndPeople?.userInfo?.userData?.userCode;
+  return Boolean(nestedCode && !isGuestUserCode(nestedCode));
+};
+
+const isActiveSessionRecord = (record) => Boolean(
+  record &&
+  !["COMPLETED", "PROCESSED"].includes(String(record.status || "").toUpperCase())
+);
+
 async function findActiveSession({ flow = "auto", stationCode, vehicleKey }) {
-  const normKey = segment(String(vehicleKey || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase());
+  const client = await redis.getParkingEvidenceRedis();
+  const normKey = segment(normalizeKeyValue(vehicleKey));
   const keys = flow === "auto"
     ? [
       activeKey(flow, stationCode, vehicleKey),
@@ -25,8 +49,23 @@ async function findActiveSession({ flow = "auto", stationCode, vehicleKey }) {
       `result:${normKey}`
     ];
   for (const key of keys) {
-    const value = await (await redis.getParkingEvidenceRedis()).get(key);
+    const value = await client.get(key);
     if (value) return { record: JSON.parse(value) };
+  }
+
+  // Cho phép người dùng đã có tài khoản đi vào bằng Auto và ra bằng Thẻ (hoặc ngược lại)
+  const otherFlow = flow === "auto" ? "scan" : "auto";
+  const crossKeys = [
+    activeKey(otherFlow, stationCode, vehicleKey),
+    ...(normKey && normKey !== segment(vehicleKey) ? [activeKey(otherFlow, stationCode, normKey)] : []),
+  ];
+  for (const key of crossKeys) {
+    const value = await client.get(key);
+    if (!value) continue;
+    const parsed = JSON.parse(value);
+    if (isActiveSessionRecord(parsed) && isRegisteredSession(parsed)) {
+      return { record: parsed };
+    }
   }
 
   // Luồng Auto xác định xe có đang trong bãi hoàn toàn dựa trên Redis activeKey (không fallback lịch sử cũ trong MongoDB).
@@ -101,18 +140,40 @@ async function findActiveSession({ flow = "auto", stationCode, vehicleKey }) {
 
 async function saveSession({ flow = "auto", stationCode, vehicleKey, session }) {
   const client = await redis.getParkingEvidenceRedis();
-  const serialized = JSON.stringify({ ...session, flow, stationCode });
+  const originFlow = session.originFlow || session.flow || flow;
+  const serialized = JSON.stringify({ ...session, originFlow, flow, stationCode });
   await client.set(sessionKey(flow, stationCode, session.sessionId), serialized, { EX: ttlSeconds });
 
   const isCompleted = ['COMPLETED', 'PROCESSED'].includes(String(session.status || '').toUpperCase());
-  const normKey = segment(String(vehicleKey || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase());
+  const normKey = segment(normalizeKeyValue(vehicleKey));
   if (isCompleted) {
-    // Khi xe đã ra (COMPLETED): Xóa toàn bộ activeKey trong Redis (giữ nguyên lịch sử trên MongoDB)
-    await client.del(activeKey(flow, stationCode, vehicleKey));
-    await client.del(activeKey(flow, stationCode, normKey));
-    if (flow === "auto") {
-      await client.del(`bgx:station:${segment(stationCode)}:vehicle:${segment(vehicleKey)}:active`);
-      await client.del(`${vehicleKey}-${stationCode}`);
+    // Khi xe đã ra (COMPLETED): Xóa toàn bộ activeKey ở cả flow hiện tại và flow gốc (nếu ra khác làn)
+    const keysToDelete = new Set([
+      activeKey(flow, stationCode, vehicleKey),
+      activeKey(flow, stationCode, normKey),
+      activeKey("auto", stationCode, vehicleKey),
+      activeKey("auto", stationCode, normKey),
+      activeKey("scan", stationCode, vehicleKey),
+      activeKey("scan", stationCode, normKey),
+      `bgx:station:${segment(stationCode)}:vehicle:${segment(vehicleKey)}:active`,
+      `${vehicleKey}-${stationCode}`,
+    ]);
+    const extraIdentifiers = [
+      session.licensePlate,
+      session.plate,
+      session.plateData,
+      session.uid,
+      session.data?.[0]?.plate,
+    ].filter(Boolean);
+    for (const idVal of extraIdentifiers) {
+      const normId = segment(normalizeKeyValue(idVal));
+      keysToDelete.add(activeKey("auto", stationCode, idVal));
+      keysToDelete.add(activeKey("auto", stationCode, normId));
+      keysToDelete.add(activeKey("scan", stationCode, idVal));
+      keysToDelete.add(activeKey("scan", stationCode, normId));
+    }
+    for (const key of keysToDelete) {
+      await client.del(key);
     }
   } else {
     // Khi xe đang gửi trong bãi (IN_PROGRESS): Lưu activeKey để đối soát khi xe RA

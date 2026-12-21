@@ -6,13 +6,132 @@ const crypto = require('crypto');
 const { uploadParkingImages } = require('../auto/services/parkingImageStorage');
 const { lookupParkingSession, saveParkingSession } = require('./scannerParkingSessionApi');
 const { getLatestRfidData } = require('../config/sockerConfig');
-const { trainFaceFromLocalImage, compareAndRemoveSimilarFace } = require('./executor/recognizeFaceServices');
+const { trainFaceFromLocalImage, verifyExitFaces, compareAndRemoveSimilarFace, DEFAULT_SCAN_REGION } = require('./executor/recognizeFaceServices');
+const { enqueueFaceCleanup } = require('./faceCleanupQueue');
 const { time } = require('console');
 const { type } = require('os');
 const normalizePlate = (str) => (str || '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
 const DETACH_SERVICE_URL = process.env.DETACH_SERVICE_URL || 'http://localhost:5000';
 const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || 'https://smartpark.cellvany.id.vn';
 const SCANNER_ORIGIN = process.env.SCANNER_ORIGIN || 'https://smartpark.cellvany.id.vn';
+const pendingScanExitConfirmations = new Map();
+const PENDING_SCAN_CONFIRM_TTL_MS = 5 * 60 * 1000;
+
+const cleanupExpiredScanConfirmations = () => {
+    const now = Date.now();
+    for (const [token, entry] of pendingScanExitConfirmations.entries()) {
+        if (now - entry.createdAt > PENDING_SCAN_CONFIRM_TTL_MS) {
+            pendingScanExitConfirmations.delete(token);
+        }
+    }
+};
+
+const runScanExitFaceCheck = async ({ imagePath, threshold, collectionId, region, parsedData }) => {
+    if (typeof verifyExitFaces === 'function') {
+        return verifyExitFaces({
+            imagePath,
+            similarityThreshold: threshold,
+            collectionId,
+            region,
+            primaryFaceId: parsedData?.primaryFaceId || null,
+            secondaryFaceIds: parsedData?.secondaryFaceIds || [],
+            autoCleanupOnMatch: false,
+        });
+    }
+    return compareAndRemoveSimilarFace(imagePath, threshold, collectionId, region);
+};
+
+async function finalizeScanExit({
+    parsedData,
+    existedPlate,
+    detachedPlate,
+    stationCode,
+    uid,
+    isCar,
+    frontFile,
+    backFile,
+    dataVehicleAndPeople,
+    userInfo,
+    headers,
+    faceMatchType = null,
+}) {
+    const completedSessionId = parsedData.sessionId || crypto.randomUUID();
+    let outEvidence = {};
+    try {
+        outEvidence = await uploadParkingImages({
+            files: {
+                imageFront: frontFile,
+                imageBack: backFile,
+            },
+            stationCode,
+            licensePlate: existedPlate,
+            sessionId: completedSessionId,
+            direction: 'out',
+            flow: 'scan',
+        });
+    } catch (uploadErr) {
+        console.error('⚠️ Không tải được ảnh lên AWS S3 (mode OUT):', uploadErr.message);
+    }
+
+    Object.assign(parsedData, {
+        outFrontImagePath: outEvidence?.frontImagePath || null,
+        outBackImagePath: outEvidence?.backImagePath || null,
+        sessionId: completedSessionId,
+        status: 'COMPLETED',
+        processedAt: new Date().toISOString(),
+    });
+    dataVehicleAndPeople.ref = completedSessionId;
+
+    await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: parsedData });
+    if (parsedData.uid && parsedData.uid !== uid) {
+        try {
+            await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: parsedData.uid, session: parsedData });
+        } catch (eUidSave) {
+            console.log('Xóa active session theo UID cũ:', eUidSave.message);
+        }
+    }
+    if (detachedPlate) {
+        try {
+            await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: detachedPlate, session: parsedData });
+        } catch (ePlateSave) {
+            console.log('Xóa active session theo biển số:', ePlateSave.message);
+        }
+    }
+
+    // Đảm bảo xóa sạch toàn bộ mặt & collection qua hàng đợi bền vững (Cách 2)
+    if (!isCar && parsedData?.collectionId) {
+        const faceIdsToDelete = Array.isArray(parsedData.allFaceIds) && parsedData.allFaceIds.length > 0
+            ? parsedData.allFaceIds
+            : [parsedData.primaryFaceId, ...(parsedData.secondaryFaceIds || [])].filter(Boolean);
+        enqueueFaceCleanup({
+            collectionId: parsedData.collectionId,
+            region: parsedData.collectionRegion || DEFAULT_SCAN_REGION,
+            faceIds: faceIdsToDelete,
+        });
+    }
+
+    try {
+        await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
+            userData: dataVehicleAndPeople,
+        }, { headers });
+    } catch (err) {
+        console.log(`Chưa lưu lịch sử xe ra (${MAIN_SERVER_URL}):`, err.message);
+    }
+
+    return {
+        EM: "Cho phép xe ra!",
+        EC: 1,
+        DT: {
+            existedPlate,
+            detachedPlate,
+            ref: completedSessionId,
+            sessionId: completedSessionId,
+            matchType: faceMatchType,
+            dataUser: dataVehicleAndPeople,
+            userInfo,
+        },
+    };
+}
 
 const recognizePlateDetachYolo = async (backImagePath) => {
     if (!backImagePath || !fs.existsSync(backImagePath)) return null;
@@ -132,7 +251,8 @@ const recognizePlate = async (req, res) => {
             allResults: dataDetached
         }, null, 2));
 
-        // userInfo
+        // userInfo từ thẻ RFID (cardOwnerUserInfo)
+        let cardOwnerUserInfo = null;
         let userInfo = null;
         try {
             const resUser = await axios.post(`${MAIN_SERVER_URL}/api/user/infomation`, {
@@ -145,14 +265,15 @@ const recognizePlate = async (req, res) => {
                                 Cookie: req.headers.cookie || ''
                 }
             });
-            userInfo = resUser?.data?.DT;
+            cardOwnerUserInfo = resUser?.data?.DT || null;
+            userInfo = cardOwnerUserInfo;
             console.log(`✅ [THÔNG TIN NGƯỜI DÙNG TỪ ${MAIN_SERVER_URL}]:`, JSON.stringify(userInfo, null, 2));
         } catch (err) {
             console.log(`Chưa lấy được thông tin người dùng từ ${MAIN_SERVER_URL}:`, err.message);
         }
 
-        // Nếu thẻ không có thông tin user hoặc là nhập biển số: Tra cứu thêm theo biển số xe
-        if ((!userInfo || manualPlate) && dataDetached?.[0]?.plate) {
+        // Chỉ tra cứu chủ xe theo biển số khi KHÔNG có tài khoản gắn trên thẻ và đang ở chế độ nhập thủ công (hoặc chế độ RA hỗ trợ)
+        if (!cardOwnerUserInfo && (manualPlate || mode === 'OUT') && dataDetached?.[0]?.plate) {
             try {
                 const resPlate = await axios.post(`${MAIN_SERVER_URL}/api/user/findByLicensePlate`, {
                     licensePlate: dataDetached[0].plate
@@ -304,60 +425,14 @@ const recognizePlate = async (req, res) => {
         if (data?.mode === "IN") {          // VÀO
             if (!existingResult) {   // xe VÀO Nếu chưa tồn tại mới lưu ( xe VÀO )
                 const sessionId = crypto.randomUUID();
-                let inEvidence = {};
-                try {
-                    inEvidence = await uploadParkingImages({
-                        files: {
-                            imageFront: req.files?.imageFront?.[0],
-                            imageBack: req.files?.imageBack?.[0],
-                        },
-                        stationCode,
-                        licensePlate: dataDetached[0]?.plate || uid,
-                        sessionId,
-                        direction: 'in',
-                        flow: 'scan',
-                    });
-                } catch (uploadErr) {
-                    console.error('⚠️ Không tải được ảnh lên AWS S3 (mode IN):', uploadErr.message);
-                }
-                Object.assign(resultData, inEvidence, { sessionId, status: 'IN_PROGRESS' });
-                // Kiểm tra xem có phải xe ô tô không (từ AI hoặc từ nút Switch Cổng Ô tô trên UI)
-                const isCarSwitch = req.body.isCarMode === true || req.body.isCarMode === 'true';
-                const vehicleTypeStr = (dataDetached[0]?.vehicle?.type || '').toLowerCase();
-                const isCar = isCarSwitch || vehicleTypeStr.includes('car') || vehicleTypeStr.includes('ô tô') || vehicleTypeStr.includes('auto');
-
-                if (!isCar) {
-                    // đẩy ảnh để ghi nhớ khuôn mặt (Chỉ áp dụng cho Xe máy)
-                    try {
-                        if (data.frontImagePath) {
-                            responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath);
-                        }
-                    } catch (err) {
-                        console.log('Bỏ qua lưu khuôn mặt AWS:', err.message);
-                        responseSaveFaceImage = { success: false, EC: 1, message: err.message };
-                    }
-                } else {
-                    console.log('🚗 XE Ô TÔ: Bỏ qua train khuôn mặt AWS, chỉ lưu vết thẻ RFID + Biển số!');
-                }
-
-                // Lưu session lên Server trước để flow xe RA có thể tra cứu (theo thẻ UID và theo biển số).
-                await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: resultData });
-                if (dataDetached[0]?.plate) {
-                    try {
-                        await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: dataDetached[0].plate, session: resultData });
-                    } catch (ePlateSave) {
-                        console.log('Lưu session theo biển số:', ePlateSave.message);
-                    }
-                }
-
-                // KIỂM TRA BIỂN SỐ CÓ TRONG DB KHÔNG → Xác định KHÁCH VÃNG LAI hay NGƯỜI DÙNG ĐĂNG KÝ
-                let isRegisteredVehicle = Boolean(dataDetached[0]?.vehicleDetails);
                 const detectedPlateRaw = dataDetached[0]?.plate || '';
-                const rfidUserCode = userInfo?.userCode || '';
-                try {
-                    if (!isRegisteredVehicle && rfidUserCode) {
-                        // Gọi endpoint mới lấy xe theo userCode của người quẹt thẻ RFID
-                        const vehicleRes = await axios.get(`${MAIN_SERVER_URL}/api/user/vehicles-by-usercode?userCode=${encodeURIComponent(rfidUserCode)}`, {
+                const normalizedDetected = normalizePlate(detectedPlateRaw);
+
+                // KIỂM TRA CHẶT THẺ TÀI KHOẢN: Nếu thẻ gắn với tài khoản -> bắt buộc xe đi vào phải thuộc biển số đã đăng ký trên thẻ này
+                let isRegisteredVehicle = false;
+                if (cardOwnerUserInfo?.userCode) {
+                    try {
+                        const vehicleRes = await axios.get(`${MAIN_SERVER_URL}/api/user/vehicles-by-usercode?userCode=${encodeURIComponent(cardOwnerUserInfo.userCode)}`, {
                             headers: {
                                 Origin: SCANNER_ORIGIN,
                                 'Content-Type': 'application/json',
@@ -366,9 +441,7 @@ const recognizePlate = async (req, res) => {
                             }
                         });
                         const vehiclesData = vehicleRes?.data?.DT || [];
-                        const normalizedDetected = normalizePlate(detectedPlateRaw);
-
-                        let vehiclePlates = [];
+                        const vehiclePlates = [];
                         if (Array.isArray(vehiclesData)) {
                             vehiclesData.forEach(v => {
                                 if (v.licensePlate || v.plate) {
@@ -384,43 +457,122 @@ const recognizePlate = async (req, res) => {
                             });
                         }
 
-                        if (vehiclePlates.length > 0) {
-                            isRegisteredVehicle = isRegisteredVehicle || vehiclePlates.some(p => normalizePlate(p) === normalizedDetected);
-                        }
-
-                        console.log(`🔍 Xe của user ${rfidUserCode}: ${vehiclePlates.length} xe (${vehiclePlates.join(', ')}). Biển ${detectedPlateRaw} (${normalizedDetected}): ${isRegisteredVehicle ? 'THÀNH CÔNG → Xe đăng ký' : 'Không khớp → Khách vãng lai'}`);
-                    } else {
-                        console.log(`⚠️ Thẻ RFID không liên kết với tài khoản nào trên ${MAIN_SERVER_URL}`);
+                        isRegisteredVehicle = Boolean(
+                            normalizedDetected &&
+                            vehiclePlates.some(p => normalizePlate(p) === normalizedDetected)
+                        );
+                        console.log(`🔍 Xe của chủ thẻ ${cardOwnerUserInfo.userCode}: [${vehiclePlates.join(', ')}] vs biển quét ${detectedPlateRaw} -> ${isRegisteredVehicle ? 'HỢP LỆ ✅' : 'KHÔNG KHỚP ❌'}`);
+                    } catch (err) {
+                        console.log('⚠️ Lỗi kiểm tra danh sách xe của thẻ:', err.message);
+                        isRegisteredVehicle = false;
                     }
-                } catch (err) {
-                    console.log('Chưa kiểm tra được biển số trong DB:', err.message);
+
+                    if (!isRegisteredVehicle) {
+                        return res.status(200).json({
+                            EM: "Phương tiện chưa được đăng ký trên thẻ này",
+                            EC: -1,
+                            DT: {
+                                blocked: true,
+                                unregisteredForCard: true,
+                                uid,
+                                mode,
+                                detachedPlate: detectedPlateRaw,
+                                userCode: cardOwnerUserInfo.userCode,
+                                dataUser: dataVehicleAndPeople
+                            }
+                        });
+                    }
+                } else {
+                    isRegisteredVehicle = Boolean(isManual && dataDetached[0]?.vehicleDetails);
+                    console.log(`⚠️ Thẻ RFID ${uid} không liên kết với tài khoản nào -> Xử lý ${isRegisteredVehicle ? 'theo biển thủ công' : 'Khách vãng lai'}`);
                 }
 
-                // Nếu biển số đã tìm thấy trong DB (qua findByLicensePlate) hoặc xe khớp với user:
-                if (dataDetached[0]?.vehicleDetails || (userInfo && userInfo.userCode && (userInfo.role === 'Sinh viên' || userInfo.role === 'Giảng viên' || userInfo.role === 'Client'))) {
-                    isRegisteredVehicle = true;
+                let inEvidence = {};
+                try {
+                    inEvidence = await uploadParkingImages({
+                        files: {
+                            imageFront: req.files?.imageFront?.[0],
+                            imageBack: req.files?.imageBack?.[0],
+                        },
+                        stationCode,
+                        licensePlate: detectedPlateRaw || uid,
+                        sessionId,
+                        direction: 'in',
+                        flow: 'scan',
+                    });
+                } catch (uploadErr) {
+                    console.error('⚠️ Không tải được ảnh lên AWS S3 (mode IN):', uploadErr.message);
                 }
+
+                // Kiểm tra xem có phải xe ô tô không (từ AI hoặc từ nút Switch Cổng Ô tô trên UI)
+                const isCarSwitch = req.body.isCarMode === true || req.body.isCarMode === 'true';
+                const vehicleTypeStr = (dataDetached[0]?.vehicle?.type || '').toLowerCase();
+                const isCar = isCarSwitch || vehicleTypeStr.includes('car') || vehicleTypeStr.includes('ô tô') || vehicleTypeStr.includes('auto');
+
+                const today = new Date();
+                const dateStr = `${String(today.getDate()).padStart(2, '0')}-${String(today.getMonth() + 1).padStart(2, '0')}-${today.getFullYear()}`;
+                const collectionId = isCar
+                    ? null
+                    : `scan_${dateStr}_${uid}_${sessionId}`.replace(/[^a-zA-Z0-9_.-]/g, '_');
+                const collectionRegion = isCar ? null : DEFAULT_SCAN_REGION;
+
+                if (!isCar) {
+                    // đẩy ảnh để ghi nhớ khuôn mặt vào collection riêng của phiên (hỗ trợ ra chéo Auto <-> Scan)
+                    try {
+                        if (data.frontImagePath) {
+                            responseSaveFaceImage = await trainFaceFromLocalImage(data.frontImagePath, collectionId, collectionRegion);
+                        }
+                    } catch (err) {
+                        console.log('Bỏ qua lưu khuôn mặt AWS:', err.message);
+                        responseSaveFaceImage = { success: false, EC: 1, message: err.message };
+                    }
+                } else {
+                    console.log('🚗 XE Ô TÔ: Bỏ qua train khuôn mặt AWS, chỉ lưu vết thẻ RFID + Biển số!');
+                }
+
+                Object.assign(resultData, inEvidence, {
+                    sessionId,
+                    status: 'IN_PROGRESS',
+                    licensePlate: detectedPlateRaw,
+                    plate: detectedPlateRaw,
+                    timeIn: resultData.timestamp,
+                    userCode: isRegisteredVehicle ? (userInfo?.userCode || null) : "GUEST_KHACH_VANGLAI",
+                    isRegisteredUser: Boolean(isRegisteredVehicle),
+                    isGuest: !isRegisteredVehicle,
+                    isCar,
+                    vehicleCategory: isCar ? 'car' : 'bike',
+                    collectionId,
+                    collectionRegion,
+                    primaryFaceId: isCar ? null : (responseSaveFaceImage?.primaryFaceId || responseSaveFaceImage?.faceId || null),
+                    secondaryFaceIds: isCar ? [] : (responseSaveFaceImage?.secondaryFaceIds || []),
+                    allFaceIds: isCar ? [] : (responseSaveFaceImage?.allFaceIds || (responseSaveFaceImage?.faceId ? [responseSaveFaceImage.faceId] : [])),
+                    faceCount: isCar ? 0 : (responseSaveFaceImage?.faceCount || (responseSaveFaceImage?.faceId ? 1 : 0)),
+                });
 
                 if (!isRegisteredVehicle) {
-                    // KHÁCH VÃNG LAI: biển số không đăng ký dưới tài khoản này
-                    console.log(`👤 KHÁCH VÃNG LAI - Biển số ${detectedPlateRaw} không thuộc xe đăng ký của user ${rfidUserCode} ➔ KHÔNG TRỪ TIỀN VÍ!`);
-                    
-                    // Cập nhật session trên Server và bỏ thông tin user của khách vãng lai.
+                    // KHÁCH VÃNG LAI (thẻ chưa gắn tài khoản)
+                    console.log(`👤 KHÁCH VÃNG LAI (thẻ ${uid}) - Biển số ${detectedPlateRaw} ➔ Chờ thu tiền mặt / QR!`);
+
+                    dataVehicleAndPeople.timeIn = resultData.timestamp;
+                    dataVehicleAndPeople.type = 'IN';
+                    dataVehicleAndPeople.ref = sessionId;
                     const guestResultData = {
                         ...resultData,
                         isGuest: true,
+                        isRegisteredUser: false,
                         dataVehicleAndPeople: {
                             ...dataVehicleAndPeople,
                             userInfo: null
                         }
                     };
-                    dataVehicleAndPeople.timeIn = resultData.timestamp;
-                    dataVehicleAndPeople.type = 'IN';
-                    dataVehicleAndPeople.ref = sessionId;
-                    guestResultData.sessionId = sessionId;
-                    guestResultData.status = 'IN_PROGRESS';
-                    guestResultData.dataVehicleAndPeople = { ...dataVehicleAndPeople, userInfo: null };
                     await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: guestResultData });
+                    if (detectedPlateRaw) {
+                        try {
+                            await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: detectedPlateRaw, session: guestResultData });
+                        } catch (ePlateSave) {
+                            console.log('Lưu session khách theo biển số:', ePlateSave.message);
+                        }
+                    }
 
                     return res.status(200).json({
                         EM: "KHÁCH VÃNG LAI - Vui lòng thu tiền mặt / quét mã QR và BẤM NÚT CHO XE VÀO ở trạm!",
@@ -434,6 +586,16 @@ const recognizePlate = async (req, res) => {
                             dataUser: { ...dataVehicleAndPeople, userInfo: null }
                         }
                     });
+                }
+
+                // Lưu session lên Server để cả Scan và Auto có thể tra cứu khi RA (theo UID thẻ và theo biển số)
+                await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: resultData });
+                if (detectedPlateRaw) {
+                    try {
+                        await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: detectedPlateRaw, session: resultData });
+                    } catch (ePlateSave) {
+                        console.log('Lưu session theo biển số:', ePlateSave.message);
+                    }
                 }
 
                 // NGƯỜI DÙNG ĐĂNG KÝ → tiếp tục xử lý
@@ -558,38 +720,37 @@ const recognizePlate = async (req, res) => {
                     return res.status(200).json({ EM: 'Phiên xe này đã được xử lý ra trước đó.', EC: -1, DT: { ref: parsedData.sessionId } });
                 }
 
-                // Kiểm tra loại xe (từ AI hoặc từ nút Switch Cổng Ô tô trên UI)
+                // Kiểm tra loại xe (từ AI, từ session vào, hoặc từ nút Switch Cổng Ô tô trên UI)
                 const isCarSwitch = req.body.isCarMode === true || req.body.isCarMode === 'true';
                 const vehicleTypeStr = (dataDetached[0]?.vehicle?.type || '').toLowerCase();
-                const savedVehicleType = (parsedData?.dataVehicleAndPeople?.vehicleInfo?.[0]?.vehicle?.type || '').toLowerCase();
-                const isCar = isCarSwitch || vehicleTypeStr.includes('car') || vehicleTypeStr.includes('ô tô') || vehicleTypeStr.includes('auto') ||
+                const savedVehicleType = (parsedData?.dataVehicleAndPeople?.vehicleInfo?.[0]?.vehicle?.type || parsedData?.vehicleTypes || '').toLowerCase();
+                const isCar = isCarSwitch || Boolean(parsedData?.isCar) || parsedData?.vehicleCategory === 'car' ||
+                              vehicleTypeStr.includes('car') || vehicleTypeStr.includes('ô tô') || vehicleTypeStr.includes('auto') ||
                               savedVehicleType.includes('car') || savedVehicleType.includes('ô tô') || savedVehicleType.includes('auto');
 
-                if (!isCar) {
-                    // Đối với Xe máy: Bắt buộc so sánh khuôn mặt lúc RA
-                    try {
-                        responseRecognizeFace = await compareAndRemoveSimilarFace(data.frontImagePath);
-                    } catch (eFace) {
-                        console.log('Lỗi khi so khớp mặt AWS:', eFace.message);
-                        responseRecognizeFace = { EC: manualPlate ? 1 : -1, message: eFace.message };
-                    }
-                    if (+responseRecognizeFace.EC !== 1) {
-                        if (manualPlate) {
-                            console.log('⚠️ Nhập biển thủ công: Khuôn mặt không khớp nhưng cho phép nhân viên bảo vệ tiếp tục.');
-                        } else {
-                            return res.status(200).json({
-                                EM: responseRecognizeFace.message || "Khuôn mặt lúc ra không khớp với lúc vào!",
-                                EC: responseRecognizeFace.EC || -1,
-                                DT: {}
-                            });
-                        }
-                    }
-                    console.log('is responseRecognizeFace success: ', responseRecognizeFace);
-                } else {
-                    console.log('🚗 XE Ô TÔ: Bỏ qua kiểm tra khuôn mặt khi xe RA, xác nhận theo Thẻ RFID + Biển số xe!');
+                // Khách vãng lai vào từ Auto (không có tài khoản / thẻ) không thể ra bằng cổng thẻ tự động
+                const sessionUserCode = parsedData?.userCode || parsedData?.dataVehicleAndPeople?.userInfo?.userCode || '';
+                const isSessionGuest = Boolean(
+                    parsedData?.isGuest ||
+                    ['KHACH VANG LAI', 'GUEST_KHACH_VANGLAI'].includes(String(sessionUserCode).toUpperCase())
+                );
+                if (!isManual && (parsedData?.flow === 'auto' || parsedData?.originFlow === 'auto') && isSessionGuest) {
+                    return res.status(200).json({
+                        EM: "Khách vãng lai vào bằng làn tự động không thể ra bằng thẻ!",
+                        EC: -1,
+                        DT: { blocked: true, uid, mode }
+                    });
                 }
 
-                console.log('data already exist:', parsedData);
+                // Nếu phiên thuộc người dùng đã đăng ký và quẹt bằng thẻ gắn tài khoản khác -> chặn
+                if (!isManual && !isSessionGuest && sessionUserCode && cardOwnerUserInfo?.userCode &&
+                    String(cardOwnerUserInfo.userCode) !== String(sessionUserCode)) {
+                    return res.status(200).json({
+                        EM: "Thẻ không khớp với tài khoản đã đưa xe vào bãi!",
+                        EC: -1,
+                        DT: { blocked: true, uid, mode }
+                    });
+                }
 
                 const existedPlate = parsedData?.data?.[0]?.plate || parsedData?.licensePlate || parsedData?.plate || '';
                 let detachedPlate = dataDetached?.[0]?.plate || '';
@@ -605,82 +766,7 @@ const recognizePlate = async (req, res) => {
                     console.log('👤 LƯỢT XE RA CỦA KHÁCH VÃNG LAI (Không gửi thông báo ví thành viên)');
                 }
 
-                if (normalizePlate(existedPlate) === normalizePlate(detachedPlate)) {   //khớp biển (bỏ qua dấu gạch -, chấm ., khoảng trắng)
-                    // sau nay co the co them nhan dien khuon mat o trong day
-                    const completedSessionId = parsedData.sessionId || crypto.randomUUID();
-                    let outEvidence = {};
-                    try {
-                        outEvidence = await uploadParkingImages({
-                            files: {
-                                imageFront: req.files?.imageFront?.[0],
-                                imageBack: req.files?.imageBack?.[0],
-                            },
-                            stationCode,
-                            licensePlate: existedPlate,
-                            sessionId: completedSessionId,
-                            direction: 'out',
-                            flow: 'scan',
-                        });
-                    } catch (uploadErr) {
-                        console.error('⚠️ Không tải được ảnh lên AWS S3 (mode OUT):', uploadErr.message);
-                    }
-                    Object.assign(parsedData, {
-                        outFrontImagePath: outEvidence?.frontImagePath || null,
-                        outBackImagePath: outEvidence?.backImagePath || null,
-                        sessionId: completedSessionId,
-                        status: 'COMPLETED',
-                        processedAt: new Date().toISOString(),
-                    });
-                    dataVehicleAndPeople.ref = completedSessionId;
-                    await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: uid, session: parsedData });
-                    if (parsedData.uid && parsedData.uid !== uid) {
-                        try {
-                            await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: parsedData.uid, session: parsedData });
-                        } catch (eUidSave) {
-                            console.log('Xóa active session theo UID cũ:', eUidSave.message);
-                        }
-                    }
-                    if (dataDetached?.[0]?.plate) {
-                        try {
-                            await saveParkingSession({ flow: 'scan', stationCode, vehicleKey: dataDetached[0].plate, session: parsedData });
-                        } catch (ePlateSave) {
-                            console.log('Xóa active session theo biển số:', ePlateSave.message);
-                        }
-                    }
-
-                    let dataFace = {
-                        faceBeforeURL: parsedData.frontImagePath,
-                        faceNowURL: response?.DT?.frontImagePath
-                    }
-                    // let responseRecognizeFace = recognizeFaceExecutor(dataFace)
-                    try {
-                        await axios.post(`${MAIN_SERVER_URL}/api/employee/handleSaveInOutHistory/`, {
-                            userData: dataVehicleAndPeople
-                        }, {
-                            headers: {
-                                Origin: SCANNER_ORIGIN,
-                                'Content-Type': 'application/json',
-                                Authorization: req.headers.authorization,
-                                Cookie: req.headers.cookie || ''
-                            }
-                        });
-                    } catch (err) {
-                        console.log(`Chưa lưu lịch sử xe ra (${MAIN_SERVER_URL}):`, err.message);
-                    }
-
-                    return res.status(200).json({
-                        EM: "Cho phép xe ra!",
-                        EC: 1,
-                        DT: {
-                            existedPlate,
-                            detachedPlate,
-                            ref: completedSessionId,
-                            sessionId: completedSessionId,
-                            dataUser: dataVehicleAndPeople,
-                            userInfo: userInfo
-                        }
-                    });
-                } else {    //ko khớp biển
+                if (normalizePlate(existedPlate) !== normalizePlate(detachedPlate)) {
                     dataVehicleAndPeople.ref = parsedData?.sessionId || null;
                     return res.status(200).json({
                         EM: `Biển số không khớp! Biển cũ trong bãi: ${existedPlate}, biển mới quét: ${detachedPlate}`,
@@ -695,6 +781,109 @@ const recognizePlate = async (req, res) => {
                         }
                     });
                 }
+
+                let faceMatchType = null;
+                if (!isCar) {
+                    // Đối với Xe máy: Kiểm tra đa khuôn mặt (Chính vs Chính -> Chính vs Phụ -> Phụ vs Chính/Phụ)
+                    const faceCollectionId = parsedData?.collectionId || undefined;
+                    const faceCollectionRegion = parsedData?.collectionRegion || undefined;
+                    const faceThreshold = (parsedData?.flow === 'auto' || parsedData?.originFlow === 'auto') ? 90 : 95;
+                    try {
+                        responseRecognizeFace = await runScanExitFaceCheck({
+                            imagePath: data.frontImagePath,
+                            threshold: faceThreshold,
+                            collectionId: faceCollectionId,
+                            region: faceCollectionRegion,
+                            parsedData,
+                        });
+                    } catch (eFace) {
+                        console.log('Lỗi khi so khớp mặt AWS:', eFace.message);
+                        responseRecognizeFace = { EC: manualPlate ? 1 : -1, message: eFace.message };
+                    }
+
+                    const isWarningConfirm = +responseRecognizeFace?.EC === 2 || Boolean(responseRecognizeFace?.DT?.warningConfirm);
+                    if (isWarningConfirm && !manualPlate) {
+                        cleanupExpiredScanConfirmations();
+                        const confirmToken = crypto.randomUUID();
+                        const historyHeaders = {
+                            Origin: SCANNER_ORIGIN,
+                            'Content-Type': 'application/json',
+                            Authorization: req.headers.authorization,
+                            Cookie: req.headers.cookie || ''
+                        };
+                        pendingScanExitConfirmations.set(confirmToken, {
+                            confirmToken,
+                            parsedData,
+                            existedPlate,
+                            detachedPlate,
+                            stationCode,
+                            uid,
+                            isCar,
+                            frontFile: req.files?.imageFront?.[0] || null,
+                            backFile: req.files?.imageBack?.[0] || null,
+                            dataVehicleAndPeople,
+                            userInfo,
+                            headers: historyHeaders,
+                            faceMatchType: responseRecognizeFace?.DT?.matchType || 'PRIMARY_TO_SECONDARY',
+                            createdAt: Date.now(),
+                        });
+
+                        return res.status(200).json({
+                            EM: responseRecognizeFace?.message || 'Cảnh báo: Người lái lúc ra khác với lúc vào. Vui lòng xác nhận cho xe ra!',
+                            EC: 4,
+                            DT: {
+                                requireManualConfirm: true,
+                                faceWarning: true,
+                                confirmToken,
+                                matchType: responseRecognizeFace?.DT?.matchType || 'PRIMARY_TO_SECONDARY',
+                                similarity: responseRecognizeFace?.DT?.similarity || null,
+                                existedPlate,
+                                detachedPlate,
+                                mode: 'OUT',
+                                dataUser: dataVehicleAndPeople,
+                                userInfo,
+                            },
+                        });
+                    }
+
+                    if (+responseRecognizeFace.EC !== 1 && +responseRecognizeFace.EC !== 2) {
+                        if (manualPlate) {
+                            console.log('⚠️ Nhập biển thủ công: Khuôn mặt không khớp nhưng cho phép nhân viên bảo vệ tiếp tục.');
+                        } else {
+                            return res.status(200).json({
+                                EM: responseRecognizeFace.message || "Khuôn mặt lúc ra không khớp với lúc vào!",
+                                EC: responseRecognizeFace.EC || -1,
+                                DT: {}
+                            });
+                        }
+                    }
+                    faceMatchType = responseRecognizeFace?.DT?.matchType || 'PRIMARY_TO_PRIMARY';
+                    console.log('is responseRecognizeFace success: ', responseRecognizeFace);
+                } else {
+                    console.log('🚗 XE Ô TÔ: Bỏ qua kiểm tra khuôn mặt khi xe RA, xác nhận theo Thẻ RFID + Biển số xe!');
+                }
+
+                const historyHeaders = {
+                    Origin: SCANNER_ORIGIN,
+                    'Content-Type': 'application/json',
+                    Authorization: req.headers.authorization,
+                    Cookie: req.headers.cookie || ''
+                };
+                const finalPayload = await finalizeScanExit({
+                    parsedData,
+                    existedPlate,
+                    detachedPlate,
+                    stationCode,
+                    uid,
+                    isCar,
+                    frontFile: req.files?.imageFront?.[0],
+                    backFile: req.files?.imageBack?.[0],
+                    dataVehicleAndPeople,
+                    userInfo,
+                    headers: historyHeaders,
+                    faceMatchType,
+                });
+                return res.status(200).json(finalPayload);
 
             } else {
                 console.log('❌ Xe chưa có lượt VÀO trong hệ thống (hoặc xe đã ra rồi)!');
@@ -757,4 +946,38 @@ const recognizePlate = async (req, res) => {
     }
 };
 
-module.exports = { recognizePlate };
+const confirmScanExit = async (req, res) => {
+    try {
+        cleanupExpiredScanConfirmations();
+        const { confirmToken, approve = true } = req.body || {};
+        if (!confirmToken || !pendingScanExitConfirmations.has(confirmToken)) {
+            return res.status(404).json({
+                EC: -1,
+                EM: 'Phiên xác nhận đã hết hạn hoặc không tồn tại.',
+                DT: null,
+            });
+        }
+        const pending = pendingScanExitConfirmations.get(confirmToken);
+        pendingScanExitConfirmations.delete(confirmToken);
+
+        if (!approve) {
+            return res.status(200).json({
+                EC: -1,
+                EM: 'Bảo vệ đã chặn lượt xe ra do sai lệch khuôn mặt người điều khiển.',
+                DT: { blocked: true, mode: 'OUT', existedPlate: pending.existedPlate },
+            });
+        }
+
+        const payload = await finalizeScanExit(pending);
+        return res.status(200).json(payload);
+    } catch (error) {
+        console.error('❌ Error at confirmScanExit:', error.message);
+        return res.status(500).json({
+            EC: -1,
+            EM: 'Lỗi khi xác nhận cho xe ra',
+            DT: { error: error.message },
+        });
+    }
+};
+
+module.exports = { recognizePlate, confirmScanExit };
