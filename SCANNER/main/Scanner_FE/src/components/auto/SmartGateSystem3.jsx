@@ -945,12 +945,15 @@ export default function SmartGateSystem({
                                         left: '50%',
                                         transform: 'translateX(-50%)',
                                         marginTop: '8px',
-                                        width: '320px',
+                                        width: '560px',
+                                        maxWidth: '92vw',
+                                        maxHeight: '80vh',
+                                        overflowY: 'auto',
                                         backgroundColor: '#ffffff',
                                         color: '#1e293b',
                                         border: '1px solid #cbd5e1',
                                         borderRadius: '12px',
-                                        padding: '12px 14px',
+                                        padding: '14px 16px',
                                         boxShadow: '0 10px 25px rgba(15, 23, 42, 0.16)',
                                         fontSize: '13px',
                                         fontWeight: 400,
@@ -973,6 +976,17 @@ export default function SmartGateSystem({
                                             <li>Từ 8 giờ – 1 ngày (24h): <strong>100.000đ</strong></li>
                                             <li>Sau 24h: <strong>+5.000đ / mỗi giờ</strong></li>
                                         </ul>
+                                    </div>
+
+                                    <div style={{ fontWeight: 700, color: '#0f172a', marginTop: '12px', marginBottom: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '10px' }}>
+                                        Mô phỏng cổng bãi xe
+                                    </div>
+                                    <div style={{ borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden', backgroundColor: '#ffffff' }}>
+                                        <img
+                                            src={`${process.env.PUBLIC_URL || ''}/img/image.png`}
+                                            alt="Mô phỏng cổng bãi xe"
+                                            style={{ width: '100%', height: 'auto', display: 'block' }}
+                                        />
                                     </div>
                                 </div>
                             )}
