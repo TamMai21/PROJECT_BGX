@@ -1,6 +1,52 @@
 import React, { useState } from "react";
 import { Alert, Button, Modal, Spinner, Table, OverlayTrigger, Tooltip } from "react-bootstrap";
-import { getParkingEvidence } from "../../../services/employeeServices";
+import { getParkingEvidence, findUserByLicensePlate } from "../../../services/employeeServices";
+
+const formatTicketFeeLabel = (ticket) => {
+  if (!ticket) return "---";
+  const isGuest = Boolean(
+    ticket.isGuest ||
+    !ticket.userCode ||
+    String(ticket.userCode).toUpperCase().includes("GUEST") ||
+    String(ticket.userCode).toUpperCase().includes("VANGLAI") ||
+    ticket.owner === "Khách vãng lai"
+  );
+  const numericCost = ticket.cost == null ? null : Number(ticket.cost);
+  if (isGuest) {
+    const isCar = /ô\s*tô|car/i.test(String(ticket.vehicleType || ""));
+    if (isCar && (numericCost == null || numericCost <= 0)) {
+      return "Thu phí theo giờ khi ra";
+    }
+    const feeVal = numericCost != null && numericCost > 0 ? numericCost : 4000;
+    return `Thu phí ${feeVal.toLocaleString("vi-VN")} VNĐ khi ra`;
+  }
+  if (numericCost === 0 || (ticket.packageName && (numericCost == null || numericCost === 0))) {
+    return "Không thu phí";
+  }
+  if (numericCost == null) return "---";
+  return `${numericCost.toLocaleString("vi-VN")} VNĐ`;
+};
+
+const formatGateMethodLabel = (evidence, ticket) => {
+  const detectGateFromUrls = (group) => {
+    const sample = `${group?.plate || ""} ${group?.face || ""}`;
+    if (/\/auto\//i.test(sample)) return "cổng tự động";
+    if (/\/scan\//i.test(sample)) return "cổng thẻ";
+    return null;
+  };
+  let inGate = detectGateFromUrls(evidence?.in);
+  const outGate = detectGateFromUrls(evidence?.out);
+
+  if (!inGate) {
+    if (ticket?.entryMethod === "AUTO") inGate = "cổng tự động";
+    else if (ticket?.isManual || ticket?.entryMethod === "MANUAL") inGate = "nhập thủ công";
+  }
+
+  if (inGate && outGate) return `Vào bằng ${inGate} · Ra bằng ${outGate}`;
+  if (inGate) return `Vào bằng ${inGate}`;
+  if (outGate) return `Ra bằng ${outGate}`;
+  return null;
+};
 
 // Hàm chuẩn hóa và format biển số xe đẹp như biển thực tế
 const formatLicensePlate = (plate) => {
@@ -48,7 +94,27 @@ const TicketsTable = ({ data }) => {
     setEvidenceError("");
     setEvidence(null);
     try {
-      const response = await getParkingEvidence(ref);
+      const needsUserFallback = Boolean(
+        ticketItem &&
+        !ticketItem.isGuest &&
+        ticketItem.licensePlate &&
+        (!ticketItem.phoneNumber || !ticketItem.email)
+      );
+      const [response, userLookup] = await Promise.all([
+        getParkingEvidence(ref),
+        needsUserFallback ? findUserByLicensePlate(ticketItem.licensePlate) : Promise.resolve(null),
+      ]);
+      const foundUserData = userLookup?.DT?.userData || userLookup?.data?.userData || null;
+      if (foundUserData && ticketItem) {
+        setSelectedTicket({
+          ...ticketItem,
+          ownerInfo: { ...(ticketItem.ownerInfo || {}), ...foundUserData },
+          phoneNumber: ticketItem.phoneNumber || foundUserData.phoneNumber || null,
+          email: ticketItem.email || foundUserData.email || null,
+          userRole: ticketItem.userRole || foundUserData.role || null,
+          packageName: ticketItem.packageName || foundUserData.activePackage?.packageName || null,
+        });
+      }
       if (response?.EC !== 1) throw new Error(response?.EM || "Chưa có ảnh minh chứng.");
       setEvidence(response.DT);
     } catch (error) {
@@ -69,13 +135,12 @@ const TicketsTable = ({ data }) => {
         <Table className="custom-history-table align-middle">
           <thead>
             <tr>
-              <th style={{ width: "12%", minWidth: "110px" }}>Mã phiếu</th>
-              <th style={{ width: "16%", minWidth: "140px" }}>Biển số xe</th>
-              <th style={{ width: "20%", minWidth: "165px" }}>Chủ xe & Thẻ RFID</th>
-              <th style={{ width: "12%", minWidth: "120px" }}>Bãi / Trạm</th>
-              <th style={{ width: "15%", minWidth: "150px" }}>Thời gian vào</th>
-              <th style={{ width: "14%", minWidth: "140px" }}>Thời gian ra</th>
-              <th style={{ width: "11%", minWidth: "120px" }} className="text-center">Minh chứng</th>
+              <th style={{ width: "13%", minWidth: "110px" }}>Mã phiếu</th>
+              <th style={{ width: "18%", minWidth: "145px" }}>Biển số xe</th>
+              <th style={{ width: "24%", minWidth: "175px" }}>Chủ xe & Thẻ RFID</th>
+              <th style={{ width: "17%", minWidth: "155px" }}>Thời gian vào</th>
+              <th style={{ width: "16%", minWidth: "145px" }}>Thời gian ra</th>
+              <th style={{ width: "12%", minWidth: "120px" }} className="text-center">Minh chứng</th>
             </tr>
           </thead>
           <tbody>
@@ -156,14 +221,6 @@ const TicketsTable = ({ data }) => {
                       )}
                     </td>
 
-                    {/* Bãi / Trạm */}
-                    <td>
-                      <span className="badge bg-light text-dark border px-3 py-2 rounded-pill fw-semibold d-inline-flex align-items-center" style={{ fontSize: "0.92rem" }}>
-                        <i className="bi bi-geo-alt-fill text-danger me-1.5"></i>
-                        {["9", "bãi đỗ 9", "trạm 9"].includes(String(ticket.parkingLot || "").trim().toLowerCase()) ? "Trạm 9 (Khu T)" : (ticket.parkingLot || "Bãi chính")}
-                      </span>
-                    </td>
-
                     {/* Thời gian vào */}
                     <td>
                       <div className="d-flex align-items-center gap-2 text-dark fw-bold" style={{ fontSize: "0.96rem" }}>
@@ -211,7 +268,7 @@ const TicketsTable = ({ data }) => {
               })
             ) : (
               <tr>
-                <td colSpan="7" className="text-center py-5 text-muted">
+                <td colSpan="6" className="text-center py-5 text-muted">
                   <i className="bi bi-inbox fs-2 d-block mb-2 text-secondary opacity-50"></i>
                   Chưa có dữ liệu lượt xe nào được ghi nhận
                 </td>
@@ -258,15 +315,27 @@ const TicketsTable = ({ data }) => {
             <>
               {/* Meta bar */}
               <div className="p-3 bg-light rounded-3 mb-4 border d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div className="d-flex align-items-center gap-2 flex-wrap">
-                  <div className="small text-secondary">
-                    Mã phiên đối soát: <code className="fw-bold text-dark">{evidence.ref}</code>
+                <div className="d-flex flex-column gap-1">
+                  <div className="d-flex align-items-center gap-2 flex-wrap">
+                    <div className="small text-secondary">
+                      Mã phiên đối soát: <code className="fw-bold text-dark">{evidence.ref}</code>
+                    </div>
+                    {Boolean(selectedTicket?.isManual || selectedTicket?.entryMethod === "MANUAL") && (
+                      <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 rounded-pill fw-bold" style={{ fontSize: "0.78rem" }}>
+                        <i className="bi bi-pencil-fill me-1"></i>Nhập thủ công
+                      </span>
+                    )}
                   </div>
-                  {Boolean(selectedTicket?.isManual || selectedTicket?.entryMethod === "MANUAL") && (
-                    <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-2.5 py-1 rounded-pill fw-bold" style={{ fontSize: "0.78rem" }}>
-                      <i className="bi bi-pencil-fill me-1"></i>Nhập thủ công
+                  <div className="small text-secondary d-flex align-items-center gap-3 flex-wrap">
+                    <span>
+                      <i className="bi bi-box-arrow-in-right text-success me-1"></i>
+                      <strong>Vào:</strong> {selectedTicket?.checkInTime || "---"}
                     </span>
-                  )}
+                    <span>
+                      <i className="bi bi-box-arrow-right text-primary me-1"></i>
+                      <strong>Ra:</strong> {selectedTicket?.checkOutTime || "Đang trong bãi"}
+                    </span>
+                  </div>
                 </div>
                 {(() => {
                   const isCompleted =
@@ -281,18 +350,65 @@ const TicketsTable = ({ data }) => {
                 })()}
               </div>
 
+              {/* Thông tin khách hàng / phương tiện & phí */}
+              {selectedTicket && (() => {
+                const gateMethodLabel = formatGateMethodLabel(evidence, selectedTicket);
+                return (
+                  <div className="p-3 bg-light rounded-3 mb-4 border small text-dark d-flex flex-column gap-2">
+                    {!selectedTicket.isGuest ? (
+                      <>
+                        <div className="d-flex flex-wrap gap-3">
+                          <span><strong>Họ tên:</strong> {selectedTicket.ownerInfo?.name || selectedTicket.owner || "---"}</span>
+                          <span><strong>Mã người dùng:</strong> {selectedTicket.ownerInfo?.userCode || selectedTicket.userCode || "---"}</span>
+                          <span><strong>SĐT:</strong> {selectedTicket.phoneNumber || selectedTicket.ownerInfo?.phoneNumber || "---"}</span>
+                          <span><strong>Email:</strong> {selectedTicket.email || selectedTicket.ownerInfo?.email || "---"}</span>
+                        </div>
+                        <div className="d-flex flex-wrap gap-3">
+                          <span><strong>Vai trò:</strong> {selectedTicket.userRole || selectedTicket.ownerInfo?.role || "Sinh viên"}</span>
+                          <span><strong>Thẻ RFID:</strong> {selectedTicket.rfidCard || "---"}</span>
+                          <span><strong>Gói:</strong> {selectedTicket.packageName || selectedTicket.ownerInfo?.activePackage?.packageName || "Không có"}</span>
+                          {gateMethodLabel && <span><strong>Phương thức:</strong> {gateMethodLabel}</span>}
+                          <span><strong>Phí:</strong> {formatTicketFeeLabel(selectedTicket)}</span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="d-flex flex-wrap gap-3">
+                        <span><strong>Khách hàng:</strong> Khách vãng lai</span>
+                        <span><strong>Biển số:</strong> {formatLicensePlate(selectedTicket.licensePlate)}</span>
+                        <span><strong>Loại xe:</strong> {selectedTicket.vehicleType || "Xe máy"}</span>
+                        {gateMethodLabel && <span><strong>Phương thức:</strong> {gateMethodLabel}</span>}
+                        <span><strong>Phí:</strong> {formatTicketFeeLabel(selectedTicket)}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {/* Grid 2 cột: Lúc vào & Lúc ra */}
               <div className="row g-4">
                 {[
-                  { title: "Lúc xe vào cổng", data: evidence.in, icon: "bi-box-arrow-in-right text-success" },
-                  { title: "Lúc xe ra cổng", data: evidence.out, icon: "bi-box-arrow-right text-primary" }
-                ].map(({ title, data: sessionImages, icon }) => (
+                  {
+                    title: "Lúc xe vào cổng",
+                    timeText: selectedTicket?.checkInTime || "---",
+                    data: evidence.in,
+                    icon: "bi-box-arrow-in-right text-success"
+                  },
+                  {
+                    title: "Lúc xe ra cổng",
+                    timeText: selectedTicket?.checkOutTime || "Đang trong bãi",
+                    data: evidence.out,
+                    icon: "bi-box-arrow-right text-primary"
+                  }
+                ].map(({ title, timeText, data: sessionImages, icon }) => (
                   <div className="col-md-6" key={title}>
                     <div className="modal-evidence-card shadow-sm h-100">
-                      <div className="modal-evidence-header">
+                      <div className="modal-evidence-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <span className="d-flex align-items-center gap-2">
                           <i className={`bi ${icon}`}></i>
                           {title}
+                        </span>
+                        <span className="small fw-normal text-secondary">
+                          <i className="bi bi-clock me-1"></i>{timeText}
                         </span>
                       </div>
                       <div className="p-3">

@@ -3,13 +3,14 @@ import { Form, Button, InputGroup, FormControl, Badge } from "react-bootstrap";
 import "./ViewHistory.css";
 import TicketsTable from "../../components/Employee/Employee_ManageTicket/TicketsTable";
 import Pagination from "../../components/Employee/Employee_ManageTicket/Pagination";
-import { getAllTicket } from "../../services/employeeServices";
+import { getAllTicket, haandleGetParkingLotInfo } from "../../services/employeeServices";
 import { useSelector } from "react-redux";
 
 const ViewHistory = () => {
   const user = useSelector((state) => state.user);
   const stationaryId = useSelector((state) => state.user.stationaryId);
 
+  const [stationInfo, setStationInfo] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [auditFilter, setAuditFilter] = useState("ALL"); // "ALL" | "SUCCESS" | "WARNING"
   const [data, setData] = useState([]);
@@ -32,7 +33,31 @@ const ViewHistory = () => {
 
   useEffect(() => {
     fetchTickets();
+    if (stationaryId) {
+      haandleGetParkingLotInfo(stationaryId)
+        .then((res) => {
+          if (res?.DT) setStationInfo(res.DT);
+        })
+        .catch(() => {});
+    }
   }, [stationaryId]);
+
+  const employeeDisplayName =
+    user?.userData?.name ||
+    user?.userData?.userName ||
+    user?.userData?.userData?.name ||
+    user?.account?.userCode ||
+    "Nhân viên trực";
+
+  const stationDisplayName =
+    stationInfo?.name ||
+    stationInfo?.description ||
+    stationInfo?.parkingLotName ||
+    user?.userData?.assignedParkingLot?.description ||
+    user?.userData?.assignedParkingLot?.name ||
+    user?.userData?.ParkingLot?.description ||
+    user?.userData?.ParkingLot?.parkingLotName ||
+    (String(stationaryId) === "9" ? "Khu T" : (stationaryId || "---"));
 
   // Thống kê nhanh ca trực
   const totalCount = data.length;
@@ -113,7 +138,11 @@ const ViewHistory = () => {
       ),
       entryMethod: ticket.entryMethod || (ticket.isManual ? "MANUAL" : "RFID"),
       owner: ownerName,
-      userCode: rawOwner,
+      ownerInfo: ticket.ownerInfo || null,
+      phoneNumber: ticket.phoneNumber || ticket.ownerInfo?.phoneNumber || null,
+      email: ticket.email || ticket.ownerInfo?.email || null,
+      userRole: ticket.userRole || ticket.ownerInfo?.role || null,
+      userCode: ticket.ownerInfo?.userCode || rawOwner,
       parkingLot: ticket.parkingLotName || ticket.stationId || ticket.stationary || "Bãi đỗ chính",
       checkInTime: ticket.timeIn
         ? new Date(ticket.timeIn).toLocaleString("vi-VN")
@@ -126,7 +155,7 @@ const ViewHistory = () => {
       verificationNote: ticket.verificationNote || "Đối soát thành công: Thẻ và biển số trùng khớp hoàn toàn",
       cost: ticket.cost,
       paymentMethod: ticket.paymentMethod || (isGuest ? "Tiền mặt / QR" : "Ví điện tử"),
-      packageName: ticket.packageName || (rawOwner === "22222231" ? "GÓI TIẾT KIỆM (30 NGÀY)" : null),
+      packageName: ticket.packageName || ticket.ownerInfo?.activePackage?.packageName || (rawOwner === "22222231" ? "Gói tiết kiệm" : null),
     };
   });
 
@@ -157,7 +186,7 @@ const ViewHistory = () => {
               Nhật ký các lượt xe qua làn trong ca trực
             </h3>
             <p className="text-muted mb-0 small">
-              Giám sát mã thẻ, biển số, mốc thời gian vào/ra và trạng thái đối soát phục vụ rà soát nhanh sự cố tại cổng
+              Lịch sử ra vào của trạm trực <strong>{stationaryId || "---"}</strong> - tên trạm: <strong>{stationDisplayName}</strong>, nhân viên đang đăng nhập: <strong>{employeeDisplayName}</strong>
             </p>
           </div>
           <div className="d-flex align-items-center gap-2">

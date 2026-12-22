@@ -596,15 +596,62 @@ const getAllTicket = async (stationId) => {
       return { EM: "No ticket found", EC: 0, DT: [] };
     }
 
-    // Lấy mapping userCode -> rfidCard và profile.name thực tế từ bảng Account
-    const accounts = await Account.find({}).select("userCode rfidCard profile.name").lean();
+    // Lấy mapping userCode / rfidCard -> thông tin chủ xe từ Account và UserDetail
+    const [accounts, userDetails] = await Promise.all([
+      Account.find({}).select("userCode rfidCard role profile").lean(),
+      UserDetail.find({}).select("userCode rfidCard name phoneNumber email role activePackage").lean(),
+    ]);
     const rfidMap = {};
     const ownerNameMap = {};
+    const ownerInfoMap = {};
+
+    const mergeOwnerInfo = (key, data) => {
+      if (!key) return;
+      const k = String(key).trim().toUpperCase();
+      const prev = ownerInfoMap[k] || {};
+      ownerInfoMap[k] = {
+        userCode: data.userCode || prev.userCode || null,
+        name: data.name || prev.name || null,
+        phoneNumber: data.phoneNumber || prev.phoneNumber || null,
+        email: data.email || prev.email || null,
+        role: data.role || prev.role || null,
+        activePackage: data.activePackage || prev.activePackage || null,
+      };
+      if (ownerInfoMap[k].name) ownerNameMap[k] = ownerInfoMap[k].name;
+    };
+
     accounts.forEach(acc => {
       if (acc.userCode) {
         const key = acc.userCode.toUpperCase();
-        rfidMap[key] = acc.rfidCard;
-        if (acc.profile?.name) ownerNameMap[key] = acc.profile.name;
+        if (acc.rfidCard) rfidMap[key] = acc.rfidCard;
+        const info = {
+          userCode: acc.userCode,
+          name: acc.profile?.name || null,
+          phoneNumber: acc.profile?.phoneNumber || null,
+          email: acc.profile?.email || null,
+          role: acc.role === "Client" ? "Sinh viên" : (acc.role || null),
+          activePackage: acc.profile?.activePackage || null,
+        };
+        mergeOwnerInfo(key, info);
+        if (acc.rfidCard) mergeOwnerInfo(acc.rfidCard, info);
+      }
+    });
+
+    userDetails.forEach(ud => {
+      if (ud.userCode) {
+        const info = {
+          userCode: ud.userCode,
+          name: ud.name || null,
+          phoneNumber: ud.phoneNumber || null,
+          email: ud.email || null,
+          role: ud.role || null,
+          activePackage: ud.activePackage || null,
+        };
+        mergeOwnerInfo(ud.userCode, info);
+        if (ud.rfidCard) {
+          if (!rfidMap[ud.userCode.toUpperCase()]) rfidMap[ud.userCode.toUpperCase()] = ud.rfidCard;
+          mergeOwnerInfo(ud.rfidCard, info);
+        }
       }
     });
 
@@ -657,6 +704,10 @@ const getAllTicket = async (stationId) => {
           id: detail._id ? String(detail._id) : `${doc._id || docIdx}_${dIdx}`,
           userCode: doc.userCode,
           ownerName: ownerNameMap[uCode] || null,
+          ownerInfo: ownerInfoMap[uCode] || null,
+          phoneNumber: ownerInfoMap[uCode]?.phoneNumber || null,
+          email: ownerInfoMap[uCode]?.email || null,
+          userRole: ownerInfoMap[uCode]?.role || null,
           stationId: doc.stationId,
           rfidCard: rfidCard,
           parkingLotName: detail.parkingLotName || "Bãi đỗ chính",
