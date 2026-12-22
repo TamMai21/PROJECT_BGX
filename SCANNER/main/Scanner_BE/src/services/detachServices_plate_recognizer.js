@@ -60,8 +60,9 @@ async function finalizeScanExit({
     try {
         outEvidence = await uploadParkingImages({
             files: {
-                imageFront: frontFile,
-                imageBack: backFile,
+                // Luồng Scan: imageBack là ảnh biển số, imageFront là ảnh khuôn mặt (ngược với quy ước của uploadParkingImages)
+                imageFront: backFile,
+                imageBack: frontFile,
             },
             stationCode,
             licensePlate: existedPlate,
@@ -491,8 +492,9 @@ const recognizePlate = async (req, res) => {
                 try {
                     inEvidence = await uploadParkingImages({
                         files: {
-                            imageFront: req.files?.imageFront?.[0],
-                            imageBack: req.files?.imageBack?.[0],
+                            // Luồng Scan: imageBack là ảnh biển số, imageFront là ảnh khuôn mặt
+                            imageFront: req.files?.imageBack?.[0],
+                            imageBack: req.files?.imageFront?.[0],
                         },
                         stationCode,
                         licensePlate: detectedPlateRaw || uid,
