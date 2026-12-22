@@ -20,9 +20,10 @@ const PAYMENT_PACKAGES = {
     { id: 'parking-month', name: 'Gói tháng', price: 150000, description: 'Đỗ xe trong 30 ngày', icon: 'calendar-month' },
   ],
   membership: [
-    { id: 'student-basic', name: 'Gói tiết kiệm', price: 350000, description: 'Tiết kiệm theo tháng', icon: 'workspace-premium' },
-    { id: 'student-premium', name: 'Gói nâng cấp', price: 900000, description: 'Nhiều ưu đãi hơn', icon: 'workspace-premium' },
-    { id: 'student-vip', name: 'Gói siêu cấp', price: 1500000, description: 'Tất cả ưu đãi', icon: 'workspace-premium' },
+    { id: 'student-basic', name: 'Gói tiết kiệm (30 ngày)', price: 60000, description: 'Tiết kiệm 60k so với vé lượt 4k/ngày', icon: 'workspace-premium' },
+    { id: 'student-premium', name: 'Gói nâng cấp (90 ngày)', price: 160000, description: 'Tiết kiệm 200k so với vé lượt 4k/ngày', icon: 'workspace-premium' },
+    { id: 'student-vip', name: 'Gói siêu cấp (180 ngày)', price: 300000, description: 'Tiết kiệm 420k so với vé lượt 4k/ngày', icon: 'workspace-premium' },
+    { id: 'teacher-vip', name: 'Gói VIP toàn niên (365 ngày)', price: 460000, description: 'Tiết kiệm 1tr so với vé lượt 4k/ngày', icon: 'workspace-premium' },
   ],
   general: [
     { id: 'general-small', name: 'Thanh toán nhỏ', price: 50000, description: 'Dịch vụ nhỏ', icon: 'payments' },

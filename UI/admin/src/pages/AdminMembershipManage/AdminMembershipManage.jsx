@@ -14,29 +14,29 @@ import './AdminMembershipManage.scss';
 const DEFAULT_PACKAGES_CONFIG = [
   {
     id: 'student-basic',
-    name: 'GÓI TIẾT KIỆM (SV)',
+    name: 'GÓI TIẾT KIỆM (30 NGÀY)',
     category: 'Sinh viên',
     duration: 30,
-    price: 350000,
-    savedAmount: 50000,
+    price: 60000,
+    savedAmount: 60000,
     isActive: true,
   },
   {
     id: 'student-premium',
-    name: 'GÓI NÂNG CẤP (SV)',
+    name: 'GÓI NÂNG CẤP (90 NGÀY)',
     category: 'Sinh viên',
     duration: 90,
-    price: 900000,
-    savedAmount: 150000,
+    price: 160000,
+    savedAmount: 200000,
     isActive: true,
   },
   {
     id: 'student-vip',
-    name: 'GÓI SIÊU CẤP (SV)',
+    name: 'GÓI SIÊU CẤP (180 NGÀY)',
     category: 'Sinh viên',
     duration: 180,
-    price: 1500000,
-    savedAmount: 350000,
+    price: 300000,
+    savedAmount: 420000,
     isActive: true,
   },
   {
@@ -44,16 +44,16 @@ const DEFAULT_PACKAGES_CONFIG = [
     name: 'GÓI TIẾT KIỆM (GV)',
     category: 'Giảng viên',
     duration: 30,
-    price: 500000,
-    savedAmount: 100000,
+    price: 60000,
+    savedAmount: 60000,
     isActive: true,
   },
   {
     id: 'teacher-vip',
-    name: 'GÓI SIÊU CẤP (GV)',
+    name: 'GÓI VIP TOÀN NIÊN (365 NGÀY)',
     category: 'Giảng viên',
     duration: 365,
-    price: 3500000,
+    price: 460000,
     savedAmount: 1000000,
     isActive: true,
   }
@@ -79,7 +79,7 @@ const AdminMembershipManage = () => {
   const [memberships, setMemberships] = useState([]);
 
   const [packagesConfig, setPackagesConfig] = useState(() => {
-    const saved = localStorage.getItem('@admin_packages_config');
+    const saved = localStorage.getItem('@admin_packages_config_v2');
     return saved ? JSON.parse(saved) : DEFAULT_PACKAGES_CONFIG;
   });
 
@@ -171,7 +171,7 @@ const AdminMembershipManage = () => {
             brandModel: `${regVeh.brand || fallbackVeh.brand || 'Honda'} ${regVeh.modelCode || regVeh.model || fallbackVeh.model || 'Air Blade'}`,
             packageId: hasPkg ? dbPkg.packageId : (idx === 0 ? 'student-basic' : null),
             packageName: hasPkg ? dbPkg.packageName : (idx === 0 ? 'GÓI TIẾT KIỆM (30 NGÀY)' : 'Chưa đăng ký gói'),
-            price: hasPkg ? (dbPkg.price || 350000) : (idx === 0 ? 350000 : 0),
+            price: hasPkg ? (dbPkg.price || 60000) : (idx === 0 ? 60000 : 0),
             startDate: dbPkg.registeredAt ? new Date(dbPkg.registeredAt).toISOString().split('T')[0] : (idx === 0 ? '2026-10-25' : '-'),
             endDate: dbPkg.expiresAt ? new Date(dbPkg.expiresAt).toISOString().split('T')[0] : (idx === 0 ? '2026-11-25' : '-'),
             status: hasPkg ? dbPkg.status : (idx === 0 ? 'ACTIVE' : 'NOT_REGISTERED'),
@@ -193,7 +193,7 @@ const AdminMembershipManage = () => {
 
   // Save to localStorage on state changes
   useEffect(() => {
-    localStorage.setItem('@admin_packages_config', JSON.stringify(packagesConfig));
+    localStorage.setItem('@admin_packages_config_v2', JSON.stringify(packagesConfig));
   }, [packagesConfig]);
 
   const formatCurrency = (val) => {

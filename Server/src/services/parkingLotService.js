@@ -1,6 +1,27 @@
+import mongoose from "mongoose";
 import db from "../data/index";
+import { MongoParkingLot } from "../modelsMongo/MongoParkingLot";
+import { HistoryInOut } from "../modelsMongo/HistoryInOut";
 import { VehicleInfo } from "../modelsMongo/VehicleInfo";
 import { buildNormalizedPlateRegex } from "../shared/licensePlate";
+
+const buildLotQuery = (id) => {
+    const raw = String(id || "").trim();
+    const cleanName = raw.replace(/^Khu\s*/i, "").trim();
+    const or = [
+        { legacyParkingLotId: raw },
+        { code: raw.toUpperCase() },
+        { code: cleanName.toUpperCase() },
+        { name: raw },
+        { name: cleanName },
+        { description: raw },
+        { description: cleanName },
+    ];
+    if (mongoose.Types.ObjectId.isValid(raw)) {
+        or.push({ _id: raw });
+    }
+    return { $or: or };
+};
 
 const handleGetParkingLotById = async (id) => {
     try {
@@ -98,11 +119,11 @@ const handleUpdateSlot = async ({ id, type, numberPlate }) => {
         }
 
         const totalCap = lot.capacity || 500;
-        let currentVehicles = lot.currentVehicles || 0;
+        let currentVehicles = Math.max(0, Number(lot.currentVehicles || 0));
 
         if (type === "IN") {
-            if (parkingLot.capacity > 0) {
-                parkingLot.capacity = parkingLot.capacity - 1;
+            if (currentVehicles < totalCap) {
+                currentVehicles += 1;
                 if (numberPlate) {
                     try {
                         const plateRegex = buildNormalizedPlateRegex(numberPlate);
@@ -115,10 +136,22 @@ const handleUpdateSlot = async ({ id, type, numberPlate }) => {
                     }
                 }
             } else {
-                return { EM: "No available slots", EC: 2, DT: parkingLot };
+                const availNow = Math.max(0, totalCap - currentVehicles);
+                return {
+                    EM: "No available slots",
+                    EC: 2,
+                    DT: {
+                        parkingLotId: lot.legacyParkingLotId || lot.code,
+                        capacity: totalCap,
+                        totalCapacity: totalCap,
+                        availableSlots: availNow,
+                        availableSpots: availNow,
+                        currentVehicles,
+                    },
+                };
             }
         } else if (type === "OUT") {
-            parkingLot.capacity = parkingLot.capacity + 1;
+            currentVehicles = Math.max(0, currentVehicles - 1);
             if (numberPlate) {
                 try {
                     const plateRegex = buildNormalizedPlateRegex(numberPlate);

@@ -1319,10 +1319,10 @@ const getRevenueStats = async () => {
             usersWithPackage.forEach(u => {
                 const pkg = u.activePackage;
                 if (pkg && pkg.packageId) {
-                    let pkgPrice = 350000;
-                    if (pkg.packageId.includes('premium')) pkgPrice = 900000;
-                    if (pkg.packageId.includes('vip')) pkgPrice = 1500000;
-                    if (pkg.packageId.includes('lecturer')) pkgPrice = 500000;
+                    let pkgPrice = 60000;
+                    if (pkg.packageId.includes('premium') || pkg.packageId.includes('90')) pkgPrice = 160000;
+                    if (pkg.packageId === 'student-vip' || pkg.packageId.includes('180')) pkgPrice = 300000;
+                    if (pkg.packageId === 'teacher-vip' || pkg.packageId.includes('365') || pkg.packageId.includes('year')) pkgPrice = 460000;
 
                     const plate = (u.vehicles && u.vehicles.length > 0 && (u.vehicles[0].licensePlate || u.vehicles[0].plate))
                         ? (u.vehicles[0].licensePlate || u.vehicles[0].plate)

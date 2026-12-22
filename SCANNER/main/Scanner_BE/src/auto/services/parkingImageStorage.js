@@ -65,11 +65,25 @@ async function uploadParkingImages({ files, stationCode, licensePlate, sessionId
         out: { plate: null, face: null },
     };
     if (direction === 'out') {
-        try {
-            const existing = await s3.getObject({ Bucket: BUCKET_NAME, Key: manifestKey }).promise();
-            manifest = { ...manifest, ...JSON.parse(existing.Body.toString('utf8')) };
-        } catch (error) {
-            if (error.code !== 'NoSuchKey' && error.code !== 'NotFound') throw error;
+        const otherFlow = flowName === 'scan' ? 'auto' : 'scan';
+        for (const candidateManifestKey of [
+            manifestKey,
+            ['bgx', 'stations', station, otherFlow, 'sessions', session, 'manifest.json'].join('/'),
+        ]) {
+            try {
+                const existing = await s3.getObject({ Bucket: BUCKET_NAME, Key: candidateManifestKey }).promise();
+                const parsed = JSON.parse(existing.Body.toString('utf8'));
+                if (parsed) {
+                    manifest = {
+                        ...manifest,
+                        ...parsed,
+                        in: parsed.in || manifest.in,
+                    };
+                    break;
+                }
+            } catch (error) {
+                if (error.code !== 'NoSuchKey' && error.code !== 'NotFound') throw error;
+            }
         }
     }
     manifest[direction === 'out' ? 'out' : 'in'] = {

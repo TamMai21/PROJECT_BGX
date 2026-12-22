@@ -130,7 +130,8 @@ const TicketsTable = ({ data }) => {
                             <i className="bi bi-person me-1"></i>Khách vãng lai
                           </span>
                           <span className="text-muted font-monospace" style={{ fontSize: "0.88rem" }}>
-                            <i className="bi bi-credit-card me-1"></i>{ticket.rfidCard || "Thẻ vãng lai"}
+                            <i className={`bi ${ticket.entryMethod === "AUTO" ? "bi-camera-video" : "bi-credit-card"} me-1`}></i>
+                            {ticket.entryMethod === "AUTO" ? "Tự động (Camera)" : (ticket.rfidCard || "Thẻ vãng lai")}
                           </span>
                         </div>
                       ) : (
@@ -159,7 +160,7 @@ const TicketsTable = ({ data }) => {
                     <td>
                       <span className="badge bg-light text-dark border px-3 py-2 rounded-pill fw-semibold d-inline-flex align-items-center" style={{ fontSize: "0.92rem" }}>
                         <i className="bi bi-geo-alt-fill text-danger me-1.5"></i>
-                        {ticket.parkingLot === "9" ? "Trạm 9 (Khu T)" : (ticket.parkingLot || "Bãi chính")}
+                        {["9", "bãi đỗ 9", "trạm 9"].includes(String(ticket.parkingLot || "").trim().toLowerCase()) ? "Trạm 9 (Khu T)" : (ticket.parkingLot || "Bãi chính")}
                       </span>
                     </td>
 
@@ -267,9 +268,17 @@ const TicketsTable = ({ data }) => {
                     </span>
                   )}
                 </div>
-                <span className={`badge ${evidence.status === 'OUT' ? 'bg-primary' : 'bg-success'} px-2.5 py-1.5 rounded-pill`}>
-                  {evidence.status === 'OUT' ? 'Đã hoàn tất lượt ra' : 'Đang gửi trong bãi'}
-                </span>
+                {(() => {
+                  const isCompleted =
+                    ["OUT", "COMPLETED", "PROCESSED"].includes(String(evidence.status || "").toUpperCase()) ||
+                    Boolean(evidence.out?.plate || evidence.out?.face) ||
+                    Boolean(selectedTicket && !selectedTicket.isInArea && selectedTicket.checkOutTime);
+                  return (
+                    <span className={`badge ${isCompleted ? "bg-primary" : "bg-success"} px-2.5 py-1.5 rounded-pill`}>
+                      {isCompleted ? "Đã hoàn tất lượt ra" : "Đang gửi trong bãi"}
+                    </span>
+                  );
+                })()}
               </div>
 
               {/* Grid 2 cột: Lúc vào & Lúc ra */}

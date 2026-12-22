@@ -89,7 +89,7 @@ const ViewHistory = () => {
     const isGuest = !rawOwner || rawOwner.toUpperCase().includes("GUEST") || rawOwner.toUpperCase().includes("VANGLAI");
     const ownerName = isGuest
       ? "Khách vãng lai"
-      : (rawOwner === "22222231" ? "Hồng Nguyên" : (ticket.ownerName || ticket.name || rawOwner));
+      : (ticket.ownerName || ticket.name || (rawOwner === "22222231" ? "Khôi Nguyên" : rawOwner));
 
     return {
       id: ticket.id || ticket._id,

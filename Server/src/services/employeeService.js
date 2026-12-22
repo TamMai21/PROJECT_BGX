@@ -596,12 +596,15 @@ const getAllTicket = async (stationId) => {
       return { EM: "No ticket found", EC: 0, DT: [] };
     }
 
-    // Lấy mapping userCode -> rfidCard thực tế từ bảng Account
-    const accounts = await Account.find({}).select("userCode rfidCard").lean();
+    // Lấy mapping userCode -> rfidCard và profile.name thực tế từ bảng Account
+    const accounts = await Account.find({}).select("userCode rfidCard profile.name").lean();
     const rfidMap = {};
+    const ownerNameMap = {};
     accounts.forEach(acc => {
       if (acc.userCode) {
-        rfidMap[acc.userCode.toUpperCase()] = acc.rfidCard;
+        const key = acc.userCode.toUpperCase();
+        rfidMap[key] = acc.rfidCard;
+        if (acc.profile?.name) ownerNameMap[key] = acc.profile.name;
       }
     });
 
@@ -653,6 +656,7 @@ const getAllTicket = async (stationId) => {
         return {
           id: detail._id ? String(detail._id) : `${doc._id || docIdx}_${dIdx}`,
           userCode: doc.userCode,
+          ownerName: ownerNameMap[uCode] || null,
           stationId: doc.stationId,
           rfidCard: rfidCard,
           parkingLotName: detail.parkingLotName || "Bãi đỗ chính",
@@ -1379,6 +1383,8 @@ const handleSaveInOutHistory = async (data) => {
       type: data?.type,
       ref: data?.ref,
       stationId: data?.stationId,
+      entryMethod: data?.entryMethod,
+      exitMethod: data?.exitMethod,
       skipSlotUpdate: true,
     };
     const rawUserInfo = userData?.userInfo || data?.userInfo;
@@ -1656,71 +1662,98 @@ const loadParkingEvidenceRecord = async (history, ref) => {
   const station = encodeURIComponent(String(history.stationId || "unknown"));
   const session = encodeURIComponent(String(ref));
   const redis = await getParkingEvidenceRedis();
-  const keys = [
+  const keys = Array.from(new Set([
     `bgx:station:${station}:auto:session:${session}`,
     `bgx:station:${station}:scan:session:${session}`,
-    // Read-only compatibility for sessions created before the flow namespaces.
     `bgx:station:${station}:session:${session}`,
     `bgx:station:9:scan:session:${session}`,
     `bgx:station:9:auto:session:${session}`,
     `bgx:station:9:session:${session}`,
-  ];
-  let record = null;
+  ]));
+
+  const records = [];
   for (const key of keys) {
     const value = await redis.get(key);
     if (value) {
-      try { record = JSON.parse(value); } catch (_) { record = null; }
-      if (record) break;
+      try {
+        const parsed = JSON.parse(value);
+        if (parsed) records.push(parsed);
+      } catch (_) {}
     }
   }
 
-  // Fallback: tìm kiếm toàn bộ session khớp mã ref trong Redis
-  if (!record) {
+  // Fallback: tìm kiếm toàn bộ session khớp mã ref trong Redis (khi vào ở trạm/luồng khác)
+  if (records.length === 0) {
     try {
       const matchedKeys = await redis.keys(`*session:${session}`);
       for (const k of matchedKeys) {
         const val = await redis.get(k);
         if (val) {
-          try { record = JSON.parse(val); } catch (_) {}
-          if (record) break;
+          try {
+            const parsed = JSON.parse(val);
+            if (parsed) records.push(parsed);
+          } catch (_) {}
         }
       }
     } catch (_) {}
   }
 
-  const hasS3Evidence = (item) => item && [item.frontImagePath, item.backImagePath, item.outFrontImagePath, item.outBackImagePath]
-    .some((key) => typeof key === "string" && key.startsWith("bgx/stations/"));
-  if (!hasS3Evidence(record)) {
-    const stationSegment = safeSegment(history.stationId || "9");
-    const sessionSegment = safeSegment(ref);
-    for (const flow of ["auto", "scan"]) {
-      try {
-        const manifestKey = `bgx/stations/${stationSegment}/${flow}/sessions/${sessionSegment}/manifest.json`;
-        const manifestUrl = createPresignedEvidenceUrl(manifestKey);
-        const response = await fetch(manifestUrl, { signal: AbortSignal.timeout(10000) });
-        if (response.ok) {
-          record = JSON.parse(await response.text());
-          break;
-        }
-      } catch (_) { /* Try the other isolated flow prefix. */ }
+  const pickS3Key = (items, getter) => {
+    for (const item of items) {
+      const key = getter(item);
+      if (typeof key === "string" && key.startsWith("bgx/stations/")) return key;
     }
-  }
-  if (!record) return { EM: "Evidence session expired from Redis or not found on S3", EC: 0, DT: null };
+    return null;
+  };
 
-  const signed = (key) => key && key.startsWith("bgx/stations/") ? createPresignedEvidenceUrl(key) : null;
+  let inPlate = pickS3Key(records, (r) => r.frontImagePath || r.in?.plate);
+  let inFace = pickS3Key(records, (r) => r.backImagePath || r.in?.face);
+  let outPlate = pickS3Key(records, (r) => r.outFrontImagePath || r.out?.plate);
+  let outFace = pickS3Key(records, (r) => r.outBackImagePath || r.out?.face);
+
+  // Nếu thiếu ảnh vào hoặc ảnh ra (ví dụ vào Auto -> ra Scan hoặc Redis hết hạn), đọc gộp cả 2 manifest auto & scan trên S3
+  if (!inPlate || !inFace || !outPlate || !outFace) {
+    const stationCandidates = Array.from(new Set([safeSegment(history.stationId || "9"), "9"]));
+    const sessionSegment = safeSegment(ref);
+    for (const stationSegment of stationCandidates) {
+      for (const flow of ["auto", "scan"]) {
+        try {
+          const manifestKey = `bgx/stations/${stationSegment}/${flow}/sessions/${sessionSegment}/manifest.json`;
+          const manifestUrl = createPresignedEvidenceUrl(manifestKey);
+          const response = await fetch(manifestUrl, { signal: AbortSignal.timeout(10000) });
+          if (response.ok) {
+            const manifest = JSON.parse(await response.text());
+            if (manifest) records.push(manifest);
+          }
+        } catch (_) { /* Try the remaining flow/station manifests and merge both sides. */ }
+      }
+    }
+    inPlate = inPlate || pickS3Key(records, (r) => r.frontImagePath || r.in?.plate);
+    inFace = inFace || pickS3Key(records, (r) => r.backImagePath || r.in?.face);
+    outPlate = outPlate || pickS3Key(records, (r) => r.outFrontImagePath || r.out?.plate);
+    outFace = outFace || pickS3Key(records, (r) => r.outBackImagePath || r.out?.face);
+  }
+
+  if (records.length === 0) return { EM: "Evidence session expired from Redis or not found on S3", EC: 0, DT: null };
+
+  const hasCompletedStatus = records.some((r) =>
+    ["COMPLETED", "PROCESSED"].includes(String(r.status || "").toUpperCase())
+  ) || Boolean(outPlate || outFace);
+
+  const signed = (key) => (key && key.startsWith("bgx/stations/") ? createPresignedEvidenceUrl(key) : null);
   return {
     EM: "Evidence loaded",
     EC: 1,
     DT: {
       ref,
-      status: record.status || null,
+      status: hasCompletedStatus ? "COMPLETED" : (records[0]?.status || null),
       in: {
-        plate: signed(record.frontImagePath || record.in?.plate),
-        face: signed(record.backImagePath || record.in?.face),
+        plate: signed(inPlate),
+        face: signed(inFace),
       },
       out: {
-        plate: signed(record.outFrontImagePath || record.out?.plate),
-        face: signed(record.outBackImagePath || record.out?.face),
+        plate: signed(outPlate),
+        face: signed(outFace),
       },
     },
   };
