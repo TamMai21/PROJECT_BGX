@@ -147,6 +147,10 @@ async function saveSession({ flow = "auto", stationCode, vehicleKey, session }) 
   const isCompleted = ['COMPLETED', 'PROCESSED'].includes(String(session.status || '').toUpperCase());
   const normKey = segment(normalizeKeyValue(vehicleKey));
   if (isCompleted) {
+    // Đồng bộ bản ghi COMPLETED sang cả luồng gốc nếu xe đi 2 làn khác nhau (VD: vào Auto -> ra Scan)
+    if (originFlow && originFlow !== flow && session.sessionId) {
+      await client.set(sessionKey(originFlow, stationCode, session.sessionId), serialized, { EX: ttlSeconds });
+    }
     // Khi xe đã ra (COMPLETED): Xóa toàn bộ activeKey ở cả flow hiện tại và flow gốc (nếu ra khác làn)
     const keysToDelete = new Set([
       activeKey(flow, stationCode, vehicleKey),

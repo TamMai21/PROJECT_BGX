@@ -314,10 +314,10 @@ export default function SmartGateSystem({
             const video = localVideoRef.current;
             const context = captureCanvas.getContext("2d");
 
-            // Scale tối ưu (max width 960px) để OCR ONNX chạy nhanh nhất mà vẫn nét biển số
+            // Scale tối ưu (max width 640px) để OCR ONNX chạy nhanh mà vẫn nét biển số
             const sourceWidth = video.videoWidth || 640;
             const sourceHeight = video.videoHeight || 480;
-            const scale = Math.min(1, 960 / sourceWidth);
+            const scale = Math.min(1, 640 / sourceWidth);
             captureCanvas.width = Math.round(sourceWidth * scale);
             captureCanvas.height = Math.round(sourceHeight * scale);
 
@@ -427,6 +427,7 @@ export default function SmartGateSystem({
             console.log('runCatchEvent đang bận xử lý hoặc chờ xác nhận, bỏ qua trigger arrival');
             return;
         }
+        let didCommitEvent = false;
         isProcessingRef.current = true;
         setIsProcessingEvent(true);
         console.log('runCatchEvent triggered:', eventData);
@@ -461,10 +462,10 @@ export default function SmartGateSystem({
             const normalizedPlate = String(plateInfo?.plate || '')
                 .toUpperCase()
                 .replace(/[^A-Z0-9]/g, '');
-            const isValidPlate = normalizedPlate.length >= 6
+            const isValidPlate = normalizedPlate.length >= 7
                 && normalizedPlate.length <= 12
                 && !['UNKNOWN', 'UNKNOW'].includes(normalizedPlate)
-                && /^[0-9]{2}[A-Z0-9]{1,3}[0-9]{3,6}$/.test(normalizedPlate);
+                && /^[0-9]{2}[A-Z][A-Z0-9]{0,2}[0-9]{3,6}$/.test(normalizedPlate);
             if (!isValidPlate) {
                 console.info('Ignoring YOLO arrival because no valid plate was read:', plateInfo?.plate || 'unknown');
                 return;
@@ -544,6 +545,7 @@ export default function SmartGateSystem({
                 captureData.plateNumber = normalizedPlate;
                 formData.set("data", JSON.stringify(captureData));
 
+                didCommitEvent = true;
                 let response = await recognizePlateAutomatic(formData);
                 console.log('res: ', response);
 
@@ -657,8 +659,10 @@ export default function SmartGateSystem({
 
             setShowCatchEventModal(true);
         } finally {
-            // Chờ 2.5s sau khi hiện thông báo để người dùng đọc thông báo và xe kịp di chuyển, rồi mới mở khóa
-            await new Promise(resolve => setTimeout(resolve, 2500));
+            // Chỉ giữ khóa cooldown khi đã xử lý 1 lượt xe thật; nếu chưa đọc được biển hợp lệ thì mở khóa ngay để thử lại nhanh
+            if (didCommitEvent) {
+                await new Promise(resolve => setTimeout(resolve, 1500));
+            }
             isProcessingRef.current = false;
             setIsProcessingEvent(false);
         }
@@ -885,8 +889,9 @@ export default function SmartGateSystem({
                 </div>
             )}
             <div className="mx-auto" style={{ maxWidth: '1500px' }}>
-                <div className="text-center mb-4">
-                    <h1 className="text-4xl font-bold text-slate-800 flex items-center justify-center gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div className="hidden lg:block lg:flex-1" />
+                    <h1 className="text-4xl font-bold text-slate-800 flex items-center justify-center gap-3 mb-0">
                         <Car className="text-blue-600" size={40} />
                         <span>Nhận diện tự động</span>
                         <span
@@ -955,6 +960,19 @@ export default function SmartGateSystem({
                             )}
                         </span>
                     </h1>
+                    <div className="lg:flex-1 flex justify-end">
+                        <div
+                            className="bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-slate-700 shadow-sm"
+                            style={{ fontSize: '12px', lineHeight: 1.35 }}
+                        >
+                            <div className="font-semibold text-slate-800">
+                                Giá vãng lai: <span className="font-normal">Xe máy <strong>4.000đ</strong>/lượt</span>
+                            </div>
+                            <div className="text-slate-600">
+                                <strong>Ô tô:</strong> &lt;4h: <strong>30k</strong> · 4–8h: <strong>60k</strong> · 8–24h: <strong>100k</strong> · &gt;24h: <strong>+5k/h</strong>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <canvas ref={canvasRef} style={{ display: 'none' }} />
@@ -1238,11 +1256,11 @@ export default function SmartGateSystem({
                                     Lịch sử sự kiện xe ra/vào ({catchEventHistory.length})
                                 </h3>
                                 <div className="space-y-3 max-h-64 overflow-y-auto">
-                                    {catchEventHistory.map((event) => (
+                                    {catchEventHistory.map((event, eventIdx) => (
                                         <div key={event.id} className="flex items-start justify-between gap-3 p-3 bg-orange-50 rounded-lg border border-orange-200">
                                             <div className="flex-1" style={{ minWidth: 0 }}>
                                                 <div className="font-medium text-slate-800">
-                                                    {event.vehicleCount} xe - {formatVehicleTypes(event.detections)}
+                                                    Xe {catchEventHistory.length - eventIdx} - {formatVehicleTypes(event.detections)}
                                                     {event.plate && <span className="ml-2 text-blue-700 font-bold"> | Biển số: {event.plate}</span>}
                                                 </div>
                                                 <div className="text-sm text-slate-500 mt-1">
@@ -1387,12 +1405,12 @@ export default function SmartGateSystem({
                             {/* Trạng thái hệ thống */}
                             <div className="py-3 border-bottom">
                                 <div className="flex flex-wrap gap-2">
-                                    <div className={`flex items-center gap-2 px-3 py-1 rounded-lg ${isConnected ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                                    <div style={{ display: 'none' }} className={`flex items-center gap-2 px-3 py-1 rounded-lg ${isConnected ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
                                         {isConnected ? <Wifi size={14} /> : <WifiOff size={14} />}
                                         <span className="font-medium text-xs">{isConnected ? 'Kết nối' : 'Mất kết nối'}</span>
                                     </div>
 
-                                    <div className={`flex items-center gap-2 px-3 py-1 rounded-lg ${config.syncMode ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
+                                    <div style={{ display: 'none' }} className={`flex items-center gap-2 px-3 py-1 rounded-lg ${config.syncMode ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
                                         <Monitor size={14} />
                                         <span className="font-medium text-xs">{config.syncMode ? 'Đồng bộ ON' : 'Đồng bộ OFF'}</span>
                                     </div>
@@ -1402,12 +1420,12 @@ export default function SmartGateSystem({
                                         <span className="font-medium text-xs">Camera {parseInt(selectedCamera) + 1}</span>
                                     </div>
 
-                                    <div className={`flex items-center gap-2 px-3 py-1 rounded-lg ${config.autoDetectPlate ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
+                                    <div style={{ display: 'none' }} className={`flex items-center gap-2 px-3 py-1 rounded-lg ${config.autoDetectPlate ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-gray-50 text-gray-600 border border-gray-200'}`}>
                                         <span className="font-medium text-xs">{config.autoDetectPlate ? 'Auto Plate ON' : 'Auto Plate OFF'}</span>
                                     </div>
 
                                     {isDetectingPlate && (
-                                        <div className="flex items-center gap-2 px-3 py-1 bg-yellow-50 text-yellow-700 border border-yellow-200 rounded-lg">
+                                        <div style={{ display: 'none' }} className="flex items-center gap-2 px-3 py-1 bg-yellow-50 text-yellow-700 border border-yellow-200 rounded-lg">
                                             <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
                                             <span className="font-medium text-xs">Đang detect biển số...</span>
                                         </div>
@@ -1424,8 +1442,8 @@ export default function SmartGateSystem({
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600 mt-3">
                                     <div className="flex items-center gap-1">
                                         <Car size={14} />
+                                        <span>Xe</span>
                                         <span className="font-medium text-orange-600">{catchEventHistory.length}</span>
-                                        <span>xe vào</span>
                                     </div>
                                     {lastPlateResult?.plate && !['unknown', 'unknow'].includes(String(lastPlateResult.plate).toLowerCase()) && (
                                         <span className="font-bold text-blue-700">{lastPlateResult.plate}</span>
@@ -1443,19 +1461,21 @@ export default function SmartGateSystem({
                                     <div className="bg-slate-50 rounded-lg p-3">
                                         <div className="text-xs text-slate-500">Tên bãi đỗ</div>
                                         <div className="font-bold text-slate-800 mt-1">
-                                            {stationaryData?.parkingLotName || stationaryData?.description || '---'}
+                                            {stationaryData?.name || stationaryData?.parkingLotName || stationaryData?.description || '---'}
                                         </div>
                                     </div>
                                     <div className="bg-slate-50 rounded-lg p-3">
                                         <div className="text-xs text-slate-500">Chỗ còn trống</div>
-                                        <div className="font-bold text-blue-600 mt-1">{stationaryData?.capacity ?? '---'}</div>
+                                        <div className="font-bold text-blue-600 mt-1">
+                                            {stationaryData?.availableSlots ?? stationaryData?.availableSpots ?? stationaryData?.capacity ?? '---'}
+                                        </div>
                                     </div>
                                     <div className="bg-slate-50 rounded-lg p-3">
                                         <div className="text-xs text-slate-500">Trạng thái</div>
-                                        <div className={`font-bold mt-1 ${stationaryData?.capacity > 0 ? 'text-green-600' : 'text-red-600'}`}>
-                                            {stationaryData?.capacity == null
+                                        <div className={`font-bold mt-1 ${(stationaryData?.availableSlots ?? stationaryData?.availableSpots ?? stationaryData?.capacity ?? 0) > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                            {(stationaryData?.availableSlots ?? stationaryData?.availableSpots ?? stationaryData?.capacity) == null
                                                 ? '---'
-                                                : (stationaryData.capacity > 0 ? 'Còn chỗ' : 'Đầy chỗ')}
+                                                : ((stationaryData?.availableSlots ?? stationaryData?.availableSpots ?? stationaryData?.capacity ?? 0) > 0 ? 'Còn chỗ' : 'Đầy chỗ')}
                                         </div>
                                     </div>
                                 </div>

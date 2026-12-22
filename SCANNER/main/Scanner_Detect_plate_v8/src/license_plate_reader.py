@@ -140,21 +140,24 @@ class LicensePlateReader:
         fast_mode: bool = False,
         enable_full_fallback: bool = True,
         max_vehicles: int = 6,
+        skip_vehicle_detect: bool = False,
     ) -> List[PlatePrediction]:
         if frame is None or frame.size == 0:
             return []
 
-        # 1. Tìm vehicles (để khoanh vùng hiển thị)
-        vehicle_boxes = self._detect_vehicles(frame)
-        if max_vehicles > 0 and len(vehicle_boxes) > max_vehicles:
-            vehicle_boxes = sorted(
-                vehicle_boxes,
-                key=lambda b: (b.x2 - b.x1) * (b.y2 - b.y1),
-                reverse=True,
-            )[:max_vehicles]
-
-        # 2. Tìm biển số bằng model trực tiếp trên toàn ảnh
+        # 1. Tìm biển số bằng model trực tiếp trên toàn ảnh trước
         plate_candidates = self._detect_plate_regions(frame)
+
+        # 2. Chỉ chạy vehicle detection khi cần (không bỏ qua và chưa có plate candidate hoặc cần xác định loại xe ngoài chế độ Camera 1 chuyên dụng)
+        vehicle_boxes: List[Detection] = []
+        if not skip_vehicle_detect:
+            vehicle_boxes = self._detect_vehicles(frame)
+            if max_vehicles > 0 and len(vehicle_boxes) > max_vehicles:
+                vehicle_boxes = sorted(
+                    vehicle_boxes,
+                    key=lambda b: (b.x2 - b.x1) * (b.y2 - b.y1),
+                    reverse=True,
+                )[:max_vehicles]
 
         predictions: List[PlatePrediction] = []
 
@@ -280,15 +283,49 @@ class LicensePlateReader:
 
         return predictions
 
+    def _is_watermark_noise(self, raw_text: str) -> bool:
+        text_upper = str(raw_text or "").strip().upper()
+        if not text_upper:
+            return True
+        if any(token in text_upper for token in ("DROIDCAM", "HTTP", "HTTPS", "WWW", ".APP", ".COM", ".NET", "USING")):
+            return True
+        alnum = re.sub(r"[^A-Z0-9]", "", text_upper)
+        if not alnum:
+            return True
+        # Biển số luôn phải có chữ số; chuỗi chỉ toàn chữ cái dài >= 3 (như watermark) thì bỏ qua
+        if not any(ch.isdigit() for ch in alnum) and len(alnum) >= 3:
+            return True
+        return False
+
+    def _plate_format_score(self, value: str) -> int:
+        # Biển dân sự VN chuẩn luôn có 4-5 chữ số cuối sau series (không có 6 chữ số cuối sau 1 chữ cái)
+        if re.fullmatch(r"\d{2}[A-Z][0-9A-Z]\d{4,5}", value):
+            return 4
+        if re.fullmatch(r"\d{2}[A-Z]{1,2}\d{4,5}", value):
+            return 4
+        if re.fullmatch(r"\d{2}[A-Z]{2}[0-9A-Z]\d{4,5}", value):
+            return 3
+        if re.fullmatch(r"\d{2}[A-Z][A-Z0-9]{0,2}\d{4,5}", value):
+            return 2
+        if re.fullmatch(r"\d{2}[A-Z][A-Z0-9]{0,2}\d{6}", value):
+            return 1
+        return 0
+
     def _full_image_ocr_fallback(self, frame: np.ndarray, fast_mode: bool) -> List[PlatePrediction]:
-        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        # Thêm viền trắng mỏng quanh ảnh chụp cận sát mép để không mất ký tự rìa trái/phải
+        pad = 16
+        padded = cv2.copyMakeBorder(frame, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=(245, 245, 245))
+        gray = cv2.cvtColor(padded, cv2.COLOR_BGR2GRAY)
         gray_bgr = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
         lines = []
         if self.rapid_ocr is not None:
             try:
                 result, _ = self.rapid_ocr(gray_bgr)
                 for item in result or []:
-                    lines.append({"box": item[0], "text": str(item[1]), "conf": float(item[2])})
+                    raw_txt = str(item[1])
+                    if self._is_watermark_noise(raw_txt):
+                        continue
+                    lines.append({"box": item[0], "text": raw_txt, "conf": float(item[2])})
             except Exception:
                 return []
         if not lines:
@@ -297,39 +334,33 @@ class LicensePlateReader:
         def normalize(value: str) -> str:
             return re.sub(r"[^A-Z0-9]", "", value.upper())
 
-        def plate_score(value: str) -> int:
-            if re.fullmatch(r"\d{2}[A-Z]\d{5,6}", value):
-                return 3
-            if re.fullmatch(r"\d{2}[A-Z0-9]{1,2}\d{4,6}", value):
-                return 2
-            return 1 if re.fullmatch(r"\d{2}[A-Z0-9]{5,7}", value) else 0
-
         ordered = sorted(
-            lines[:20],
+            lines[:16],
             key=lambda item: (
-                min(float(point[1]) for point in item["box"]),
+                round(sum(float(point[1]) for point in item["box"]) / max(1, len(item["box"])) / 25.0),
                 min(float(point[0]) for point in item["box"]),
             ),
         )
         candidates = []
-        for size in range(1, min(3, len(ordered)) + 1):
+        for size in range(1, min(2, len(ordered)) + 1):
             for group in combinations(ordered, size):
                 value = normalize("".join(item["text"] for item in group))
-                score = plate_score(value)
+                score = self._plate_format_score(value)
                 if score == 0:
                     continue
-                xs = [float(point[0]) for item in group for point in item["box"]]
-                ys = [float(point[1]) for item in group for point in item["box"]]
+                xs = [max(0.0, float(point[0]) - pad) for item in group for point in item["box"]]
+                ys = [max(0.0, float(point[1]) - pad) for item in group for point in item["box"]]
                 aspect = (max(xs) - min(xs)) / max(1.0, max(ys) - min(ys))
                 if not 0.55 <= aspect <= 7.0:
                     continue
                 confidence = sum(float(item["conf"]) for item in group) / len(group)
-                candidates.append((score, confidence, len(value), value, xs, ys))
+                # Ưu tiên đúng chuẩn VN (4-5 số cuối) trước, rồi mới tới confidence
+                candidates.append((score, confidence, len(value) in (8, 9), len(value), value, xs, ys))
 
         if not candidates:
             return []
-        candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-        _, confidence, _, value, xs, ys = candidates[0]
+        candidates.sort(key=lambda item: (item[0], round(item[1], 3), item[2], item[3]), reverse=True)
+        _, confidence, _, _, value, xs, ys = candidates[0]
         plate_box = Detection(int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)), 0.1)
         height, width = frame.shape[:2]
         vehicle_box = Detection(
@@ -472,29 +503,37 @@ class LicensePlateReader:
     def _ocr_digits(self, crop: np.ndarray, fast_mode: bool = False) -> Tuple[str, float]:
         if crop.size == 0:
             return "", 0.0
-# tien xu ly grayscale+histogram+blur+adaptive threshold+upscale
-        gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-        enhanced = cv2.equalizeHist(gray)
-        blurred = cv2.GaussianBlur(gray, (3, 3), 0)
-        binary = cv2.adaptiveThreshold(blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 5)
 
-        up_h = max(32, int(crop.shape[0] * 2.0))
-        up_w = max(32, int(crop.shape[1] * 2.0))
+        # Nếu ảnh crop lớn sẵn (> 480px) thì không upscale 2x gây chậm và nhòe nét chữ
+        ch, cw = crop.shape[:2]
+        if cw > 560:
+            scale = 560.0 / cw
+            work_crop = cv2.resize(crop, (560, max(32, int(ch * scale))), interpolation=cv2.INTER_AREA)
+        elif cw < 240:
+            scale = min(2.0, 320.0 / max(1, cw))
+            work_crop = cv2.resize(crop, (max(32, int(cw * scale)), max(32, int(ch * scale))), interpolation=cv2.INTER_CUBIC)
+        else:
+            work_crop = crop
+
+        gray = cv2.cvtColor(work_crop, cv2.COLOR_BGR2GRAY)
 
         if fast_mode:
             variants = [
-                cv2.resize(crop, (up_w, up_h), interpolation=cv2.INTER_CUBIC),
+                work_crop,
                 cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR),
             ]
         else:
+            enhanced = cv2.equalizeHist(gray)
+            blurred = cv2.GaussianBlur(gray, (3, 3), 0)
+            binary = cv2.adaptiveThreshold(blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 5)
             variants = [
+                work_crop,
                 cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR),
                 cv2.cvtColor(enhanced, cv2.COLOR_GRAY2BGR),
                 cv2.cvtColor(binary, cv2.COLOR_GRAY2BGR),
-                cv2.resize(crop, (up_w, up_h), interpolation=cv2.INTER_CUBIC),
             ]
 
-        candidates: List[Tuple[str, float]] = []
+        candidates: List[Tuple[int, float, int, str]] = []
         for variant in variants:
             lines = []
             if self.rapid_ocr is not None:
@@ -503,44 +542,55 @@ class LicensePlateReader:
                 except Exception:
                     rapid_result = None
 
-                for text, conf in self._extract_rapid_candidates(rapid_result):
-                    if not text or conf < self.ocr_conf:
-                        continue
-                    lines.append((text, conf))
+                if isinstance(rapid_result, list):
+                    raw_items = []
+                    for item in rapid_result:
+                        if not isinstance(item, list) or len(item) < 3:
+                            continue
+                        text = str(item[1])
+                        conf = item[2]
+                        if not isinstance(conf, (int, float)) or float(conf) < self.ocr_conf:
+                            continue
+                        if self._is_watermark_noise(text):
+                            continue
+                        box_pts = item[0] if isinstance(item[0], list) and len(item[0]) >= 4 else [[0, 0]]
+                        cy = sum(float(p[1]) for p in box_pts) / len(box_pts)
+                        cx = min(float(p[0]) for p in box_pts)
+                        raw_items.append((round(cy / 20.0), cx, text, float(conf)))
+                    raw_items.sort(key=lambda it: (it[0], it[1]))
+                    lines = [(it[2], it[3]) for it in raw_items]
 
             elif self.ocr is not None:
                 try:
-                    # Với crop sát, nếu det=False thì sẽ gộp chung vào 1 item, ta không cần phải gộp lại.
-                    # Nhưng với biển số 2 dòng, det=False có thể dính lại thành dãy lỗi hoặc bỏ sót dòng 2.
-                    # det=True tốn thời gian hơn 1 chút. Ta thử det=False vẫn hiệu quả nếu biển dài
                     ocr_result = self.ocr.ocr(variant, det=False, rec=True, cls=False)
                 except Exception:
                     continue
 
                 for text, conf in self._extract_ocr_candidates(ocr_result):
-                    if not text or conf < self.ocr_conf:
+                    if not text or conf < self.ocr_conf or self._is_watermark_noise(text):
                         continue
                     lines.append((text, conf))
 
             if lines:
-                # Ghi nhận tất cả dòng của variant này thành 1 biển số!
-                # Giúp nhận diện chính xác biển vuông có 2 line text
                 combined_text = "".join([l[0] for l in lines])
-                combined_text = combined_text.replace(' ', '').replace('-', '').replace('.', '').upper()
+                combined_text = re.sub(r"[^A-Z0-9]", "", combined_text.upper())
                 avg_conf = sum([l[1] for l in lines]) / len(lines)
-                candidates.append((combined_text, avg_conf))
+                fmt_score = self._plate_format_score(combined_text)
+                candidates.append((fmt_score, avg_conf, len(combined_text), combined_text))
+                # Ở fast_mode, nếu biến thể đầu tiên đã đọc ra biển chuẩn với độ tin cậy cao thì dừng sớm
+                if fast_mode and fmt_score >= 4 and avg_conf >= 0.85:
+                    break
 
         if not candidates:
             return "", 0.0
 
-        candidates.sort(key=lambda c: (c[1], len(c[0])), reverse=True)
-        return candidates[0][0], candidates[0][1]
+        candidates.sort(key=lambda c: (c[0], c[1], c[2]), reverse=True)
+        return candidates[0][3], candidates[0][1]
 
     def _is_valid_plate_number(self, text: str) -> bool:
-        # valid bien so, Hỗ trợ ký tự A-Z và số, có thể có khoảng trống trước đó
-        # Thường từ 4 đến 15 ký tự -> vd 29G133333 = 9 ký tự
+        # valid bien so: sau 2 số đầu luôn phải có ít nhất 1 chữ cái series (vd: 12B116888, 30F55775)
         text = re.sub(r"[^A-Z0-9]", "", text.upper())
-        return bool(re.fullmatch(r"\d{2}[A-Z0-9]{1,2}\d{4,6}", text))
+        return bool(re.fullmatch(r"\d{2}[A-Z][A-Z0-9]{0,2}\d{4,6}", text))
 
     def _extract_ocr_candidates(self, ocr_result: object) -> List[Tuple[str, float]]:
         parsed: List[Tuple[str, float]] = []

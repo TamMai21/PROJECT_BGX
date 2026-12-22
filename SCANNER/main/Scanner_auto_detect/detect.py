@@ -865,9 +865,9 @@ def detect_plate():
         if img is None:
             return jsonify({"EM": "invalid image", "EC": -1, "DT": []}), 400
 
-        if img.shape[1] > 960:
-            scale = 960.0 / img.shape[1]
-            img = cv2.resize(img, (960, int(img.shape[0] * scale)))
+        if img.shape[1] > 640:
+            scale = 640.0 / img.shape[1]
+            img = cv2.resize(img, (640, int(img.shape[0] * scale)), interpolation=cv2.INTER_AREA)
 
         reader = get_plate_reader()
         predictions = reader.read_plates_from_frame(
@@ -875,6 +875,7 @@ def detect_plate():
             fast_mode=True,
             enable_full_fallback=True,
             max_vehicles=2,
+            skip_vehicle_detect=True,
         )
         logger.info(
             "Plate reader finished: predictions=%d image=%dx%d",

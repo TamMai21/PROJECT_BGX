@@ -20,11 +20,11 @@ const membershipData = {
                     "isActive": false,
                     "duration": 30,
                     "durationUnit": "ngày",
-                    "price": 350000,
-                    "savedAmount": 50000,
-                    "description": "Gói tiết kiệm chi phí gửi xe theo tháng",
+                    "price": 60000,
+                    "savedAmount": 60000,
+                    "description": "Gói tiết kiệm chi phí gửi xe theo tháng (1 lượt/ngày = 120.000đ)",
                     "benefits": [
-                        "Tiết kiệm đến 15% phí gửi xe",
+                        "Tiết kiệm 60.000đ (50%) so với gửi trung bình 1 lượt mỗi ngày/4k 1 lượt",
                         "Áp dụng tại tất cả các khu vực bãi đỗ xe",
                         "Hỗ trợ quản lý thẻ giữ xe thông minh"
                     ],
@@ -42,11 +42,11 @@ const membershipData = {
                     "isActive": false,
                     "duration": 90,
                     "durationUnit": "ngày",
-                    "price": 900000,
-                    "savedAmount": 150000,
-                    "description": "Gói giữ xe ưu đãi theo quý",
+                    "price": 160000,
+                    "savedAmount": 200000,
+                    "description": "Gói giữ xe ưu đãi theo quý (1 lượt/ngày = 360.000đ)",
                     "benefits": [
-                        "Tiết kiệm đến 20% phí gửi xe",
+                        "Tiết kiệm 200.000đ so với gửi trung bình 1 lượt mỗi ngày/4k 1 lượt",
                         "Vị trí đỗ xe ưu tiên tại các khu vực đông đúc",
                         "Ưu đãi gửi xe tại tất cả bãi đỗ trong trường"
                     ],
@@ -64,11 +64,11 @@ const membershipData = {
                     "isActive": false,
                     "duration": 180,
                     "durationUnit": "ngày",
-                    "price": 1500000,
-                    "savedAmount": 350000,
-                    "description": "Gói giữ xe VIP nửa năm tiết kiệm vượt trội",
+                    "price": 300000,
+                    "savedAmount": 420000,
+                    "description": "Gói giữ xe VIP nửa năm tiết kiệm vượt trội (1 lượt/ngày = 720.000đ)",
                     "benefits": [
-                        "Tiết kiệm đến 25% phí gửi xe",
+                        "Tiết kiệm 420.000đ so với gửi trung bình 1 lượt mỗi ngày/4k 1 lượt",
                         "Vị trí đỗ xe VIP dành riêng tại tất cả khu vực",
                         "Hỗ trợ tìm chỗ đỗ xe ưu tiên qua ứng dụng",
                         "Miễn phí đỗ xe ngoài giờ (sau 22:00)"
@@ -88,11 +88,11 @@ const membershipData = {
                     "isActive": false,
                     "duration": 365,
                     "durationUnit": "ngày",
-                    "price": 3500000,
+                    "price": 460000,
                     "savedAmount": 1000000,
-                    "description": "Gói đặc quyền VIP toàn năm",
+                    "description": "Gói đặc quyền VIP toàn năm (1 lượt/ngày = 1.460.000đ)",
                     "benefits": [
-                        "Tiết kiệm đến 30% phí gửi xe",
+                        "Tiết kiệm 1.000.000đ so với gửi trung bình 1 lượt mỗi ngày/4k 1 lượt",
                         "Vị trí đỗ xe VIP dành riêng",
                         "Hỗ trợ giữ chỗ đỗ xe qua ứng dụng linh hoạt",
                         "Miễn phí đỗ xe ngoài giờ và cuối tuần"
