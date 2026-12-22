@@ -103,6 +103,16 @@ const getParkingEvidence = async (ref) => {
     throw error;
   }
 };
+
+const findUserByLicensePlate = async (licensePlate) => {
+  try {
+    const clean = String(licensePlate || "").trim().replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+    if (!clean) return null;
+    return await axios.post("/api/user/findByLicensePlate", { licensePlate: clean });
+  } catch (error) {
+    return null;
+  }
+};
 export const haandleGetParkingLotInfo = (id) => {
   try {
     return axios.get(`/api/parking-lot/${id}`, {
@@ -183,6 +193,7 @@ export {
   addTicket,
   getAllTicket,
   getParkingEvidence,
+  findUserByLicensePlate,
   getAllTicketInArea,
   getAllTicketOutArea,
   getTicketByLicensePlate,

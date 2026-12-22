@@ -50,6 +50,24 @@ const formatTurnLabel = (mode) => {
     return mode || 'Đang xử lý';
 };
 
+const formatEventFeeLabel = (event) => {
+    if (!event) return '---';
+    const isGuest = !event.user && /vãng lai/i.test(String(event.customerType || ''));
+    const numericFee = event.fee == null ? null : Number(event.fee);
+    if (isGuest) {
+        const vLabel = formatVehicleTypes(event.detections);
+        const isCar = /ô\s*tô|car/i.test(vLabel);
+        if (isCar && (numericFee == null || numericFee <= 0)) {
+            return 'Thu phí theo giờ khi ra';
+        }
+        const feeVal = numericFee != null && numericFee > 0 ? numericFee : 4000;
+        return `Thu phí ${feeVal.toLocaleString('vi-VN')} VNĐ khi ra`;
+    }
+    if (numericFee === 0) return 'Không thu phí';
+    if (numericFee == null) return '---';
+    return `${numericFee.toLocaleString('vi-VN')} VNĐ`;
+};
+
 function useVideoSocket(serverUrl, roomId, maxFps = 25) {
 
     const [socket, setSocket] = useState(null);
@@ -1289,8 +1307,13 @@ export default function SmartGateSystem({
                                                 <div className="text-sm text-slate-700 mt-1 flex flex-wrap gap-3">
                                                     <span><strong>Vào:</strong> {event.timeIn ? new Date(event.timeIn).toLocaleString('vi-VN') : '---'}</span>
                                                     <span><strong>Ra:</strong> {event.timeOut ? new Date(event.timeOut).toLocaleString('vi-VN') : '---'}</span>
-                                                    <span><strong>Phương thức:</strong> {event.paymentMethod || '---'}</span>
-                                                    <span><strong>Phí:</strong> {event.fee == null ? '---' : `${Number(event.fee).toLocaleString('vi-VN')} VNĐ`}</span>
+                                                    {['VÀO', 'RA'].includes(formatTurnLabel(event.mode)) && (
+                                                        <span>
+                                                            <strong>Phương thức:</strong>{' '}
+                                                            {formatTurnLabel(event.mode) === 'RA' ? 'Ra bằng cổng tự động' : 'Vào bằng cổng tự động'}
+                                                        </span>
+                                                    )}
+                                                    <span><strong>Phí:</strong> {formatEventFeeLabel(event)}</span>
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-2" style={{ flexShrink: 0 }}>
@@ -1442,7 +1465,7 @@ export default function SmartGateSystem({
                                 <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600 mt-3">
                                     <div className="flex items-center gap-1">
                                         <Car size={14} />
-                                        <span>Xe</span>
+                                        <span>Xe đã qua trong phiên này:</span>
                                         <span className="font-medium text-orange-600">{catchEventHistory.length}</span>
                                     </div>
                                     {lastPlateResult?.plate && !['unknown', 'unknow'].includes(String(lastPlateResult.plate).toLowerCase()) && (
@@ -1578,8 +1601,13 @@ export default function SmartGateSystem({
                                 <div className="flex flex-wrap gap-4">
                                     <span><strong>Vào:</strong> {selectedHistoryEvent.timeIn ? new Date(selectedHistoryEvent.timeIn).toLocaleString('vi-VN') : '---'}</span>
                                     <span><strong>Ra:</strong> {selectedHistoryEvent.timeOut ? new Date(selectedHistoryEvent.timeOut).toLocaleString('vi-VN') : '---'}</span>
-                                    <span><strong>Phương thức:</strong> {selectedHistoryEvent.paymentMethod || '---'}</span>
-                                    <span><strong>Phí:</strong> {selectedHistoryEvent.fee == null ? '---' : `${Number(selectedHistoryEvent.fee).toLocaleString('vi-VN')} VNĐ`}</span>
+                                    {['VÀO', 'RA'].includes(formatTurnLabel(selectedHistoryEvent.mode)) && (
+                                        <span>
+                                            <strong>Phương thức:</strong>{' '}
+                                            {formatTurnLabel(selectedHistoryEvent.mode) === 'RA' ? 'Ra bằng cổng tự động' : 'Vào bằng cổng tự động'}
+                                        </span>
+                                    )}
+                                    <span><strong>Phí:</strong> {formatEventFeeLabel(selectedHistoryEvent)}</span>
                                 </div>
                             </div>
 
