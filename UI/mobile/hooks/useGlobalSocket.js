@@ -14,17 +14,17 @@ import { setUnreadNotificationCount, fetchUserAccount } from '../redux/slice/use
 import { store } from '../redux/store/store';
 
 const getNotifyServer = () => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        const host = window.location.hostname;
-        if (host === 'localhost' || host === '127.0.0.1') {
-            return 'http://localhost:3001';
-        }
-    }
     if (NOTIFICATION_URL && NOTIFICATION_URL !== 'undefined') {
         return NOTIFICATION_URL;
     }
     if (API_URL && API_URL !== 'undefined') {
         return API_URL.includes(':1014') ? API_URL.replace(':1014', ':3001') : API_URL;
+    }
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        const host = window.location.hostname;
+        if (host === 'localhost' || host === '127.0.0.1') {
+            return 'http://localhost:3001';
+        }
     }
     return 'https://smartpark.cellvany.id.vn';
 };

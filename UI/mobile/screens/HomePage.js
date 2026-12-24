@@ -60,70 +60,27 @@ const HomePage = ({ navigation, promotions, announcements }) => {
     });
   };
 
-// Metadata chi tiết các khu vực bãi xe trong trường (Khớp với thuyết minh Đồ án)
-const PARKING_LOT_METADATA = {
-  'GL': {
-    friendlyName: 'Khu Giảng đường H-X (GL)',
-    location: 'Cổng 2 • Dãy phòng học lý thuyết',
-    iconColor: '#1565C0',
-    iconBg: '#E3F2FD',
-  },
-  'GR': {
-    friendlyName: 'Khu Giảng đường A-B (GR)',
-    location: 'Cổng 1 • Tòa nhà trung tâm hiệu bộ',
-    iconColor: '#1565C0',
-    iconBg: '#E3F2FD',
-  },
-  'BL': {
-    friendlyName: 'Khu Thư viện trung tâm (BL)',
-    location: 'Tòa nhà Thư viện trung tâm 7 tầng',
-    iconColor: '#E65100',
-    iconBg: '#FFF3E0',
-  },
-  'BR': {
-    friendlyName: 'Khu Ký túc xá sinh viên (BR)',
-    location: 'Khuôn viên Ký túc xá sinh viên',
-    iconColor: '#2E7D32',
-    iconBg: '#E8F5E9',
-  },
-  'VR': {
-    friendlyName: 'Khu Nhà thi đấu & Thể thao (VR)',
-    location: 'Cạnh Sân vận động & Nhà thể thao',
-    iconColor: '#C62828',
-    iconBg: '#FFEBEE',
-  },
-  'G1L': {
-    friendlyName: 'Khu Giảng đường tầng 1 (G1L)',
-    location: 'Bãi xe nổi tầng 1 bên trái',
-    iconColor: '#1565C0',
-    iconBg: '#E3F2FD',
-  },
-  'T': {
-    friendlyName: 'Bãi xe sân thượng (T)',
-    location: 'Tầng thượng tòa nhà giữ xe',
-    iconColor: '#1565C0',
-    iconBg: '#E3F2FD',
-  },
-};
-
-  // Map parking areas với useMemo
+  // Map parking areas với useMemo (đồng bộ 100% tên và vị trí thật từ MongoDB giống Web Admin)
   const parkingAreas = useMemo(() => {
     if (!isAuthenticated) return [];
     return (parkingLots || []).map(p => {
       const rawCode = String(p.parkingLotName || p.code || p.name || '').trim().toUpperCase();
-      const meta = PARKING_LOT_METADATA[rawCode] || {};
       const cap = parseInt(p.capacity || p.totalSpot || 500, 10);
       const occ = parseInt(p.currentVehicles || p.occupiedSpot || 0, 10);
       const avail = typeof p.available === 'number' ? p.available : Math.max(0, cap - occ);
+      const dbDesc = String(p.description || p.location || p.name || '').trim();
+      const displayName = dbDesc
+        ? (rawCode && !dbDesc.toUpperCase().includes(`(${rawCode})`) ? `${dbDesc} (${rawCode})` : dbDesc)
+        : (rawCode ? `Khu vực ${rawCode}` : 'Bãi xe');
 
       return {
         id: p.parkingLotId || p.id || rawCode,
         code: rawCode,
-        name: meta.friendlyName || (rawCode ? `Khu vực ${rawCode}` : p.name || 'Bãi xe'),
-        location: meta.location || p.location || p.description || 'Đại học Công nghiệp TP.HCM',
-        description: meta.location || p.location || p.description || 'Đại học Công nghiệp TP.HCM',
-        iconColor: meta.iconColor || '#1565C0',
-        iconBg: meta.iconBg || '#E3F2FD',
+        name: displayName,
+        location: dbDesc || 'Đại học Công nghiệp TP.HCM',
+        description: dbDesc || 'Đại học Công nghiệp TP.HCM',
+        iconColor: '#1565C0',
+        iconBg: '#E3F2FD',
         total: cap,
         available: avail,
         status: p.status || 'Active',
@@ -273,7 +230,9 @@ const PARKING_LOT_METADATA = {
   const renderParkingArea = useCallback(({ item }) => {
     const total = item.total || 500;
     const avail = Math.max(0, item.available);
-    const fillPercent = Math.max(0, Math.min(100, Math.round((avail / total) * 100)));
+    const fillPercent = avail >= total
+      ? 100
+      : Math.max(0, Math.min(99, Math.floor((avail / total) * 100)));
 
     let statusBadge = {
       label: 'Còn chỗ',
@@ -282,7 +241,7 @@ const PARKING_LOT_METADATA = {
       barColor: '#43A047',
     };
 
-    if (avail <= 15 || fillPercent <= 5) {
+    if (avail <= 0) {
       statusBadge = {
         label: 'Đã đầy',
         badgeBg: '#FFEBEE',

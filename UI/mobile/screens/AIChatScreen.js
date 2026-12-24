@@ -357,6 +357,7 @@ const AIChatScreen = ({ navigation }) => {
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={0}>
         <FlatList
           ref={listRef}
+          style={styles.list}
           data={messages}
           keyExtractor={(item, index) => item.id || `${item.role}-${index}`}
           renderItem={renderMessage}
@@ -412,8 +413,13 @@ const AIChatScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#1565C0' },
-  container: { flex: 1, backgroundColor: '#F4F7FB' },
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#1565C0',
+    ...(Platform.OS === 'web' ? { height: '100vh', maxHeight: '100vh', overflow: 'hidden' } : {}),
+  },
+  container: { flex: 1, minHeight: 0, overflow: 'hidden', backgroundColor: '#F4F7FB' },
+  list: { flex: 1, minHeight: 0 },
   header: { paddingVertical: 14, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#1565C0' },
   headerIdentity: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 6 },
   headerButton: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
