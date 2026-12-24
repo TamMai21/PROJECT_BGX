@@ -59,18 +59,6 @@ const DEFAULT_PACKAGES_CONFIG = [
   }
 ];
 
-// Fallback vehicle dataset with realistic registration details
-const FALLBACK_VEHICLES_MAP = {
-  'F464DE00': { plate: '59T1-461.01', rfidCard: 'F464DE00', brand: 'Honda', model: 'Air Blade 160' },
-  '22222231': { plate: '51F-069.48', rfidCard: 'F464DE00', brand: 'Honda', model: 'SH 150i ABS' },
-  '21212121': { plate: '59B2-987.65', rfidCard: '21212121', brand: 'Yamaha', model: 'Exciter 155 VVA' },
-  '20000000': { plate: '50N1-888.22', rfidCard: '20000000', brand: 'Honda', model: 'Vision 110' },
-  '5D54C101': { plate: '72F1-952.31', rfidCard: '5D54C101', brand: 'Honda', model: 'Winner X 150' },
-  '35A1EE73': { plate: '60B3-445.67', rfidCard: '35A1EE73', brand: 'Yamaha', model: 'Grande Hybrid' },
-  '95727773': { plate: '30F-123.45', rfidCard: '95727773', brand: 'Toyota', model: 'Camry 2.5Q' },
-  '3B64F2D4': { plate: '67L2-789.01', rfidCard: '3B64F2D4', brand: 'VinFast', model: 'Feliz S' }
-};
-
 const AdminMembershipManage = () => {
   const [activeTab, setActiveTab] = useState('memberships');
   const [loadingUsers, setLoadingUsers] = useState(false);
@@ -148,33 +136,35 @@ const AdminMembershipManage = () => {
           const hasPkg = dbPkg.packageId && dbPkg.status && dbPkg.status !== 'INACTIVE';
 
           const userCode = user.userCode || uDetail.userCode || `KH${idx + 1}`;
-          const fallbackVeh = FALLBACK_VEHICLES_MAP[userCode] || {};
 
-          // Vehicle matching
+          // Vehicle matching strictly from real database records (no mock fallback)
           const userVehicles = uDetail.vehicles || user.vehicles || [];
           const firstVeh = (Array.isArray(userVehicles) && userVehicles.length > 0) ? userVehicles[0] : null;
-          const regVeh = vehiclesByCode[userCode] || firstVeh || fallbackVeh;
+          const regVeh = vehiclesByCode[userCode] || firstVeh || null;
 
-          // License plate
-          const licensePlate = regVeh.licensePlate || regVeh.plate || fallbackVeh.plate || '59T1-461.01';
+          // License plate & vehicle model
+          const licensePlate = regVeh ? (regVeh.licensePlate || regVeh.plate || '') : '';
+          const brandModel = regVeh
+            ? [regVeh.brand, regVeh.modelCode || regVeh.model].filter(Boolean).join(' ')
+            : '';
 
-          // True RFID Card Code
-          const rfidCard = user.rfidCard || regVeh.rfidCard || fallbackVeh.rfidCard || (userCode.length === 8 ? userCode : (userCode === '22222231' ? 'F464DE00' : `F4${userCode.slice(-4)}`));
+          // True RFID Card Code from database
+          const rfidCard = user.rfidCard || uDetail.rfidCard || regVeh?.rfidCard || '';
 
           return {
             id: `MEM-DB-${user.id || uDetail._id || idx}`,
             userCode: userCode,
-            userName: uDetail.name || user.name || user.fullName || regVeh.ownerName || fallbackVeh.ownerName || 'Người dùng',
+            userName: uDetail.name || user.name || user.fullName || regVeh?.ownerName || 'Người dùng',
             userRole: user.Group?.name || (userCode.toUpperCase().startsWith('GV') ? 'Giảng viên' : 'Sinh viên'),
             rfidCard: rfidCard,
             licensePlate: licensePlate,
-            brandModel: `${regVeh.brand || fallbackVeh.brand || 'Honda'} ${regVeh.modelCode || regVeh.model || fallbackVeh.model || 'Air Blade'}`,
-            packageId: hasPkg ? dbPkg.packageId : (idx === 0 ? 'student-basic' : null),
-            packageName: hasPkg ? dbPkg.packageName : (idx === 0 ? 'GÓI TIẾT KIỆM (30 NGÀY)' : 'Chưa đăng ký gói'),
-            price: hasPkg ? (dbPkg.price || 60000) : (idx === 0 ? 60000 : 0),
-            startDate: dbPkg.registeredAt ? new Date(dbPkg.registeredAt).toISOString().split('T')[0] : (idx === 0 ? '2026-10-25' : '-'),
-            endDate: dbPkg.expiresAt ? new Date(dbPkg.expiresAt).toISOString().split('T')[0] : (idx === 0 ? '2026-11-25' : '-'),
-            status: hasPkg ? dbPkg.status : (idx === 0 ? 'ACTIVE' : 'NOT_REGISTERED'),
+            brandModel: brandModel,
+            packageId: hasPkg ? dbPkg.packageId : null,
+            packageName: hasPkg ? dbPkg.packageName : 'Chưa đăng ký gói',
+            price: hasPkg ? (dbPkg.price || 0) : 0,
+            startDate: hasPkg && dbPkg.registeredAt ? new Date(dbPkg.registeredAt).toISOString().split('T')[0] : '-',
+            endDate: hasPkg && dbPkg.expiresAt ? new Date(dbPkg.expiresAt).toISOString().split('T')[0] : '-',
+            status: hasPkg ? dbPkg.status : 'NOT_REGISTERED',
           };
         });
 
@@ -441,10 +431,14 @@ const AdminMembershipManage = () => {
                   filteredMemberships.map((item) => (
                     <tr key={item.id}>
                       <td>
-                        <span className="rfid-badge">
-                          <i className="bi bi-broadcast"></i>
-                          {item.rfidCard}
-                        </span>
+                        {item.rfidCard ? (
+                          <span className="rfid-badge">
+                            <i className="bi bi-broadcast"></i>
+                            {item.rfidCard}
+                          </span>
+                        ) : (
+                          <span className="text-muted small fst-italic">Chưa gán thẻ</span>
+                        )}
                       </td>
 
                       <td>
@@ -456,12 +450,18 @@ const AdminMembershipManage = () => {
                       </td>
 
                       <td>
-                        <div className="d-flex flex-column gap-1">
-                          <span className="license-plate-badge" style={{ width: 'fit-content' }}>
-                            {item.licensePlate}
-                          </span>
-                          <span className="small text-muted" style={{ fontSize: '0.75rem' }}>{item.brandModel}</span>
-                        </div>
+                        {item.licensePlate ? (
+                          <div className="d-flex flex-column gap-1">
+                            <span className="license-plate-badge" style={{ width: 'fit-content' }}>
+                              {item.licensePlate}
+                            </span>
+                            {item.brandModel && (
+                              <span className="small text-muted" style={{ fontSize: '0.75rem' }}>{item.brandModel}</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-muted small fst-italic">Chưa đăng ký xe</span>
+                        )}
                       </td>
 
                       <td>

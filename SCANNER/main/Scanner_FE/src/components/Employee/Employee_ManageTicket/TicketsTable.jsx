@@ -284,6 +284,7 @@ const TicketsTable = ({ data }) => {
         onHide={() => { setEvidence(null); setEvidenceError(""); setSelectedTicket(null); }}
         size="lg"
         centered
+        scrollable
       >
         <Modal.Header closeButton className="border-bottom bg-light">
           <Modal.Title className="fs-5 fw-bold text-dark d-flex align-items-center gap-2">
