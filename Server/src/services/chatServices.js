@@ -1,6 +1,7 @@
 import axios from "axios";
 import db from "../data/index";
 import userServices from "./userServices";
+import adminParkingLotServices from "./advanceServices/admin_parkingLotServices";
 import vehicleServices from "./vehicleService";
 const {
   normalizeText,
@@ -201,19 +202,47 @@ const answerVehicles = async (userCode, message = "") => {
 };
 
 const answerParkingLots = async () => {
-  const response = await userServices.getListParkingLots();
-  const lots = Array.isArray(response?.DT) ? response.DT : [];
+  let lots = [];
+  try {
+    const liveRes = await adminParkingLotServices.getListParkingLots();
+    if (Array.isArray(liveRes?.DT) && liveRes.DT.length > 0) {
+      lots = liveRes.DT;
+    }
+  } catch (err) {
+    console.warn("Chat fallback to userServices.getListParkingLots:", err.message);
+  }
+  if (!lots.length) {
+    const response = await userServices.getListParkingLots();
+    lots = Array.isArray(response?.DT) ? response.DT : [];
+  }
   if (!lots.length) return buildResult("Hiện chưa lấy được thông tin chỗ trống của các bãi xe.");
 
-  const lines = lots.map((lot, index) =>
-    `${index + 1}. ${lot.description || lot.parkingLotName}: ${Number(lot.capacity || 0).toLocaleString("vi-VN")} chỗ trống (${lot.status || "chưa rõ trạng thái"}).`
+  const resolvedLots = lots.map((lot) => {
+    const totalCap = Number(lot.capacity ?? lot.totalSpot ?? 0);
+    const occupied = Number(lot.currentVehicles ?? lot.occupiedSpot ?? 0);
+    const avail =
+      typeof lot.availableSlots === "number"
+        ? lot.availableSlots
+        : (typeof lot.available === "number" ? lot.available : Math.max(0, totalCap - occupied));
+    return {
+      title: lot.description || lot.name || lot.parkingLotName,
+      parkingLotId: lot.parkingLotId || lot.code,
+      totalCap,
+      avail,
+      status: lot.status || "UNKNOWN",
+    };
+  });
+
+  const lines = resolvedLots.map((lot, index) =>
+    `${index + 1}. ${lot.title}: ${lot.avail.toLocaleString("vi-VN")}/${lot.totalCap.toLocaleString("vi-VN")} chỗ trống (${lot.status}).`
   );
-  return buildResult(`Tình trạng các bãi xe:\n${lines.join("\n")}`, lots.map((lot) => ({
+  return buildResult(`Tình trạng các bãi xe:\n${lines.join("\n")}`, resolvedLots.map((lot) => ({
     type: "parking_lot",
-    title: lot.description || lot.parkingLotName,
+    title: lot.title,
     parkingLotId: lot.parkingLotId,
-    capacity: Number(lot.capacity || 0),
-    status: lot.status || "UNKNOWN",
+    capacity: lot.avail,
+    totalCapacity: lot.totalCap,
+    status: lot.status,
   })));
 };
 
