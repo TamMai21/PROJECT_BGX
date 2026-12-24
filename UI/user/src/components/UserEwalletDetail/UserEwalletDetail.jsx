@@ -375,20 +375,6 @@ const UserEwalletDetail = () => {
                     {user?.userData?.userData?.fullName || user?.userData?.userCode || "NGƯỜI DÙNG"}
                   </span>
                 </div>
-                <div>
-                  <span className="text-white-50 small d-block text-end">MÃ CCV</span>
-                  <div className="d-flex align-items-center gap-2">
-                    <span className="font-monospace fw-bold">
-                      {showCCV ? securityCode : "•••"}
-                    </span>
-                    <button
-                      className="btn btn-sm btn-link text-white p-0 text-decoration-none"
-                      onClick={handleShowCCV}
-                    >
-                      <i className={`bi ${showCCV ? "bi-eye-slash-fill" : "bi-eye-fill"}`}></i>
-                    </button>
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -516,6 +502,13 @@ const UserEwalletDetail = () => {
                       let amountColor = "text-success";
                       let displayDesc = item.description || "Nạp tiền qua VNPAY Gateway";
 
+                      const numericAmount = Number(item.amount || 0);
+                      const isPackage =
+                        typeStr.includes("package") ||
+                        descStr.includes("gói") ||
+                        descStr.includes("package") ||
+                        numericAmount < 0;
+
                       if (isParking) {
                         typeLabel = "Thanh toán gửi xe";
                         typeBadge = "danger";
@@ -549,6 +542,15 @@ const UserEwalletDetail = () => {
                         typeIcon = "bi-arrow-up-right";
                         amountPrefix = "-";
                         amountColor = "text-warning";
+                      } else if (isPackage) {
+                        typeLabel = "Mua gói gửi xe";
+                        typeBadge = "danger";
+                        typeIcon = "bi-ticket-perforated-fill";
+                        amountPrefix = "-";
+                        amountColor = "text-danger";
+                        if (!item.description) {
+                          displayDesc = "Thanh toán đăng ký gói gửi xe";
+                        }
                       }
 
                       const formattedTime = item.date
@@ -571,7 +573,7 @@ const UserEwalletDetail = () => {
                           </td>
                           <td>
                             <span className={`fw-bold ${amountColor}`}>
-                              {amountPrefix}{formatNumberBalance(item.amount)} VNĐ
+                              {amountPrefix}{formatNumberBalance(Math.abs(numericAmount))} VNĐ
                             </span>
                           </td>
                           <td><span className="text-muted small">{formattedTime}</span></td>
@@ -702,6 +704,13 @@ const UserEwalletDetail = () => {
                       let amountColor = "text-success";
                       let displayDesc = item.description || "Nạp tiền qua VNPAY Gateway";
 
+                      const numericAmount = Number(item.amount || 0);
+                      const isPackage =
+                        typeStr.includes("package") ||
+                        descStr.includes("gói") ||
+                        descStr.includes("package") ||
+                        numericAmount < 0;
+
                       if (isParking) {
                         typeLabel = "Thanh toán gửi xe";
                         typeBadge = "danger";
@@ -735,6 +744,15 @@ const UserEwalletDetail = () => {
                         typeIcon = "bi-arrow-up-right";
                         amountPrefix = "-";
                         amountColor = "text-warning";
+                      } else if (isPackage) {
+                        typeLabel = "Mua gói gửi xe";
+                        typeBadge = "danger";
+                        typeIcon = "bi-ticket-perforated-fill";
+                        amountPrefix = "-";
+                        amountColor = "text-danger";
+                        if (!item.description) {
+                          displayDesc = "Thanh toán đăng ký gói gửi xe";
+                        }
                       }
 
                       const formattedTime = item.date
@@ -757,7 +775,7 @@ const UserEwalletDetail = () => {
                           </td>
                           <td>
                             <span className={`fw-bold ${amountColor}`}>
-                              {amountPrefix}{formatNumberBalance(item.amount)} VNĐ
+                              {amountPrefix}{formatNumberBalance(Math.abs(numericAmount))} VNĐ
                             </span>
                           </td>
                           <td><span className="text-muted small">{formattedTime}</span></td>
